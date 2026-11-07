@@ -1,0 +1,18 @@
+* text=auto eol=lf
+
+# Source and data stay LF on every machine: the variable map and the puzzle
+# files must hash and diff identically for everyone.
+*.py   text eol=lf
+*.json text eol=lf
+*.tex  text eol=lf
+*.md   text eol=lf
+
+# Binary assets
+*.png   binary
+*.jpg   binary
+*.jpeg  binary
+*.gif   binary
+*.ico   binary
+*.pdf   binary
+*.woff  binary
+*.woff2 binary

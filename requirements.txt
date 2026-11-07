@@ -1,0 +1,15 @@
+# Griductive Solver - CSC14003 Project 2
+#
+# The main algorithms are ours: the CNF encoder, the DPLL solver and the
+# deduction agent are hand-implemented. Nothing in this file may decide a
+# puzzle for us.
+
+# Experiments: tables and charts (4.5)
+matplotlib>=3.8.0
+
+# GUI stack: pending ADR-002 (B). Add the chosen framework here once the ADR
+# lands. Nothing is pinned in advance so the decision stays B's to make.
+
+# Testing & quality assurance
+pytest>=7.4.0
+ruff>=0.1.0

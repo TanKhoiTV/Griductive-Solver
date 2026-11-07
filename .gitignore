@@ -1,0 +1,38 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node, if the GUI takes the web route (ADR-002)
+node_modules/
+dist/
+
+# LaTeX build output. Report/data/ and Report/figures/ stay tracked,
+# and so does the built Report.pdf — it is a graded deliverable.
+Report/*.aux
+Report/*.log
+Report/*.out
+Report/*.toc
+Report/*.fls
+Report/*.synctex.gz
+Report/*.fdb_latexmk
+
+# Scratch copies of other branches
+/.tmp*/
+/tmp*/
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Archives & Packaging
+*.zip
+*.rar
+temp_packaging/
