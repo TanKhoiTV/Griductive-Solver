@@ -14,7 +14,7 @@ Accepted
 
 ## Decision
 
-The report is written in Vietnamese, with English terms in parentheses on first use (e.g, "đơn vị truyền bá (unit propagation)").
+The report is written in Vietnamese, with English terms in parentheses on first use (e.g., "đơn vị truyền bá (unit propagation)").
 
 ## Alternatives Considered
 
@@ -34,4 +34,4 @@ The report is written in Vietnamese, with English terms in parentheses on first 
 
 - The report stays readable for the course audience while keeping rubric terms traceable.
 - Writers must remember to introduce each technical term with its English form on first use.
-- E drafts the report (per `role-split-and-boundaries.md` - this file stays in local for now)
+- C drafts the report (per `docs/role-split-and-boundaries.md`)
