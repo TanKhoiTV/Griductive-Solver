@@ -61,7 +61,9 @@ class Clue:
     The GUI highlights exactly this tuple (Boundary 4), so no view re-derives a region.
 
     ``status`` belongs to facts, ``k`` to the counting kinds, and ``payload`` carries an
-    extension's own fields verbatim (ADR-003).
+    extension's own fields verbatim. The six core kinds use no payload. Each extension kind's
+    keys are defined by ADR-004 and validated by the loader against the kind, so this contract
+    does not enumerate them and adding an extension never edits this file.
     """
 
     id: str
@@ -222,28 +224,37 @@ class RunCounts:
 class RunResult:
     """One puzzle run, including the runs that failed (§4.5).
 
-    An ``error`` status carries ``error_message``; every other status leaves it ``None``. The
-    harness renders every metric as a dash for an errored run, never as a zero.
+    ``counts`` is ``None`` only when ``status`` is ``error``. A run that raised has no honest
+    counters, and a zero-filled record would print a measured zero where Boundary 5 requires a
+    dash. Every other status carries a full record.
+
+    An ``error`` status carries ``error_message``; every other status leaves it ``None``.
     """
 
     puzzle_id: str
     status: RunStatus
-    counts: RunCounts
+    counts: RunCounts | None
     error_message: str | None
 
 
 def primary_order(cells: Iterable[CellInfo]) -> tuple[Cell, ...]:
     """The variable order: characters alphabetically by display name (§2.1).
 
-    The encoder assigns primary variables 1..n along this tuple. Display names are unique
-    within a puzzle, and the loader rejects one where they are not (ADR-003), so this order is
-    total rather than best-effort.
+    Takes one entry per cell, so a 3x3 puzzle passes nine characters and gets nine ids back.
+    The encoder assigns primary variables 1..n along this tuple.
+
+    It returns the same cells ``row_major_order(n)`` returns, in a different order, which is
+    the whole point: one board, two orders. Display names are unique within a puzzle and the
+    loader rejects one where they are not (ADR-003), so this order is total.
     """
     return tuple(info.id for info in sorted(cells, key=lambda info: info.name))
 
 
 def row_major_order(n: int) -> tuple[Cell, ...]:
     """The deduction order: rows top to bottom, columns left to right (§2.2).
+
+    Returns all ``n * n`` cell ids, and they are the same cells ``primary_order`` orders by
+    display name.
 
     When several characters are forced, the agent takes the first in this order. It is **not**
     the order ``primary_order`` returns, and the two must never be conflated: the variable index
