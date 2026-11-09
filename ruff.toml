@@ -1,0 +1,12 @@
+target-version = "py311"
+line-length = 100
+
+[lint]
+# Deliberately narrow to start. E and F catch defects, I keeps imports ordered so the
+# layering rules stay readable in review. Widen after the tree is green, not before: a
+# 300-warning wall is how `--exit-zero` gets put back.
+select = ["E", "F", "I"]
+
+[lint.isort]
+# `Source/` is the package root, not `src/`, so isort needs telling that `griductive` is ours.
+known-first-party = ["griductive"]
