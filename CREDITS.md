@@ -1,0 +1,49 @@
+# Credits and provenance
+
+Every puzzle in `Source/griductive/core/puzzles/` states where it came from here. **A puzzle with no
+row in this table is not committed.**
+
+## The game
+
+Griductive is a daily grid-deduction puzzle by **Knotwise Games**, designed by **Shawn Liu**.
+
+- Play: <https://knotwise.games/games/griductive>
+- Rules: <https://knotwise.games/games/griductive/how-to-play>
+- Both accessed 2026-11-07, from the links embedded in the project PDF.
+
+The rules we implement are the course's adaptation in `AI - Project 2.pdf` §2, which the assignment
+states is adapted from the original. No licence is claimed over the original game. Our puzzles are
+ours; the mechanics are the assignment's.
+
+## Provenance policy
+
+1. **Every puzzle file carries an `id` and a row in the table below**, naming its author.
+2. **A puzzle is committed only after it loads and the agent solves it.** An unsolvable board,
+   measured as `UNSOLVABLE` for every configuration, would read as a result about the solver rather
+   than about the puzzle. That is the one mistake this benchmark cannot afford.
+3. **No puzzle carries a derived or cached field** (Boundary 6). If a value can be computed from the
+   grid, it is not stored.
+4. **Valid means exactly one complete assignment** (§2.2), enforced by the uniqueness check, not by
+   inspection.
+
+## The benchmark set
+
+Filled by D as the set lands. Same set for every comparison in §4.5.
+
+| ID | Size | Source | Checked | Notes |
+|---|---|---|---|---|
+| _none yet_ | | | | |
+
+## What "checked" means, and what it does not
+
+Checked means: the file loads through the loader's validation rules, the agent solves it, and the
+uniqueness check reports unique. It does **not** mean the puzzle is interesting, well-balanced, or
+comparable in difficulty to another. Difficulty claims need a measurement, and the report says which
+one.
+
+## Adding a puzzle
+
+1. Write it in the frozen schema (see ADR-003 for the spellings).
+2. Load it. A validation error means the file is wrong, not the loader.
+3. Run the agent over it and the uniqueness check on it. Both must pass before it is committed.
+4. Add its row above, with the author and the date checked.
