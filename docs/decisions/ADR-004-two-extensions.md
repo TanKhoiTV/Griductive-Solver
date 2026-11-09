@@ -15,16 +15,16 @@ Accepted
 Role C (CNF Encoder) needs to settle the two extensions early so that:
 
 - The implementation scope for issues #40 and #41 is clear.
-- Automatic encoding and direct semantic evaluators can de designed consistently.
+- Automatic encoding and direct semantic evaluators can be designed consistently.
 - The report has clear derivations and witness puzzles.
 
 ## Decision
 
-Proposal (a) was chosen with the two following extensions:
+We the two following extensions:
 
 1. Regional count comparison
     - Example: "The number of Criminals in row 1 equals the number of Criminals in column A."
-    - Meaning: count(R1) = count(R2).
+    - Meaning: count(row 1) = count(column A).
 2. Compound clue
     - Example: "If A is a Criminal, then row 1 has at least 2 Criminals; if A is Innocent, then row 1 has exactly 0 Criminals."
     - Meaning: combine multiple logical conditions into a single clue.
@@ -49,3 +49,4 @@ Proposal (a) was chosen with the two following extensions:
 - Auxiliary variables stay minimal, keeping variables and clause counts clear.
 - The report can provide concise derivations for both extensions.
 - Witness puzzles will be added for each extension in issues #40 and #41.
+- The compound clue contains cardinality constraints (`at least 2`, `exactly 0`), so the second extension cannot land before ADR-005 decides the counting encoding. This ordering is already reflected in the issue graph (`#41` is blocked by `#39`).
