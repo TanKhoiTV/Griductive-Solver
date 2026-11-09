@@ -1,0 +1,180 @@
+"""Unit tests for DPLL SAT Solver.
+
+Covers:
+- Basic SAT / UNSAT resolution
+- Example from Project 2 PDF §3.4
+- Complete assignment validation
+- Statistics tracking (decisions, propagations, backtracks, runtime)
+- Deterministic reproducibility per ADR-006
+- Assumptions contract and independence between consecutive calls (Issue #43, Boundary B2)
+- Module-level solve() functional interface from Boundary 2.
+"""
+
+from griductive.logic.dpll import DPLLSolver, solve
+
+
+def test_empty_clauses() -> None:
+    solver = DPLLSolver()
+    result = solver.solve([], num_vars=3)
+    assert result.is_sat
+    assert result.assignment is not None
+    assert len(result.assignment) == 3
+
+
+def test_explicit_empty_clause_is_unsat() -> None:
+    solver = DPLLSolver()
+    result = solver.solve([[]], num_vars=2)
+    assert result.is_unsat
+    assert result.assignment is None
+
+
+def test_simple_sat() -> None:
+    solver = DPLLSolver()
+    # (x1 or x2) and (-x1 or x2) => x2 must be True
+    clauses = [[1, 2], [-1, 2]]
+    result = solver.solve(clauses, num_vars=2)
+    assert result.is_sat
+    assert result.assignment is not None
+    assert result.assignment[2] is True
+
+
+def test_simple_unsat() -> None:
+    solver = DPLLSolver()
+    # x1 and -x1
+    clauses = [[1], [-1]]
+    result = solver.solve(clauses, num_vars=1)
+    assert result.is_unsat
+    assert result.assignment is None
+    assert result.stats.backtracks >= 0
+
+
+def test_example_from_pdf_section_3_4() -> None:
+    """Verifies the exact example from §3.4 of the project specification.
+
+    Characters A and B:
+    KB = (C_A or C_B) and (not C_A or C_B)
+    Variables: C_A = 1, C_B = 2.
+    - KB is SAT.
+    - KB and not C_B is UNSAT  => KB |= C_B (B is Criminal).
+    - KB and C_A is SAT, and KB and not C_A is SAT => A is UNKNOWN.
+    """
+    kb = [[1, 2], [-1, 2]]
+
+    # 1. Base KB is SAT
+    res_base = solve(kb, n_vars=2)
+    assert res_base.is_sat
+
+    # 2. Entailment check for B: assume not C_B (-2)
+    res_not_b = solve(kb, n_vars=2, assumptions=[-2])
+    assert res_not_b.is_unsat, "KB and -C_B must be UNSAT, proving B is Criminal"
+
+    # 3. Entailment check for A:
+    # Test KB and not C_A (-1)
+    res_not_a = solve(kb, n_vars=2, assumptions=[-1])
+    assert res_not_a.is_sat, "KB and -C_A is SAT"
+
+    # Test KB and C_A (+1)
+    res_pos_a = solve(kb, n_vars=2, assumptions=[1])
+    assert res_pos_a.is_sat, "KB and +C_A is SAT"
+    # Since both are SAT, A is UNKNOWN
+
+
+def test_assumptions_contract_independence() -> None:
+    """Verifies Issue #43 and Boundary B2:
+
+    Consecutive calls with different assumptions give independent answers
+    and temporary assumptions never leak or inflate clauses.
+    """
+    kb = [[1, 2], [-1, 2]]
+
+    # Call 1 with assumption -2 => UNSAT
+    res1 = solve(kb, n_vars=2, assumptions=[-2])
+    assert res1.is_unsat
+
+    # Call 2 with assumption +2 => SAT (proves -2 was not retained)
+    res2 = solve(kb, n_vars=2, assumptions=[2])
+    assert res2.is_sat
+    assert res2.assignment is not None
+    assert res2.assignment[2] is True
+
+    # Call 3 with assumption -1 => SAT
+    res3 = solve(kb, n_vars=2, assumptions=[-1])
+    assert res3.is_sat
+    assert res3.assignment is not None
+    assert res3.assignment[1] is False
+    assert res3.assignment[2] is True
+
+    # Call 4 with contradictory assumptions [1, -1] => immediate UNSAT
+    res4 = solve(kb, n_vars=2, assumptions=[1, -1])
+    assert res4.is_unsat
+
+    # Call 5 with no assumptions => still SAT
+    res5 = solve(kb, n_vars=2)
+    assert res5.is_sat
+
+
+def test_complete_assignment_validates_all_clauses() -> None:
+    """Every clause must be satisfied by the returned complete assignment."""
+    clauses = [
+        [1, 2, 3],
+        [-1, -2],
+        [-2, -3],
+        [1, -3],
+    ]
+    result = solve(clauses, n_vars=3)
+    assert result.is_sat
+    assert result.assignment is not None
+    assert len(result.assignment) == 3
+
+    for clause in clauses:
+        assert any(
+            (lit > 0 and result.assignment[abs(lit)])
+            or (lit < 0 and not result.assignment[abs(lit)])
+            for lit in clause
+        )
+
+
+def test_deterministic_reproducibility() -> None:
+    """Per ADR-006, multiple runs on the exact same CNF yield identical metrics."""
+    clauses = [
+        [1, 2, 3],
+        [-1, 2],
+        [-2, 3],
+        [-3, 1],
+        [-1, -2, -3],
+    ]
+
+    first_run = solve(clauses, n_vars=3)
+    for _ in range(5):
+        run = solve(clauses, n_vars=3)
+        assert run.status == first_run.status
+        assert run.assignment == first_run.assignment
+        assert run.stats.decisions == first_run.stats.decisions
+        assert run.stats.propagations == first_run.stats.propagations
+        assert run.stats.backtracks == first_run.stats.backtracks
+
+
+def test_pigeonhole_unsat() -> None:
+    """Classic Pigeonhole Principle (3 pigeons into 2 holes) must be UNSAT.
+
+    Variables: p_ij (pigeon i in hole j), i in {1,2,3}, j in {1,2}
+    p_11=1, p_12=2, p_21=3, p_22=4, p_31=5, p_32=6
+    """
+    clauses = [
+        # Each pigeon in at least one hole:
+        [1, 2],
+        [3, 4],
+        [5, 6],
+        # No two pigeons in hole 1:
+        [-1, -3],
+        [-1, -5],
+        [-3, -5],
+        # No two pigeons in hole 2:
+        [-2, -4],
+        [-2, -6],
+        [-4, -6],
+    ]
+    res = solve(clauses, n_vars=6)
+    assert res.is_unsat
+    assert res.stats.backtracks > 0
+    assert res.stats.decisions > 0
