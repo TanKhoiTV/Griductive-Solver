@@ -1,0 +1,14 @@
+# Review routing only. Branch protection is unavailable on this plan, so this does not
+# block a merge; it requests the owner of the clause. Last matching pattern wins.
+
+/Source/griductive/core/          @TanKhoiTV
+/Source/griductive/logic/         @BinElvan3126
+/Source/griductive/logic/encode*  @aFlyingSeal
+/Source/griductive/logic/dpll.py  @Alexvuong2006
+/Source/griductive/bench/         @Alexvuong2006
+/Source/griductive/gui/           @zetomis-was-taken
+/Source/main.py                   @zetomis-was-taken
+/tests/                           @BinElvan3126
+/Report/                          @aFlyingSeal
+/CREDITS.md                       @Alexvuong2006
+/docs/                            @TanKhoiTV
