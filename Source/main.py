@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+import pygame
+
 from griductive.core.contracts import (
     Cell,
     CellInfo,
@@ -212,8 +214,6 @@ class DemoAgent:
 
     def solve(self, state: PublicState, on_step: Any = None) -> None:
         """Runs the deduction loop emitting per-step callbacks (ADR-009)."""
-        import time
-
         current_state = state
         while len(current_state.unsolved) > 0:
             step_result = self.step(current_state)
@@ -222,7 +222,7 @@ class DemoAgent:
             step, current_state = step_result
             if on_step is not None:
                 on_step(step, current_state)
-            time.sleep(0.3)
+            pygame.time.wait(300)
 
 
 def main() -> int:

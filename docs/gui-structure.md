@@ -172,7 +172,7 @@ Defines all visual constants:
 `Source/main.py` currently bootstraps a standalone playable 3×3 session while the production `GameEngine` (Role A) and `LogicAgent` (Role E) are being finalized:
 - `build_demo_puzzle()` — constructs a 3×3 `PublicState` (Alice..Ivy, `A1` initially revealed) with hidden statuses and clues.
 - `DemoEngine` — implements `public_state()`, `restart()`, `load_puzzle()`, and `submit_verdict()` with `ACCEPTED`, `CONTRADICTED`, and `NOT_PROVABLE` outcomes.
-- `DemoAgent` — implements `hint()`, `step()`, and `solve(state, on_step=...)` with a 0.3s delay per step for visual Auto Solve demonstration.
+- `DemoAgent` — implements `hint()`, `step()`, and `solve(state, on_step=...)` with a 300ms delay per step using `pygame.time.wait()` for visual Auto Solve demonstration.
 - `main()` — wires `GriductiveApp(state=initial_state, engine=engine, agent=agent)` and launches `app.run()`.
 
 > When the official `core` engine/loader and `logic` agent land on `main`, `Source/main.py` will be updated to connect them here (and this section must be updated accordingly).
