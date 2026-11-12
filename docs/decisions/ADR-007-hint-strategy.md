@@ -26,11 +26,12 @@ The result distinguishes four outcomes:
 
 - `FORCED` includes the cell and its proved status.
 - `SOLVED` means no cells remain unresolved and the knowledge base is consistent.
-- `UNKNOWN` means unresolved cells remain and neither status is forced for any of them.
+- `UNKNOWN` means the board has stalled. Unresolved cells remain, but no verdict
+  can be proved from the current clues. The GUI reports that no hint is available.
 - `INCONSISTENT` means the current knowledge base has no model.
 
-The GUI can highlight the forced cell. The result omits a clue ID because a
-verdict may follow from several clues together.
+The GUI highlights the forced cell using its cell ID. The result omits a clue ID
+because a verdict may follow from several clues together.
 
 Under Boundary 1, the Engine gives Hint a `PublicState` snapshot. Unrevealed
 cells expose only their ID, name and profession. Status and clue content are
@@ -49,9 +50,8 @@ or puzzle reference and leaves the board unchanged.
 
 ## Consequences
 
-- A no-guess puzzle intended to advance must offer a forced move while unresolved
-  cells remain. If the public state stalls, the GUI shows that no hint can be proved.
-  A unique solution from the complete clue set does not guarantee progress from the
+- A no-guess puzzle must offer a forced move while unresolved cells remain.
+  Uniqueness over the complete clue set alone cannot guarantee progress from the
   currently revealed subset.
 - Hint can be tested using public snapshots with forced, solved, stalled and
   inconsistent states. The implementation belongs to issue #22.
