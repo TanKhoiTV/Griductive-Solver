@@ -18,9 +18,10 @@ do not identify a different puzzle solution.
 
 ## Decision
 
-The check receives CNF for the complete clue set, prepared for puzzle validation.
-It runs outside Hint and Auto Solve and uses no hidden solution labels or verdicts
-acquired during play.
+Puzzle validation compiles the complete clue set into CNF for this check. The
+incremental `KB_t` contains only revealed clues and proved verdicts during play.
+The uniqueness check runs separately from Hint and Auto Solve and uses no hidden
+solution labels or verdicts acquired during play.
 
 1. Solve the full CNF. If the result is `UNSAT`, return `INCONSISTENT`.
 2. For each primary variable `i` in the SAT model, put `-i` into a single blocking
