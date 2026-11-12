@@ -23,16 +23,16 @@ the shared contract in issue #1 is frozen.
   `reveal_clue` helper is private to the Engine and called only from this path.
   This replaces the separate caller-facing `reveal_clue` operation proposed in
   Boundaries 1 and 4. The Engine returns the clue in
-  `VerdictResult.revealed: Clue | None`. Both rejection outcomes leave public
-  state unchanged and return `revealed=None`.
+  `VerdictResult.revealed: Clue | None`. On both rejection outcomes,
+  `VerdictResult.revealed` is `None` and the public state stays unchanged.
 - Manual play submits a verdict to the Engine and renders the resulting
   `PublicState`. Auto Solve uses the same Engine call for each forced verdict.
   After an accepted result, the Agent records its revealed clue in the deduction
   trace and reads a fresh `PublicState` for the next step.
-- Auto Solve runs on one background worker and emits a per-step callback with the
-  deduction step and the public snapshot after acceptance. The GUI dispatches
-  updates to its UI thread and prevents overlapping verdict, load, restart or solve
-  operations while the worker owns the Engine.
+- Auto Solve runs on one background worker. After each accepted verdict, the
+  per-step callback receives the `DeductionStep` and the resulting `PublicState`.
+  The GUI dispatches updates to its UI thread and prevents overlapping verdict,
+  load, restart or solve operations while the worker owns the Engine.
 - The loop stops when all cells are solved, the current knowledge base is
   inconsistent, or no unresolved cell has a forced verdict. If the Engine rejects
   a submitted verdict, the loop stops and reports that outcome without emitting a
@@ -56,8 +56,8 @@ the shared contract in issue #1 is frozen.
 
 ## Consequences
 
-- The owner of issue #1 adds `revealed` to `VerdictResult` before freezing the
-  contract. This ADR changes no shared type or implementation.
+- Issue #1 owns the contract update. PR #55 adds `revealed` to `VerdictResult`
+  before freezing the shared contract.
 - The Engine can test a single state transition for accepted and rejected verdicts.
   The Agent and GUI both consume public results from that transition.
 - The GUI owns scheduling and presentation. The deduction loop remains usable by
