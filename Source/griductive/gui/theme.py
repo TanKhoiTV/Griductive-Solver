@@ -33,6 +33,23 @@ COLOR_STATUS_INNOCENT_BG = (20, 60, 40)
 COLOR_STATUS_UNSOLVED = (120, 130, 155)  # Slate for unsolved
 COLOR_STATUS_UNSOLVED_BG = (45, 50, 70)
 
+# Verdict feedback & refusal colors (§4.1, Issue #47)
+COLOR_VERDICT_ACCEPTED = (45, 200, 115)  # Green for proven / accepted verdict
+COLOR_VERDICT_ACCEPTED_BG = (20, 60, 40)
+COLOR_REFUSAL_NOT_PROVABLE = (245, 160, 40)  # Amber: lack of evidence / speculative
+COLOR_REFUSAL_NOT_PROVABLE_BG = (65, 45, 20)
+COLOR_REFUSAL_CONTRADICTED = (235, 75, 75)  # Crimson: formal contradiction
+COLOR_REFUSAL_CONTRADICTED_BG = (70, 25, 30)
+
+# Verdict submission button colors
+COLOR_BTN_INNOCENT = (35, 145, 85)
+COLOR_BTN_INNOCENT_HOVER = (45, 180, 105)
+COLOR_BTN_CRIMINAL = (190, 50, 50)
+COLOR_BTN_CRIMINAL_HOVER = (225, 65, 65)
+COLOR_BTN_DISABLED = (45, 50, 68)
+COLOR_BTN_DISABLED_TEXT = (95, 105, 130)
+COLOR_BTN_TEXT = (255, 255, 255)
+
 # Highlight overlays (Boundary 4, clue highlighting)
 COLOR_HIGHLIGHT_BORDER = (255, 205, 50)
 COLOR_HIGHLIGHT_FILL = (255, 215, 0, 50)  # RGBA fill

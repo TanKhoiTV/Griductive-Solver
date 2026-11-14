@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import sys
+from typing import Any
 
 import pygame
 
-from griductive.core.contracts import PublicState
+from griductive.core.contracts import Cell, PublicState, Status, VerdictResult
 from griductive.gui.board import BoardRenderer
 from griductive.gui.theme import (
     COLOR_BG,
@@ -20,16 +21,22 @@ from griductive.gui.theme import (
     WINDOW_TITLE,
     WINDOW_WIDTH,
 )
+from griductive.gui.verdict_panel import VerdictPanel
 
 
 class GriductiveApp:
     """Pygame application displaying the Griductive game board and controls."""
 
-    def __init__(self, state: PublicState | None = None) -> None:
-        """Initialises Pygame window and renderer.
+    def __init__(
+        self,
+        state: PublicState | None = None,
+        engine: Any | None = None,
+    ) -> None:
+        """Initialises Pygame window, board renderer and verdict panel.
 
         Args:
             state: Initial PublicState to render.
+            engine: Optional game engine instance providing coarse API (Boundary 4).
         """
         pygame.init()
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -37,8 +44,17 @@ class GriductiveApp:
         self.clock = pygame.time.Clock()
         self.is_running = False
 
-        self.state: PublicState | None = state
+        self.engine: Any = engine
+        if state is not None:
+            self.state: PublicState | None = state
+        elif engine is not None and hasattr(engine, "public_state"):
+            self.state = engine.public_state()
+        else:
+            self.state = None
+
         self.board_renderer = BoardRenderer(pygame.Rect(60, 90, 720, 620))
+        self.verdict_panel = VerdictPanel(pygame.Rect(800, 185, 260, 480))
+        self.selected_cell: Cell | None = None
         self.highlight_cells: set[str] = set()
 
         # Fonts for HUD & Title
@@ -49,6 +65,47 @@ class GriductiveApp:
     def set_state(self, state: PublicState) -> None:
         """Updates the displayed PublicState."""
         self.state = state
+
+    def select_cell(self, cell: Cell | None) -> None:
+        """Selects a cell for interaction or verdict submission."""
+        self.selected_cell = cell
+        self.verdict_panel.set_selected_cell(cell)
+        if cell is not None:
+            self.highlight_cells = {cell}
+        else:
+            self.highlight_cells.clear()
+
+    def submit_verdict(self, cell: Cell, status: Status) -> VerdictResult | None:
+        """Submits a verdict to the engine and updates GUI state and feedback (§4.1).
+
+        Args:
+            cell: The cell id being called (e.g. 'B2').
+            status: The accused allegiance ('criminal' or 'innocent').
+
+        Returns:
+            The VerdictResult from the engine, or None if no engine attached.
+        """
+        if self.engine is None or not hasattr(self.engine, "submit_verdict"):
+            return None
+
+        result: VerdictResult = self.engine.submit_verdict(cell, status)
+        if hasattr(self.engine, "public_state"):
+            self.state = self.engine.public_state()
+
+        # Find character display name from public state
+        char_name = cell
+        if self.state is not None:
+            info = next((c for c in self.state.cells if c.id == cell), None)
+            if info is not None:
+                char_name = info.name
+
+        self.verdict_panel.create_feedback(
+            cell=cell,
+            character_name=char_name,
+            status=status,
+            result=result,
+        )
+        return result
 
     def render_frame(self) -> None:
         """Draws a single frame to the screen surface."""
@@ -93,7 +150,7 @@ class GriductiveApp:
         self.screen.blit(sub_surf, (60, 44))
 
     def _render_side_panel(self) -> None:
-        """Draws right-hand informational status telemetry."""
+        """Draws right-hand informational status telemetry and verdict panel."""
         assert self.state is not None
         panel_rect = pygame.Rect(800, 90, 260, 620)
         pygame.draw.rect(self.screen, COLOR_SURFACE, panel_rect, border_radius=8)
@@ -101,38 +158,62 @@ class GriductiveApp:
 
         # Telemetry title
         panel_title = self._font_stats.render("GAME TELEMETRY", True, COLOR_TEXT_ACCENT)
-        self.screen.blit(panel_title, (panel_rect.x + 16, panel_rect.y + 16))
+        self.screen.blit(panel_title, (panel_rect.x + 14, panel_rect.y + 12))
 
         # Metrics from PublicState
         total_cells = self.state.n * self.state.n
         proved_cnt = len(self.state.proved)
-        revealed_cnt = len(self.state.revealed)
         unsolved_cnt = len(self.state.unsolved)
+        revealed_cnt = len(self.state.revealed)
 
-        metrics = [
-            ("Grid Dimension", f"{self.state.n} x {self.state.n}"),
-            ("Total Cells", str(total_cells)),
-            ("Proved Statuses", f"{proved_cnt} / {total_cells}"),
-            ("Revealed Clues", str(revealed_cnt)),
-            ("Unsolved Cards", str(unsolved_cnt)),
-        ]
+        m1_lbl = self._font_subtitle.render("Grid:", True, COLOR_TEXT_MUTED)
+        m1_val = self._font_stats.render(f"{self.state.n}x{self.state.n}", True, COLOR_TEXT_PRIMARY)
+        self.screen.blit(m1_lbl, (panel_rect.x + 14, panel_rect.y + 36))
+        self.screen.blit(m1_val, (panel_rect.x + 52, panel_rect.y + 34))
 
-        y_offset = panel_rect.y + 50
-        for label, val in metrics:
-            lbl_surf = self._font_subtitle.render(label, True, COLOR_TEXT_MUTED)
-            val_surf = self._font_stats.render(val, True, COLOR_TEXT_PRIMARY)
-            self.screen.blit(lbl_surf, (panel_rect.x + 16, y_offset))
-            self.screen.blit(val_surf, (panel_rect.x + 16, y_offset + 18))
-            y_offset += 46
+        m2_lbl = self._font_subtitle.render("Proved:", True, COLOR_TEXT_MUTED)
+        m2_val = self._font_stats.render(f"{proved_cnt}/{total_cells}", True, COLOR_TEXT_PRIMARY)
+        self.screen.blit(m2_lbl, (panel_rect.x + 126, panel_rect.y + 36))
+        self.screen.blit(m2_val, (panel_rect.x + 184, panel_rect.y + 34))
 
-        # Hint / Instructions
-        hint_y = panel_rect.bottom - 90
-        info_rect = pygame.Rect(panel_rect.x + 12, hint_y, panel_rect.width - 24, 76)
-        pygame.draw.rect(self.screen, COLOR_BG, info_rect, border_radius=6)
-        msg_1 = self._font_subtitle.render("Rendered from PublicState", True, COLOR_TEXT_ACCENT)
-        msg_2 = self._font_subtitle.render("Hidden solution sealed (B1)", True, COLOR_TEXT_MUTED)
-        self.screen.blit(msg_1, (info_rect.x + 10, info_rect.y + 14))
-        self.screen.blit(msg_2, (info_rect.x + 10, info_rect.y + 36))
+        m3_lbl = self._font_subtitle.render("Clues:", True, COLOR_TEXT_MUTED)
+        m3_val = self._font_stats.render(str(revealed_cnt), True, COLOR_TEXT_PRIMARY)
+        self.screen.blit(m3_lbl, (panel_rect.x + 14, panel_rect.y + 60))
+        self.screen.blit(m3_val, (panel_rect.x + 60, panel_rect.y + 58))
+
+        m4_lbl = self._font_subtitle.render("Unsolved:", True, COLOR_TEXT_MUTED)
+        m4_val = self._font_stats.render(str(unsolved_cnt), True, COLOR_TEXT_PRIMARY)
+        self.screen.blit(m4_lbl, (panel_rect.x + 126, panel_rect.y + 60))
+        self.screen.blit(m4_val, (panel_rect.x + 196, panel_rect.y + 58))
+
+        # Divider line
+        pygame.draw.line(
+            self.screen,
+            COLOR_SURFACE_BORDER,
+            (panel_rect.x + 10, panel_rect.y + 88),
+            (panel_rect.right - 10, panel_rect.y + 88),
+            width=1,
+        )
+
+        # Render verdict submission controls & refusal feedback
+        mouse_pos = pygame.mouse.get_pos()
+        self.verdict_panel.render(self.screen, self.state, mouse_pos)
+
+        # Footer hint
+        hint_rect = pygame.Rect(
+            panel_rect.x + 10,
+            panel_rect.bottom - 44,
+            panel_rect.width - 20,
+            34,
+        )
+        pygame.draw.rect(self.screen, COLOR_BG, hint_rect, border_radius=4)
+        hint_surf = self._font_subtitle.render(
+            "B4: Coarse Engine Calls Only",
+            True,
+            COLOR_TEXT_MUTED,
+        )
+        hint_txt_rect = hint_surf.get_rect(center=hint_rect.center)
+        self.screen.blit(hint_surf, hint_txt_rect)
 
     def _render_empty_state(self) -> None:
         """Draws placeholder when no puzzle is loaded."""
@@ -155,8 +236,35 @@ class GriductiveApp:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     self.is_running = False
-                elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                    self.is_running = False
+                elif event.type == pygame.KEYDOWN:
+                    if event.key == pygame.K_ESCAPE:
+                        self.is_running = False
+                    elif self.state is not None and self.selected_cell is not None:
+                        is_unsolved = (
+                            self.selected_cell in self.state.unsolved
+                            and self.selected_cell not in dict(self.state.proved)
+                        )
+                        action = self.verdict_panel.handle_key(
+                            event.key,
+                            is_unsolved=is_unsolved,
+                        )
+                        if action is not None:
+                            self.submit_verdict(self.selected_cell, action)
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    clicked_cell = self.board_renderer.cell_at(event.pos)
+                    if clicked_cell is not None:
+                        self.select_cell(clicked_cell)
+                    elif self.state is not None and self.selected_cell is not None:
+                        is_unsolved = (
+                            self.selected_cell in self.state.unsolved
+                            and self.selected_cell not in dict(self.state.proved)
+                        )
+                        action = self.verdict_panel.handle_click(
+                            event.pos,
+                            is_unsolved=is_unsolved,
+                        )
+                        if action is not None:
+                            self.submit_verdict(self.selected_cell, action)
 
             self.render_frame()
             self.clock.tick(FPS)
@@ -168,9 +276,12 @@ class GriductiveApp:
         pygame.quit()
 
 
-def launch_gui(state: PublicState | None = None) -> None:
+def launch_gui(
+    state: PublicState | None = None,
+    engine: Any | None = None,
+) -> None:
     """Helper entry point to launch the GUI."""
-    app = GriductiveApp(state=state)
+    app = GriductiveApp(state=state, engine=engine)
     app.run()
 
 
