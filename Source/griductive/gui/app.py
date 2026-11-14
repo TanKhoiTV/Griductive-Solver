@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 from typing import Any
 
 import pygame
@@ -16,6 +17,7 @@ from griductive.core.contracts import (
     VerdictResult,
 )
 from griductive.gui.board import BoardRenderer
+from griductive.gui.controls import ControlsBar
 from griductive.gui.theme import (
     COLOR_BG,
     COLOR_SURFACE,
@@ -38,12 +40,14 @@ class GriductiveApp:
         self,
         state: PublicState | None = None,
         engine: Any | None = None,
+        agent: Any | None = None,
     ) -> None:
-        """Initialises Pygame window, board renderer and verdict panel.
+        """Initialises Pygame window, board renderer, verdict panel, and controls.
 
         Args:
             state: Initial PublicState to render.
             engine: Optional game engine instance providing coarse API (Boundary 4).
+            agent: Optional deductive logic agent providing hint and solve API (Boundary 4).
         """
         pygame.init()
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -52,6 +56,7 @@ class GriductiveApp:
         self.is_running = False
 
         self.engine: Any = engine
+        self.agent: Any = agent
         if state is not None:
             self.state: PublicState | None = state
         elif engine is not None and hasattr(engine, "public_state"):
@@ -59,11 +64,18 @@ class GriductiveApp:
         else:
             self.state = None
 
+        self._initial_state: PublicState | None = self.state
+
         self.board_renderer = BoardRenderer(pygame.Rect(60, 90, 720, 620))
         self.verdict_panel = VerdictPanel(pygame.Rect(800, 185, 260, 480))
+        self.controls_bar = ControlsBar(pygame.Rect(0, 0, WINDOW_WIDTH, 70))
+
         self.selected_cell: Cell | None = None
         self.selected_clue: Clue | None = None
         self.highlight_cells: set[str] = set()
+
+        self.hint_message: str | None = None
+        self.is_auto_solving: bool = False
 
         # Fonts for HUD & Title
         self._font_title = pygame.font.SysFont("dejavusans,arial,helvetica", 22, bold=True)
@@ -73,6 +85,8 @@ class GriductiveApp:
     def set_state(self, state: PublicState) -> None:
         """Updates the displayed PublicState."""
         self.state = state
+        if self._initial_state is None:
+            self._initial_state = state
 
     def select_cell(self, cell: Cell | None) -> None:
         """Selects a cell for interaction, verdict submission, or clue highlighting (§4.1, #49).
@@ -182,11 +196,175 @@ class GriductiveApp:
             cell, _ = step.verdict
             self.select_cell(cell)
 
+    def load_puzzle(self, puzzle_source: Any = None) -> None:
+        """Loads a puzzle and resets game state (§4.1, Issue #50).
+
+        Args:
+            puzzle_source: PublicState instance, puzzle dictionary, file path, or None.
+        """
+        self.stop_auto_solve()
+
+        if isinstance(puzzle_source, PublicState):
+            self.state = puzzle_source
+            self._initial_state = puzzle_source
+        elif self.engine is not None and puzzle_source is not None:
+            if hasattr(self.engine, "load_puzzle"):
+                self.engine.load_puzzle(puzzle_source)
+            elif hasattr(self.engine, "load"):
+                self.engine.load(puzzle_source)
+            if hasattr(self.engine, "public_state"):
+                self.state = self.engine.public_state()
+                self._initial_state = self.state
+
+        self.select_cell(None)
+        self.highlight_cells.clear()
+        self.verdict_panel.set_selected_cell(None)
+        self.verdict_panel.set_feedback(None)
+        self.board_renderer.finish_animations()
+        self.hint_message = "Puzzle loaded successfully."
+
+    def restart(self) -> None:
+        """Restarts the puzzle, returning the board to initial revealed cards (§4.1, Issue #50).
+
+        Wipes all proved verdicts and recent deductions, leaving no trace of the previous run.
+        """
+        self.stop_auto_solve()
+
+        if self.engine is not None and hasattr(self.engine, "restart"):
+            self.engine.restart()
+            if hasattr(self.engine, "public_state"):
+                self.state = self.engine.public_state()
+        elif self._initial_state is not None:
+            self.state = self._initial_state
+
+        self.select_cell(None)
+        self.highlight_cells.clear()
+        self.verdict_panel.set_selected_cell(None)
+        self.verdict_panel.set_feedback(None)
+        self.board_renderer.finish_animations()
+        self.hint_message = "Board restarted to initial state."
+
+    def request_hint(self) -> Any:
+        """Surfaces a forced character and/or relevant clue from the logic agent (§4.1, §4.4).
+
+        Queries the agent's hint() API without altering game state, selecting and highlighting
+        the forced character on the board.
+        """
+        if self.state is None:
+            self.hint_message = "HINT: No puzzle loaded."
+            return None
+
+        hint_provider = self.agent or self.engine
+        if hint_provider is None or not hasattr(hint_provider, "hint"):
+            self.hint_message = "HINT: No logic agent attached."
+            return None
+
+        hint_result = hint_provider.hint(self.state) if self.agent else hint_provider.hint()
+
+        cell: Cell | None = None
+        status: Status | None = None
+        outcome = "FORCED"
+
+        if isinstance(hint_result, tuple):
+            if len(hint_result) >= 2:
+                cell, status = hint_result[0], hint_result[1]
+        elif hasattr(hint_result, "outcome"):
+            outcome = getattr(hint_result, "outcome")
+            cell = getattr(hint_result, "cell", None)
+            status = getattr(hint_result, "status", None)
+        elif hasattr(hint_result, "forced_cell"):
+            cell = getattr(hint_result, "forced_cell", None)
+            status = getattr(hint_result, "status", None)
+        elif isinstance(hint_result, dict):
+            outcome = hint_result.get("outcome", "FORCED")
+            cell = hint_result.get("cell") or hint_result.get("forced_cell")
+            status = hint_result.get("status")
+
+        if outcome == "FORCED" and cell is not None:
+            self.select_cell(cell)
+            self.highlight_cells = {cell}
+            st_text = f" as {status.upper()}" if status else ""
+            self.hint_message = f"HINT: Cell {cell} is logically forced{st_text}!"
+        elif outcome == "SOLVED":
+            self.hint_message = "HINT: Puzzle is already fully solved."
+        elif outcome == "UNKNOWN":
+            self.hint_message = "HINT: No forced moves available (deduction stalled)."
+        elif outcome == "INCONSISTENT":
+            self.hint_message = "HINT: Inconsistency detected in current state."
+        else:
+            self.hint_message = "HINT: No hint available."
+
+        return hint_result
+
+    def step_auto_solve(self) -> bool:
+        """Executes a single step of Auto Solve without blocking the UI thread (B4).
+
+        Returns:
+            True if a step was successfully taken; False if solve is complete or halted.
+        """
+        if self.state is None:
+            self.is_auto_solving = False
+            return False
+
+        solver = self.agent or self.engine
+        if solver is None or not hasattr(solver, "step"):
+            self.is_auto_solving = False
+            return False
+
+        step_res = solver.step(self.state) if self.agent else solver.step()
+        if step_res is None:
+            self.is_auto_solving = False
+            self.hint_message = "Auto Solve finished: no further moves."
+            return False
+
+        step, new_state = step_res
+        self.on_auto_solve_step(step, new_state)
+
+        if len(new_state.unsolved) == 0:
+            self.is_auto_solving = False
+            self.hint_message = "Auto Solve complete! All cards solved."
+        else:
+            self.hint_message = f"Auto Solve step {step.step} proved {step.verdict}."
+        return True
+
+    def start_auto_solve(self) -> None:
+        """Starts Auto Solve driven by per-step callbacks (ADR-009, Boundary 4)."""
+        if self.state is None or len(self.state.unsolved) == 0:
+            self.hint_message = "Puzzle already solved."
+            return
+
+        self.is_auto_solving = True
+        self.hint_message = "Auto Solve running..."
+
+        solver = self.agent or self.engine
+        if solver is not None and hasattr(solver, "solve"):
+            def _worker() -> None:
+                def _callback(step: DeductionStep, new_state: PublicState) -> None:
+                    if not self.is_auto_solving:
+                        return
+                    self.on_auto_solve_step(step, new_state)
+
+                try:
+                    solver.solve(self.state, on_step=_callback)
+                finally:
+                    self.is_auto_solving = False
+                    if self.state and len(self.state.unsolved) == 0:
+                        self.hint_message = "Auto Solve complete! All cards solved."
+
+            thread = threading.Thread(target=_worker, daemon=True)
+            thread.start()
+        elif solver is not None and hasattr(solver, "step"):
+            self.step_auto_solve()
+
+    def stop_auto_solve(self) -> None:
+        """Cancels or pauses any running Auto Solve process."""
+        self.is_auto_solving = False
+
     def render_frame(self) -> None:
         """Draws a single frame to the screen surface."""
         self.screen.fill(COLOR_BG)
 
-        # 1. Header Banner
+        # 1. Header Banner & Toolbar
         self._render_header()
 
         # 2. Main Board Grid
@@ -204,7 +382,7 @@ class GriductiveApp:
         pygame.display.flip()
 
     def _render_header(self) -> None:
-        """Draws top title bar and course metadata."""
+        """Draws top title bar, course metadata, and action controls toolbar."""
         header_rect = pygame.Rect(0, 0, WINDOW_WIDTH, 70)
         pygame.draw.rect(self.screen, COLOR_SURFACE, header_rect)
         pygame.draw.line(
@@ -224,6 +402,15 @@ class GriductiveApp:
             COLOR_TEXT_MUTED,
         )
         self.screen.blit(sub_surf, (60, 44))
+
+        # Four Controls Action Toolbar (§4.1, Issue #50)
+        mouse_pos = pygame.mouse.get_pos()
+        self.controls_bar.render(
+            self.screen,
+            mouse_pos=mouse_pos,
+            is_solving=self.is_auto_solving,
+            status_message=self.hint_message,
+        )
 
     def _render_side_panel(self) -> None:
         """Draws right-hand informational status telemetry and verdict panel."""
@@ -315,32 +502,57 @@ class GriductiveApp:
                 elif event.type == pygame.KEYDOWN:
                     if event.key == pygame.K_ESCAPE:
                         self.is_running = False
-                    elif self.state is not None and self.selected_cell is not None:
-                        is_unsolved = (
-                            self.selected_cell in self.state.unsolved
-                            and self.selected_cell not in dict(self.state.proved)
-                        )
-                        action = self.verdict_panel.handle_key(
-                            event.key,
-                            is_unsolved=is_unsolved,
-                        )
-                        if action is not None:
-                            self.submit_verdict(self.selected_cell, action)
+                    else:
+                        # 1. Action shortcuts: Load (L), Restart (R), Hint (H), Auto Solve (A)
+                        ctrl_action = self.controls_bar.handle_key(event.key)
+                        if ctrl_action == "load":
+                            self.load_puzzle(None)
+                        elif ctrl_action == "restart":
+                            self.restart()
+                        elif ctrl_action == "hint":
+                            self.request_hint()
+                        elif ctrl_action == "auto_solve":
+                            self.start_auto_solve()
+                        elif self.state is not None and self.selected_cell is not None:
+                            # 2. Verdict panel shortcuts: Innocent (I), Criminal (C)
+                            is_unsolved = (
+                                self.selected_cell in self.state.unsolved
+                                and self.selected_cell not in dict(self.state.proved)
+                            )
+                            action = self.verdict_panel.handle_key(
+                                event.key,
+                                is_unsolved=is_unsolved,
+                            )
+                            if action is not None:
+                                self.submit_verdict(self.selected_cell, action)
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    clicked_cell = self.board_renderer.cell_at(event.pos)
-                    if clicked_cell is not None:
-                        self.select_cell(clicked_cell)
-                    elif self.state is not None and self.selected_cell is not None:
-                        is_unsolved = (
-                            self.selected_cell in self.state.unsolved
-                            and self.selected_cell not in dict(self.state.proved)
-                        )
-                        action = self.verdict_panel.handle_click(
-                            event.pos,
-                            is_unsolved=is_unsolved,
-                        )
-                        if action is not None:
-                            self.submit_verdict(self.selected_cell, action)
+                    # 1. Action toolbar buttons (Load, Restart, Hint, Auto Solve)
+                    ctrl_action = self.controls_bar.handle_click(event.pos)
+                    if ctrl_action == "load":
+                        self.load_puzzle(None)
+                    elif ctrl_action == "restart":
+                        self.restart()
+                    elif ctrl_action == "hint":
+                        self.request_hint()
+                    elif ctrl_action == "auto_solve":
+                        self.start_auto_solve()
+                    else:
+                        # 2. Click on board cell
+                        clicked_cell = self.board_renderer.cell_at(event.pos)
+                        if clicked_cell is not None:
+                            self.select_cell(clicked_cell)
+                        elif self.state is not None and self.selected_cell is not None:
+                            # 3. Click on verdict submission buttons
+                            is_unsolved = (
+                                self.selected_cell in self.state.unsolved
+                                and self.selected_cell not in dict(self.state.proved)
+                            )
+                            action = self.verdict_panel.handle_click(
+                                event.pos,
+                                is_unsolved=is_unsolved,
+                            )
+                            if action is not None:
+                                self.submit_verdict(self.selected_cell, action)
 
             self.render_frame()
             self.clock.tick(FPS)
@@ -355,9 +567,10 @@ class GriductiveApp:
 def launch_gui(
     state: PublicState | None = None,
     engine: Any | None = None,
+    agent: Any | None = None,
 ) -> None:
     """Helper entry point to launch the GUI."""
-    app = GriductiveApp(state=state, engine=engine)
+    app = GriductiveApp(state=state, engine=engine, agent=agent)
     app.run()
 
 
