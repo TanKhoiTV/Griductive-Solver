@@ -7,8 +7,8 @@
 # Experiments: tables and charts (4.5)
 matplotlib>=3.8.0
 
-# GUI stack: pending ADR-002 (B). Add the chosen framework here once the ADR
-# lands. Nothing is pinned in advance so the decision stays B's to make.
+# GUI stack: Pygame chosen in ADR-002 (B)
+pygame>=2.5.0
 
 # Testing & quality assurance
 pytest>=7.4.0
