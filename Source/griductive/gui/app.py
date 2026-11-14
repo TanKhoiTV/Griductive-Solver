@@ -9,6 +9,7 @@ import pygame
 
 from griductive.core.contracts import (
     Cell,
+    Clue,
     DeductionStep,
     PublicState,
     Status,
@@ -61,6 +62,7 @@ class GriductiveApp:
         self.board_renderer = BoardRenderer(pygame.Rect(60, 90, 720, 620))
         self.verdict_panel = VerdictPanel(pygame.Rect(800, 185, 260, 480))
         self.selected_cell: Cell | None = None
+        self.selected_clue: Clue | None = None
         self.highlight_cells: set[str] = set()
 
         # Fonts for HUD & Title
@@ -73,12 +75,39 @@ class GriductiveApp:
         self.state = state
 
     def select_cell(self, cell: Cell | None) -> None:
-        """Selects a cell for interaction or verdict submission."""
+        """Selects a cell for interaction, verdict submission, or clue highlighting (§4.1, #49).
+
+        If the selected cell holds a revealed clue, highlights exactly the cells it
+        references or counts (clue.region_cells) without any view-level grammar derivation (B4).
+        """
         self.selected_cell = cell
         self.verdict_panel.set_selected_cell(cell)
-        if cell is not None:
-            self.highlight_cells = {cell}
+
+        if cell is None or self.state is None:
+            self.selected_clue = None
+            self.highlight_cells.clear()
+            return
+
+        # Check if selected card holds a revealed clue (§4.1, Issue #49)
+        clue = BoardRenderer.get_revealed_clue(cell, self.state)
+        if clue is not None:
+            self.selected_clue = clue
+            # Region cells come directly from Clue.region_cells (Boundary 4)
+            self.highlight_cells = set(clue.region_cells)
         else:
+            self.selected_clue = None
+            self.highlight_cells = {cell}
+
+    def select_clue(self, clue: Clue | None) -> None:
+        """Selects a revealed clue directly and highlights its referenced region cells (B4)."""
+        self.selected_clue = clue
+        if clue is not None:
+            self.selected_cell = clue.id
+            self.verdict_panel.set_selected_cell(clue.id)
+            self.highlight_cells = set(clue.region_cells)
+        else:
+            self.selected_cell = None
+            self.verdict_panel.set_selected_cell(None)
             self.highlight_cells.clear()
 
     def submit_verdict(self, cell: Cell, status: Status) -> VerdictResult | None:
@@ -166,6 +195,7 @@ class GriductiveApp:
                 self.screen,
                 self.state,
                 highlight_cells=self.highlight_cells,
+                selected_cell=self.selected_cell,
             )
             self._render_side_panel()
         else:
