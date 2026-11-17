@@ -7,7 +7,13 @@ from typing import Any
 
 import pygame
 
-from griductive.core.contracts import Cell, PublicState, Status, VerdictResult
+from griductive.core.contracts import (
+    Cell,
+    DeductionStep,
+    PublicState,
+    Status,
+    VerdictResult,
+)
 from griductive.gui.board import BoardRenderer
 from griductive.gui.theme import (
     COLOR_BG,
@@ -76,7 +82,10 @@ class GriductiveApp:
             self.highlight_cells.clear()
 
     def submit_verdict(self, cell: Cell, status: Status) -> VerdictResult | None:
-        """Submits a verdict to the engine and updates GUI state and feedback (§4.1).
+        """Submits a verdict to the engine and updates GUI state and feedback (§4.1, ADR-009).
+
+        Follows the single reveal path (Boundary 4): the Engine atomically transitions status
+        and reveals the card on ACCEPTED verdicts. The GUI never calls a separate reveal method.
 
         Args:
             cell: The cell id being called (e.g. 'B2').
@@ -88,9 +97,19 @@ class GriductiveApp:
         if self.engine is None or not hasattr(self.engine, "submit_verdict"):
             return None
 
+        previously_revealed = (
+            {rc.cell for rc in self.state.revealed} if self.state is not None else set()
+        )
+
         result: VerdictResult = self.engine.submit_verdict(cell, status)
         if hasattr(self.engine, "public_state"):
             self.state = self.engine.public_state()
+
+        # Trigger card flip animation for newly revealed cards
+        if self.state is not None:
+            newly_revealed = {rc.cell for rc in self.state.revealed} - previously_revealed
+            for flipped_cell in newly_revealed:
+                self.board_renderer.trigger_card_flip(flipped_cell)
 
         # Find character display name from public state
         char_name = cell
@@ -106,6 +125,33 @@ class GriductiveApp:
             result=result,
         )
         return result
+
+    def on_auto_solve_step(
+        self,
+        step: DeductionStep,
+        new_state: PublicState,
+    ) -> None:
+        """Processes one Auto Solve step callback, updating state and flipping revealed cards.
+
+        Follows the single reveal path (ADR-009, Boundary 4): reads the updated PublicState
+        and triggers card flip animations without invoking any separate reveal operations.
+
+        Args:
+            step: DeductionStep containing active queries, proved verdict, and newly revealed clue.
+            new_state: Updated PublicState emitted by the engine after the step.
+        """
+        previously_revealed = (
+            {rc.cell for rc in self.state.revealed} if self.state is not None else set()
+        )
+        self.state = new_state
+
+        newly_revealed = {rc.cell for rc in new_state.revealed} - previously_revealed
+        for flipped_cell in newly_revealed:
+            self.board_renderer.trigger_card_flip(flipped_cell)
+
+        if step.verdict is not None:
+            cell, _ = step.verdict
+            self.select_cell(cell)
 
     def render_frame(self) -> None:
         """Draws a single frame to the screen surface."""

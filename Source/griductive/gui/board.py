@@ -2,6 +2,7 @@
 
 Renders the puzzle grid, coordinate axes, character cards, statuses, and clues
 strictly from PublicState, with no access to hidden state or solver logic.
+Supports visual card flip animations upon clue revelation (§4.1, Issue #48).
 """
 
 from __future__ import annotations
@@ -52,6 +53,7 @@ class BoardRenderer:
             600,
         )
         self._cell_rects: dict[Cell, pygame.Rect] = {}
+        self._flip_animations: dict[Cell, float] = {}
         self._fonts_initialized = False
         self._font_header: pygame.font.Font | None = None
         self._font_name: pygame.font.Font | None = None
@@ -109,6 +111,43 @@ class BoardRenderer:
         """Returns the screen bounding rectangle for a given cell id."""
         return self._cell_rects.get(cell)
 
+    def trigger_card_flip(self, cell: Cell) -> None:
+        """Initiates a visual card flip animation for the specified cell (§4.1, Issue #48)."""
+        self._flip_animations[cell] = 0.0
+
+    def is_card_flipping(self, cell: Cell) -> bool:
+        """Returns True if the card at cell is currently animating its flip."""
+        return cell in self._flip_animations
+
+    def finish_animations(self) -> None:
+        """Immediately completes all active card flip animations."""
+        self._flip_animations.clear()
+
+    def update_animations(self, step: float = 0.08) -> None:
+        """Advances active card flip animations by a progress step."""
+        completed: list[Cell] = []
+        for cell, progress in self._flip_animations.items():
+            new_prog = progress + step
+            if new_prog >= 1.0:
+                completed.append(cell)
+            else:
+                self._flip_animations[cell] = new_prog
+        for cell in completed:
+            del self._flip_animations[cell]
+
+    @staticmethod
+    def is_cell_revealed(cell: Cell, state: PublicState) -> bool:
+        """Returns True if the card at cell is face-up (revealed) in PublicState."""
+        return any(rc.cell == cell for rc in state.revealed)
+
+    @staticmethod
+    def get_revealed_clue(cell: Cell, state: PublicState) -> Clue | None:
+        """Returns the revealed Clue for cell from PublicState, or None if face-down."""
+        for rc in state.revealed:
+            if rc.cell == cell:
+                return rc.clue
+        return None
+
     def render(
         self,
         surface: pygame.Surface,
@@ -142,17 +181,46 @@ class BoardRenderer:
             is_revealed = cell_id in revealed_dict
             is_highlighted = cell_id in highlight_cells
 
-            self._render_card(
-                surface,
-                rect=rect,
-                cell_id=cell_id,
-                name=info.name if info else cell_id,
-                profession=info.profession if info else "",
-                status=status,
-                is_revealed=is_revealed,
-                clue=clue,
-                is_highlighted=is_highlighted,
-            )
+            if cell_id in self._flip_animations:
+                # 3D-like horizontal squeeze and expand flip animation
+                progress = self._flip_animations[cell_id]
+                scale = abs(1.0 - 2.0 * progress)
+                showing_revealed = is_revealed if progress >= 0.5 else False
+                showing_clue = clue if progress >= 0.5 else None
+                showing_status = status if progress >= 0.5 else None
+
+                card_surf = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
+                local_rect = pygame.Rect(0, 0, rect.width, rect.height)
+                self._render_card(
+                    card_surf,
+                    rect=local_rect,
+                    cell_id=cell_id,
+                    name=info.name if info else cell_id,
+                    profession=info.profession if info else "",
+                    status=showing_status,
+                    is_revealed=showing_revealed,
+                    clue=showing_clue,
+                    is_highlighted=is_highlighted,
+                )
+                scaled_w = max(2, int(rect.width * scale))
+                scaled_surf = pygame.transform.scale(card_surf, (scaled_w, rect.height))
+                dest_rect = scaled_surf.get_rect(center=rect.center)
+                surface.blit(scaled_surf, dest_rect)
+            else:
+                self._render_card(
+                    surface,
+                    rect=rect,
+                    cell_id=cell_id,
+                    name=info.name if info else cell_id,
+                    profession=info.profession if info else "",
+                    status=status,
+                    is_revealed=is_revealed,
+                    clue=clue,
+                    is_highlighted=is_highlighted,
+                )
+
+        # Advance animation ticks
+        self.update_animations()
 
     def _render_headers(self, surface: pygame.Surface, n: int) -> None:
         """Draws column letter headers and row number headers."""
@@ -235,7 +303,6 @@ class BoardRenderer:
             )
 
         # 1. Top bar: Coordinate pill & Status badge
-        # Coordinate badge
         coord_surf = self._font_badge.render(cell_id, True, COLOR_TEXT_ACCENT)
         surface.blit(coord_surf, (rect.x + 8, rect.y + 8))
 
