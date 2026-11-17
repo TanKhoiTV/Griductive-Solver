@@ -15,48 +15,27 @@ from __future__ import annotations
 
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Literal
+
+from griductive.core.contracts import SATResult, SatStats
 
 
 @dataclass
-class DPLLStats:
-    """Statistics recorded during DPLL search execution (§4.3)."""
+class _SearchCounters:
+    """Mutable internal counters accumulated during DPLL search."""
 
     decisions: int = 0
     propagations: int = 0
     backtracks: int = 0
-    runtime: float = 0.0
 
-    def as_dict(self) -> dict[str, float | int]:
-        return {
-            "decisions": self.decisions,
-            "propagations": self.propagations,
-            "backtracks": self.backtracks,
-            "runtime": self.runtime,
-        }
-
-
-@dataclass
-class SATResult:
-    """Result of a SAT solver call (§4.3, Boundary 2).
-
-    status: 'SAT' or 'UNSAT'
-    assignment: dictionary mapping variable id (int) to bool if SAT, None if UNSAT
-    stats: DPLLStats recording decisions, propagations, backtracks, and runtime
-    """
-
-    status: Literal["SAT", "UNSAT"]
-    assignment: dict[int, bool] | None = None
-    stats: DPLLStats = field(default_factory=DPLLStats)
-
-    @property
-    def is_sat(self) -> bool:
-        return self.status == "SAT"
-
-    @property
-    def is_unsat(self) -> bool:
-        return self.status == "UNSAT"
+    def to_sat_stats(self, runtime_s: float) -> SatStats:
+        return SatStats(
+            decisions=self.decisions,
+            propagations=self.propagations,
+            backtracks=self.backtracks,
+            runtime_s=runtime_s,
+        )
 
 
 class DPLLSolver:
@@ -89,10 +68,11 @@ class DPLLSolver:
         Returns
         -------
         SATResult
-            'SAT' with complete assignment, or 'UNSAT', accompanied by DPLLStats.
+            'SAT' with complete tuple assignment (1-indexed via ``assignment[i - 1]``),
+            or 'UNSAT', accompanied by SatStats.
         """
         start_time = time.perf_counter()
-        stats = DPLLStats()
+        stats = _SearchCounters()
 
         # Normalize clauses (remove tautologies and duplicate literals within a clause)
         normalized_clauses: list[list[int]] = []
@@ -117,8 +97,8 @@ class DPLLSolver:
 
         # If there are empty clauses initially, formula is immediately UNSAT
         if any(len(c) == 0 for c in normalized_clauses):
-            stats.runtime = time.perf_counter() - start_time
-            return SATResult(status="UNSAT", assignment=None, stats=stats)
+            runtime_s = time.perf_counter() - start_time
+            return SATResult(status="UNSAT", assignment=None, stats=stats.to_sat_stats(runtime_s))
 
         # Static frequency ranking if requested (ADR-006)
         ranked_vars: list[int] | None = None
@@ -142,8 +122,12 @@ class DPLLSolver:
             if assignment[v] is not None:
                 if assignment[v] != val:
                     # Contradictory assumptions: immediate UNSAT
-                    stats.runtime = time.perf_counter() - start_time
-                    return SATResult(status="UNSAT", assignment=None, stats=stats)
+                    runtime_s = time.perf_counter() - start_time
+                    return SATResult(
+                        status="UNSAT",
+                        assignment=None,
+                        stats=stats.to_sat_stats(runtime_s),
+                    )
                 # Redundant assumption, already set
                 continue
             assignment[v] = val
@@ -151,8 +135,8 @@ class DPLLSolver:
 
         # Initial unit propagation
         if not self._unit_propagate(normalized_clauses, assignment, trail, stats):
-            stats.runtime = time.perf_counter() - start_time
-            return SATResult(status="UNSAT", assignment=None, stats=stats)
+            runtime_s = time.perf_counter() - start_time
+            return SATResult(status="UNSAT", assignment=None, stats=stats.to_sat_stats(runtime_s))
 
         # Recursive DPLL search
         is_sat = self._dpll_search(
@@ -165,24 +149,27 @@ class DPLLSolver:
             ranked_vars,
         )
 
-        stats.runtime = time.perf_counter() - start_time
+        runtime_s = time.perf_counter() - start_time
 
         if is_sat:
-            # Construct complete assignment (§4.3: complete assignment required)
-            final_assignment: dict[int, bool] = {}
-            for v in range(1, total_vars + 1):
-                val = assignment[v]
-                final_assignment[v] = True if val is None else val
-            return SATResult(status="SAT", assignment=final_assignment, stats=stats)
-        else:
-            return SATResult(status="UNSAT", assignment=None, stats=stats)
+            # Construct complete assignment (§4.3, contract: assignment[i - 1] for variable i)
+            final_assignment: tuple[bool, ...] = tuple(
+                True if assignment[v] is None else bool(assignment[v])
+                for v in range(1, total_vars + 1)
+            )
+            return SATResult(
+                status="SAT",
+                assignment=final_assignment,
+                stats=stats.to_sat_stats(runtime_s),
+            )
+        return SATResult(status="UNSAT", assignment=None, stats=stats.to_sat_stats(runtime_s))
 
     def _unit_propagate(
         self,
         clauses: list[list[int]],
         assignment: list[bool | None],
         trail: list[int],
-        stats: DPLLStats,
+        stats: _SearchCounters,
     ) -> bool:
         """Perform unit propagation until fixpoint.
 
@@ -269,7 +256,7 @@ class DPLLSolver:
         assignment: list[bool | None],
         trail: list[int],
         total_vars: int,
-        stats: DPLLStats,
+        stats: _SearchCounters,
         variable_order: Literal["lowest_index", "static_frequency"],
         ranked_vars: list[int] | None,
     ) -> bool:

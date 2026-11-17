@@ -3,28 +3,31 @@
 Covers:
 - Basic SAT / UNSAT resolution
 - Example from Project 2 PDF §3.4
-- Complete assignment validation
-- Statistics tracking (decisions, propagations, backtracks, runtime)
+- Complete assignment validation (tuple[bool, ...] addressed as assignment[i - 1])
+- Statistics tracking (decisions, propagations, backtracks, runtime_s)
 - Deterministic reproducibility per ADR-006
 - Assumptions contract and independence between consecutive calls (Issue #43, Boundary B2)
 - Module-level solve() functional interface from Boundary 2.
 """
 
+from griductive.core.contracts import SATResult, SatStats
 from griductive.logic.dpll import DPLLSolver, solve
 
 
 def test_empty_clauses() -> None:
     solver = DPLLSolver()
     result = solver.solve([], num_vars=3)
-    assert result.is_sat
-    assert result.assignment is not None
+    assert isinstance(result, SATResult)
+    assert isinstance(result.stats, SatStats)
+    assert result.status == "SAT"
+    assert isinstance(result.assignment, tuple)
     assert len(result.assignment) == 3
 
 
 def test_explicit_empty_clause_is_unsat() -> None:
     solver = DPLLSolver()
     result = solver.solve([[]], num_vars=2)
-    assert result.is_unsat
+    assert result.status == "UNSAT"
     assert result.assignment is None
 
 
@@ -33,9 +36,9 @@ def test_simple_sat() -> None:
     # (x1 or x2) and (-x1 or x2) => x2 must be True
     clauses = [[1, 2], [-1, 2]]
     result = solver.solve(clauses, num_vars=2)
-    assert result.is_sat
+    assert result.status == "SAT"
     assert result.assignment is not None
-    assert result.assignment[2] is True
+    assert result.assignment[2 - 1] is True
 
 
 def test_simple_unsat() -> None:
@@ -43,9 +46,10 @@ def test_simple_unsat() -> None:
     # x1 and -x1
     clauses = [[1], [-1]]
     result = solver.solve(clauses, num_vars=1)
-    assert result.is_unsat
+    assert result.status == "UNSAT"
     assert result.assignment is None
     assert result.stats.backtracks >= 0
+    assert result.stats.runtime_s >= 0.0
 
 
 def test_example_from_pdf_section_3_4() -> None:
@@ -62,20 +66,20 @@ def test_example_from_pdf_section_3_4() -> None:
 
     # 1. Base KB is SAT
     res_base = solve(kb, n_vars=2)
-    assert res_base.is_sat
+    assert res_base.status == "SAT"
 
     # 2. Entailment check for B: assume not C_B (-2)
     res_not_b = solve(kb, n_vars=2, assumptions=[-2])
-    assert res_not_b.is_unsat, "KB and -C_B must be UNSAT, proving B is Criminal"
+    assert res_not_b.status == "UNSAT", "KB and -C_B must be UNSAT, proving B is Criminal"
 
     # 3. Entailment check for A:
     # Test KB and not C_A (-1)
     res_not_a = solve(kb, n_vars=2, assumptions=[-1])
-    assert res_not_a.is_sat, "KB and -C_A is SAT"
+    assert res_not_a.status == "SAT", "KB and -C_A is SAT"
 
     # Test KB and C_A (+1)
     res_pos_a = solve(kb, n_vars=2, assumptions=[1])
-    assert res_pos_a.is_sat, "KB and +C_A is SAT"
+    assert res_pos_a.status == "SAT", "KB and +C_A is SAT"
     # Since both are SAT, A is UNKNOWN
 
 
@@ -89,28 +93,28 @@ def test_assumptions_contract_independence() -> None:
 
     # Call 1 with assumption -2 => UNSAT
     res1 = solve(kb, n_vars=2, assumptions=[-2])
-    assert res1.is_unsat
+    assert res1.status == "UNSAT"
 
     # Call 2 with assumption +2 => SAT (proves -2 was not retained)
     res2 = solve(kb, n_vars=2, assumptions=[2])
-    assert res2.is_sat
+    assert res2.status == "SAT"
     assert res2.assignment is not None
-    assert res2.assignment[2] is True
+    assert res2.assignment[2 - 1] is True
 
     # Call 3 with assumption -1 => SAT
     res3 = solve(kb, n_vars=2, assumptions=[-1])
-    assert res3.is_sat
+    assert res3.status == "SAT"
     assert res3.assignment is not None
-    assert res3.assignment[1] is False
-    assert res3.assignment[2] is True
+    assert res3.assignment[1 - 1] is False
+    assert res3.assignment[2 - 1] is True
 
     # Call 4 with contradictory assumptions [1, -1] => immediate UNSAT
     res4 = solve(kb, n_vars=2, assumptions=[1, -1])
-    assert res4.is_unsat
+    assert res4.status == "UNSAT"
 
     # Call 5 with no assumptions => still SAT
     res5 = solve(kb, n_vars=2)
-    assert res5.is_sat
+    assert res5.status == "SAT"
 
 
 def test_complete_assignment_validates_all_clauses() -> None:
@@ -122,14 +126,15 @@ def test_complete_assignment_validates_all_clauses() -> None:
         [1, -3],
     ]
     result = solve(clauses, n_vars=3)
-    assert result.is_sat
+    assert result.status == "SAT"
     assert result.assignment is not None
+    assert isinstance(result.assignment, tuple)
     assert len(result.assignment) == 3
 
     for clause in clauses:
         assert any(
-            (lit > 0 and result.assignment[abs(lit)])
-            or (lit < 0 and not result.assignment[abs(lit)])
+            (lit > 0 and result.assignment[abs(lit) - 1])
+            or (lit < 0 and not result.assignment[abs(lit) - 1])
             for lit in clause
         )
 
@@ -175,6 +180,6 @@ def test_pigeonhole_unsat() -> None:
         [-4, -6],
     ]
     res = solve(clauses, n_vars=6)
-    assert res.is_unsat
+    assert res.status == "UNSAT"
     assert res.stats.backtracks > 0
     assert res.stats.decisions > 0
