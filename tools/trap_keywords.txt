@@ -1,0 +1,7 @@
+# Trap Keywords List
+# Lines starting with '#' and blank lines are ignored.
+# Each line is treated as a case-insensitive keyword or regular expression pattern.
+#
+# Per Course Spec & Issue #5:
+# Start with an empty list. If an assignment watermarking trap keyword is identified
+# in course communications or PDF analysis, add it here as data, not in source code.

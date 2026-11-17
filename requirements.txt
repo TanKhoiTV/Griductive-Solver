@@ -7,7 +7,7 @@
 # Experiments: tables and charts (4.5)
 matplotlib>=3.8.0
 
-# GUI stack: Pygame (ADR-002)
+# GUI stack: Pygame chosen in ADR-002 (B)
 pygame>=2.5.0
 
 # Testing & quality assurance

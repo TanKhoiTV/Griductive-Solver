@@ -22,7 +22,7 @@ the alternatives it rejected is indistinguishable from an announcement.
 
 ## Status
 
-Proposed | Accepted | Superseded by ADR-NNN
+Proposed | Accepted | Superseded by ADR-NNN | Deprecated
 
 ## Date
 
@@ -38,12 +38,30 @@ What we do, stated so a reader can implement it without asking a question.
 
 ## Alternatives Considered
 
-Each rejected option with its cost. This is the section that makes the ADR worth reading.
+### Name of the rejected option
+
+- **Pros:** what it genuinely buys.
+- **Cons:** what it costs, concretely.
+- **Rejected:** the reason in one sentence.
 
 ## Consequences
 
 What this commits us to, and what it makes impossible later.
 ```
+
+The Alternatives section is the one that makes the ADR worth reading. A decision without the
+options it rejected is indistinguishable from an announcement, and the next person will re-open it.
+
+## Cite the ADR from the code it binds
+
+A module that a decision constrains names the ADR, so the reason travels with the code:
+
+```python
+# Variables are 1-based and ordered by display name; see ADR-003 and primary_order().
+```
+
+That is also what stops an agent, or a future reader, from re-deciding something that was already
+settled once.
 
 ## The nine
 
@@ -66,5 +84,6 @@ What this commits us to, and what it makes impossible later.
    not into the ADR alone. ADR-009 is the live example: choosing the variant where `VerdictResult`
    carries the revealed clue changes issue #1, so it has to be decided before #1 merges.
 3. **Superseding, not editing.** A decision that turns out wrong gets a new ADR that supersedes the
-   old one. The old file keeps its text and its Status line changes.
+   old one. The old file keeps its text and its Status line changes. The lifecycle is
+   Proposed → Accepted → Superseded or Deprecated, and old records are never deleted.
 4. **Cite the clause.** Every Context section names the spec section or boundary it answers.
