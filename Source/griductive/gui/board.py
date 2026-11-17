@@ -153,6 +153,7 @@ class BoardRenderer:
         surface: pygame.Surface,
         state: PublicState,
         highlight_cells: set[Cell] | None = None,
+        selected_cell: Cell | None = None,
     ) -> None:
         """Renders the full puzzle board from PublicState alone.
 
@@ -160,6 +161,7 @@ class BoardRenderer:
             surface: Target Pygame drawing surface.
             state: Current PublicState.
             highlight_cells: Optional set of cell ids to visually emphasize.
+            selected_cell: Optional cell id currently focused/selected.
         """
         self._init_fonts()
         n = state.n
@@ -180,6 +182,7 @@ class BoardRenderer:
             clue = revealed_dict.get(cell_id)
             is_revealed = cell_id in revealed_dict
             is_highlighted = cell_id in highlight_cells
+            is_selected = cell_id == selected_cell
 
             if cell_id in self._flip_animations:
                 # 3D-like horizontal squeeze and expand flip animation
@@ -201,6 +204,7 @@ class BoardRenderer:
                     is_revealed=showing_revealed,
                     clue=showing_clue,
                     is_highlighted=is_highlighted,
+                    is_selected=is_selected,
                 )
                 scaled_w = max(2, int(rect.width * scale))
                 scaled_surf = pygame.transform.scale(card_surf, (scaled_w, rect.height))
@@ -217,6 +221,7 @@ class BoardRenderer:
                     is_revealed=is_revealed,
                     clue=clue,
                     is_highlighted=is_highlighted,
+                    is_selected=is_selected,
                 )
 
         # Advance animation ticks
@@ -281,6 +286,7 @@ class BoardRenderer:
         is_revealed: bool,
         clue: Clue | None,
         is_highlighted: bool,
+        is_selected: bool = False,
     ) -> None:
         """Renders an individual character card on the board."""
         assert self._font_name is not None
@@ -365,18 +371,37 @@ class BoardRenderer:
             text_rect = back_msg.get_rect(center=clue_box.center)
             surface.blit(back_msg, text_rect)
 
-        # 4. Highlight or Border
+        # 4. Highlight & Selection Outlines (§4.1, Issue #49)
         if is_highlighted:
-            # Draw semi-transparent gold highlight overlay
+            # Semi-transparent gold highlight overlay for clue region
             overlay = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
             overlay.fill(COLOR_HIGHLIGHT_FILL)
             surface.blit(overlay, (rect.x, rect.y))
-            # Glowing border
+            # Glowing gold border
             pygame.draw.rect(
                 surface,
                 COLOR_HIGHLIGHT_BORDER,
                 rect,
                 width=3,
+                border_radius=CARD_CORNER_RADIUS,
+            )
+            # If also the selected source card, draw inner focus frame
+            if is_selected:
+                inner_rect = rect.inflate(-6, -6)
+                pygame.draw.rect(
+                    surface,
+                    COLOR_TEXT_ACCENT,
+                    inner_rect,
+                    width=2,
+                    border_radius=CARD_CORNER_RADIUS - 2,
+                )
+        elif is_selected:
+            # Active card focus selection border
+            pygame.draw.rect(
+                surface,
+                COLOR_TEXT_ACCENT,
+                rect,
+                width=2,
                 border_radius=CARD_CORNER_RADIUS,
             )
         else:
