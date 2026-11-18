@@ -300,8 +300,8 @@ Static `.ttf` font assets bundled for the Graphic Realism visual design system (
 
 ### 4.16 `Source/griductive/gui/audio/`
 Menu-only looping background music subpackage (`Source/griductive/gui/audio/__init__.py`) and bundled track (`Source/griductive/gui/audio/music/Everything Is Here It Can Be Said That Nothing Is Here Too.mp3`):
-- **Constants:** `AUDIO_DIR`, `MENU_MUSIC_FILENAME = "Everything Is Here It Can Be Said That Nothing Is Here Too.mp3"`, `MENU_MUSIC_PATH`, `DEFAULT_MENU_MUSIC_VOLUME = 0.55`, `DEFAULT_FADE_IN_MS = 600`, `DEFAULT_FADE_OUT_MS = 350`.
-- **Class `MenuMusicController(track_path=None, *, volume=0.55, fade_in_ms=600, fade_out_ms=350, enabled=None, mixer_backend=None)`**
+- **Constants:** `AUDIO_DIR`, `MENU_MUSIC_FILENAME = "Everything Is Here It Can Be Said That Nothing Is Here Too.mp3"`, `MENU_MUSIC_PATH`, `DEFAULT_MENU_MUSIC_VOLUME = 0.40`, `DEFAULT_FADE_IN_MS = 600`, `DEFAULT_FADE_OUT_MS = 350`.
+- **Class `MenuMusicController(track_path=None, *, volume=0.40, fade_in_ms=600, fade_out_ms=350, enabled=None, mixer_backend=None)`**
   - **Menu-Only Scoping:** Synced via `sync_screen_mode(screen_mode)` in `GriductiveApp`. Loops infinitely (`pygame.mixer.music.play(loops=-1, fade_ms=600)`) **only while `screen_mode == "menu"`** (Start Menu launch and returning to Main Menu from Selector/Pause). Smoothly fades out (`fadeout(350)`) when entering Puzzle Selector or Gameplay, remains silent during gameplay and Pause Menu, and shuts down cleanly on `EXIT` or `QUIT`.
   - **Headless / CI Safety:** Automatically disables hardware mixer playback when `SDL_VIDEODRIVER=dummy` (unless a custom `mixer_backend` stub is injected for unit testing) and catches `pygame.error` / missing-file errors gracefully so CI and audio-less machines never crash.
   - **API:** `enabled`, `is_playing`, `volume`, `audio_available`, `set_volume(volume)`, `start() -> bool`, `stop(fade=True)`, `sync_screen_mode(screen_mode)`, `shutdown()`.

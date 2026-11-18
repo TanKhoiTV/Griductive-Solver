@@ -20,7 +20,7 @@ AUDIO_DIR: Path = Path(__file__).resolve().parent
 MENU_MUSIC_FILENAME: str = "Everything Is Here It Can Be Said That Nothing Is Here Too.mp3"
 MENU_MUSIC_PATH: Path = AUDIO_DIR / "music" / MENU_MUSIC_FILENAME
 
-DEFAULT_MENU_MUSIC_VOLUME: float = 0.55
+DEFAULT_MENU_MUSIC_VOLUME: float = 0.40
 DEFAULT_FADE_IN_MS: int = 600
 DEFAULT_FADE_OUT_MS: int = 350
 
