@@ -100,6 +100,7 @@ class GriductiveApp:
         self.selected_cell: Cell | None = None
         self.selected_clue: Clue | None = None
         self.highlight_cells: set[str] = set()
+        self.hinted_cell: Cell | None = None
 
         self.hint_message: str | None = None
         self.is_auto_solving: bool = False
@@ -123,6 +124,8 @@ class GriductiveApp:
         """
         self.selected_cell = cell
         self.verdict_panel.set_selected_cell(cell)
+        if cell != self.hinted_cell:
+            self.hinted_cell = None
 
         if cell is None or self.state is None:
             self.selected_clue = None
@@ -180,6 +183,8 @@ class GriductiveApp:
             newly_revealed = {rc.cell for rc in self.state.revealed} - previously_revealed
             for flipped_cell in newly_revealed:
                 self.board_renderer.trigger_card_flip(flipped_cell)
+                if flipped_cell == self.hinted_cell:
+                    self.hinted_cell = None
 
         # Find character display name from public state
         char_name = cell
@@ -245,6 +250,7 @@ class GriductiveApp:
 
         self.select_cell(None)
         self.highlight_cells.clear()
+        self.hinted_cell = None
         self.verdict_panel.set_selected_cell(None)
         self.verdict_panel.set_feedback(None)
         self.board_renderer.finish_animations()
@@ -266,6 +272,7 @@ class GriductiveApp:
 
         self.select_cell(None)
         self.highlight_cells.clear()
+        self.hinted_cell = None
         self.verdict_panel.set_selected_cell(None)
         self.verdict_panel.set_feedback(None)
         self.board_renderer.finish_animations()
@@ -308,17 +315,22 @@ class GriductiveApp:
             status = hint_result.get("status")
 
         if outcome == "FORCED" and cell is not None:
+            self.hinted_cell = cell
             self.select_cell(cell)
             self.highlight_cells = {cell}
             st_text = f" as {status.upper()}" if status else ""
             self.hint_message = f"HINT: Cell {cell} is logically forced{st_text}!"
         elif outcome == "SOLVED":
+            self.hinted_cell = None
             self.hint_message = "HINT: Puzzle is already fully solved."
         elif outcome == "UNKNOWN":
+            self.hinted_cell = None
             self.hint_message = "HINT: No forced moves available (deduction stalled)."
         elif outcome == "INCONSISTENT":
+            self.hinted_cell = None
             self.hint_message = "HINT: Inconsistency detected in current state."
         else:
+            self.hinted_cell = None
             self.hint_message = "HINT: No hint available."
 
         return hint_result
@@ -410,6 +422,8 @@ class GriductiveApp:
                 self.state,
                 highlight_cells=self.highlight_cells,
                 selected_cell=self.selected_cell,
+                hint_cell=self.hinted_cell,
+                clue_source_cell=self.selected_clue.id if self.selected_clue else None,
             )
             self._render_side_panel()
         else:
