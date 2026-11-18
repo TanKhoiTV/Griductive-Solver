@@ -105,13 +105,13 @@ Re-exports the public GUI API:
 - `ModalOverlay`, `OverlayKind`, `PuzzleOption`, `SolvedStats`
 - `PuzzleSelectorMenu`, `SelectorAction`
 - `VerdictFeedback`, `VerdictPanel`
-- `clear_avatar_cache`, `draw_avatar`, `format_clue_text`, `generate_avatar_profile`, `launch_gui`, `predict_gender`, `render_avatar_surface`
+- `clear_avatar_cache`, `default_intro_state_path`, `draw_avatar`, `format_clue_text`, `generate_avatar_profile`, `launch_gui`, `load_intro_seen`, `predict_gender`, `render_avatar_surface`, `save_intro_seen`
 
 ### 4.2 `Source/griductive/gui/app.py`
 Main orchestrator owning the Pygame window, event loop, scene transitions, and sub-components.
 
 - **Type `ScreenMode = Literal["menu", "selector", "game"]`**
-- **Class `GriductiveApp(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=False, transition_config=None)`**
+- **Class `GriductiveApp(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=False, transition_config=None, intro_state_path=None)`**
   - **Sub-components & Layout Rects:** `start_menu` (`StartMenu`), `puzzle_selector` (`PuzzleSelectorMenu`), `scene_transition` (`SceneTransition`), `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`), `overlay` (`ModalOverlay`), `workspace_rect`, `side_panel_rect`, `telemetry_row_rects` (`SOLVED`, `UNSOLVED`, `CLUES` 65%/35% split-row rects), `bottom_bar_rect`.
   - **State attributes:**
     - `screen_mode: ScreenMode` (`"menu"` when `show_start_menu=True`, else `"game"`), properties `is_in_menu`, `is_in_selector`, `is_transitioning`
@@ -143,7 +143,7 @@ Main orchestrator owning the Pygame window, event loop, scene transitions, and s
   - **Rendering & Loop:**
     - `render_frame(dt=None)`, `_render_active_scene(surface, mouse_pos)`, `_build_board_meta()`, `_build_telemetry_row_rects()`, `_render_header(...)`, `_render_side_panel(...)`, `_render_bottom_bar(...)`, `_render_empty_state(...)`
     - `run(max_frames=None)` — processes `QUIT`, `KEYDOWN`, and left-click `MOUSEBUTTONDOWN` events (with tactile `MOUSEBUTTONDOWN` press recoil + `MOUSEBUTTONUP` release activation on the Start Menu) through `handle_key_event` / `handle_click_event`, passes clamped frame `dt` to `render_frame(dt=...)`, and ticks `FPS`.
-- **Helper `launch_gui(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=True, transition_config=None)`** — instantiates `GriductiveApp` (defaulting to the Start Menu) and calls `run()`.
+- **Helper `launch_gui(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=True, transition_config=None, intro_state_path=None)`** — instantiates `GriductiveApp` (defaulting to the Start Menu and per-user `default_intro_state_path()`) and calls `run()`.
 
 ### 4.3 `Source/griductive/gui/board.py`
 Renders the $N \times N$ board, axes, cards, highlights, and flip animations purely from `PublicState`.
@@ -248,10 +248,10 @@ Deterministic 60 FPS mechanical-optical animation math and timing budgets (`DESI
 
 ### 4.10 `Source/griductive/gui/menu.py`
 Full-viewport Graphic Realism Start Menu rendered on game launch (`DESIGN.md` §5.5, §6):
-- **Types & Constants:** `MenuAction = Literal["start", "exit"]`, `EYEBROW_TEXT = "DEDUCTION SYSTEM // DPLL-SAT"`, `BOTTOM_TAGLINE_TEXT = "Everything Is Here It Can Be Said That Nothing Is Here Too"`.
-- **Class `StartMenu(viewport)`**
+- **Types, Constants & Persistence Helpers:** `MenuAction = Literal["start", "exit"]`, `EYEBROW_TEXT = "DEDUCTION SYSTEM // DPLL-SAT"`, `BOTTOM_TAGLINE_TEXT = "Everything Is Here It Can Be Said That Nothing Is Here Too"`, `default_intro_state_path() -> Path` (per-user config path `menu_state.json` outside the repo), `load_intro_seen(path=None) -> bool`, `save_intro_seen(seen=True, path=None) -> bool`.
+- **Class `StartMenu(viewport, *, skip_intro=False, on_intro_seen=None)`**
   - **Layout Rects:** `top_bar_rect` (`48px` obsidian status strip with breathing Acid Lime pip + `7×7` pixel-matrix loader), `bottom_bar_rect` (`32px` shortcut footer), `left_stage_rect` (`700px` Swiss-poster wordmark, Editorial Serif subtitle, command block, and grid-aligned bottom-left `tagline_rect`), `right_wing_rect` (`400px` `45°` diagonal matte stripes), `dossier_card_rect` (spacious minimalist Obsidian focal card), `schematic_rect` (minimalist 3×3 logic matrix aligned flush to the card's `28px` Swiss-grid column — purely decorative, zero puzzle state leaked), `btn_start_rect` (`01 | START [Enter]`), `btn_exit_rect` (`02 | EXIT [Esc]`), `tagline_rect`.
-  - **Properties & Animation API:** `selected_index`, `selected_action`, `intro_progress`, `title_reveal_progress`, `subheading_reveal_progress`, `buttons_reveal_progress`, `start_button_reveal_progress`, `exit_button_reveal_progress`, `loader_phase`, `pressed_action`, `click_pulse_progress`, `matrix_patrol_index`, `is_animating()`, `is_reticle_snapping()`, `hover_progress(key)`, `sheen_progress(key)`, `current_stripe_offset()`, `get_reticle_state()`, `trigger_click_feedback(action)`, `reset()`, `select_index(index)`, `update_animations(dt=1/FPS, mouse_pos=None)`, `finish_animations()`.
+  - **Properties & Animation API:** `selected_index`, `selected_action`, `intro_progress`, `intro_seen`, `title_reveal_progress`, `subheading_reveal_progress`, `buttons_reveal_progress`, `start_button_reveal_progress`, `exit_button_reveal_progress`, `loader_phase`, `pressed_action`, `click_pulse_progress`, `matrix_patrol_index`, `is_animating()`, `is_reticle_snapping()`, `hover_progress(key)`, `sheen_progress(key)`, `current_stripe_offset()`, `get_reticle_state()`, `mark_intro_seen()`, `trigger_click_feedback(action)`, `reset(replay_intro=False)`, `select_index(index)`, `update_animations(dt=1/FPS, mouse_pos=None)`, `finish_animations()`.
   - **Input & Render API:** `handle_mouse_down(pos) -> MenuAction | None`, `handle_mouse_up(pos) -> MenuAction | None`, `handle_click(pos) -> MenuAction | None`, `handle_key(key) -> MenuAction | None`, `render(surface, mouse_pos=(0, 0), puzzle_count=0, active_grid_size=None)`.
 
 ### 4.11 `Source/griductive/gui/puzzle_selector.py`
@@ -311,7 +311,7 @@ All playable puzzles live as pure ADR-003 JSON files in `Source/griductive/core/
 - `DemoEngine` — fallback interactive engine implementing `from_loaded_puzzle()`, `public_state()`, `restart()`, `load_puzzle()`, and single-reveal `submit_verdict()` evaluated via true entailment over `PublicState` (`ACCEPTED`, `CONTRADICTED`, `NOT_PROVABLE`).
 - `DemoAgent` — implements row-major forced `hint(state)`, `step(state)`, and non-blocking `solve(state, on_step=...)` strictly from `PublicState`.
 - `discover_puzzle_files()`, `_try_build_production_runtime()`, `build_runtime()` — discovers JSON puzzles from `Source/griductive/core/puzzles/`, returning `(initial_state, engine, agent, options)` for `GriductiveApp`.
-- `main()` — launches `GriductiveApp` with `show_start_menu=True` and the discovered runtime and puzzle catalog.
+- `main()` — launches `GriductiveApp` with `show_start_menu=True`, `intro_state_path=default_intro_state_path()`, and the discovered runtime and puzzle catalog.
 
 ---
 
