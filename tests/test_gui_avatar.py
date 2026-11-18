@@ -196,6 +196,11 @@ def test_all_geometric_hair_and_shirt_styles_render_cleanly():
     tiny_surf = render_avatar_surface("Alice", size=4, bordered=False)
     assert tiny_surf.get_size() == (16, 16)
 
+    # Faceless minimalist silhouette check: center of circular head remains pure skin tone
+    sample_prof = generate_avatar_profile("Bob", seed=1)
+    face_check = renderer.render_profile(sample_prof, size=64, bordered=False)
+    assert face_check.get_at((32, 28))[:3] == sample_prof.skin_color
+
     target = pygame.Surface((80, 80))
     returned = draw_avatar(target, pygame.Rect(0, 0, 0, 0), "Bob")
     assert returned.gender == "male"

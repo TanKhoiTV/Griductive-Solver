@@ -24,8 +24,10 @@ are derived solely from public character names, never hidden statuses or unrevea
      (4 per gender, 9 distinct cuts total), plus `hair_color`, `skin_color`, `shirt_color`,
      and a contrast-checked `shirt_accent` strictly from theme tokens in `Source/griductive/gui/theme.py`.
 3. **Pure Geometric Rendering & Caching (`AvatarRenderer`, `render_avatar_surface`, `draw_avatar`)**
-   - Renders bust portraits strictly with Pygame geometric primitives (`circle`, `ellipse`,
-     `rect`, `polygon`, `arc`, `line`) — **zero external image files**.
+   - Renders minimalist, faceless default-style user icons (circular medallion + faceless
+     circular head + clean geometric hair silhouette + smooth domed shoulders clipped to the
+     medallion with a 1-shape neckline cue) strictly with Pygame primitives (`circle`,
+     `ellipse`, `rect`, `polygon`, `arc`, `line`) — **zero external image files**.
    - Rasterizes at `2×` supersampling and downscales via `pygame.transform.smoothscale` for
      anti-aliased curves, then draws a crisp `1px` Graphic Realism frame at native pixel size.
    - Caches rendered `pygame.Surface` instances in a bounded LRU `OrderedDict` (`max_cache_size=256`,

@@ -1,10 +1,10 @@
-"""Procedural gender-aware character avatar generator & renderer for Griductive GUI.
+"""Minimalist procedural gender-aware character avatar generator & renderer.
 
 Predicts character gender from display names via ``gender-guesser`` (with configurable
 fallback for unknown or androgynous names), deterministically generates theme-harmonized
-character traits (hair style/color, skin tone, outfit style/color), and renders crisp
-geometric bust icons using pure Pygame primitives — zero external image assets and strict
-Boundary 4 isolation (avatars depend solely on public character names, never hidden state).
+traits (hair style/color, skin tone, minimalist outfit style/color), and renders clean,
+faceless geometric user icons (circular medallion + circular head + domed shoulders)
+using pure Pygame primitives — zero external images and strict Boundary 4 isolation.
 """
 
 from __future__ import annotations
@@ -29,10 +29,8 @@ from griductive.gui.theme import (
     AVATAR_SKIN_PALETTE,
     CARD_CORNER_RADIUS,
     COLOR_AVATAR_BG,
-    COLOR_AVATAR_FEATURE_DARK,
     COLOR_AVATAR_FRAME,
     COLOR_AVATAR_HALO,
-    COLOR_AVATAR_MOUTH,
     COLOR_AVATAR_SPECULAR,
     COLOR_INK_DARK,
     COLOR_SURFACE_BORDER,
@@ -75,14 +73,14 @@ _HONORIFICS: frozenset[str] = frozenset(
     }
 )
 
-# Gender-appropriate geometric hair styles
+# Minimalist gender-appropriate geometric hair silhouettes
 HAIR_STYLES_BY_GENDER: dict[Gender, tuple[str, ...]] = {
     "male": ("short_crop", "side_part", "fade_quiff", "buzz", "spiky_tactical"),
     "female": ("long_straight", "bob_cut", "high_ponytail", "wavy_shoulder", "side_swept_bun"),
     "neutral": ("modern_bob", "textured_crop", "medium_layered", "beanie_cap", "slick_back"),
 }
 
-# Gender-appropriate geometric outfit / shirt styles
+# Minimalist gender-appropriate geometric outfit cuts (clean dome + 1-shape neckline cue)
 SHIRT_STYLES_BY_GENDER: dict[Gender, tuple[str, ...]] = {
     "male": ("collared_shirt", "tactical_jacket", "crew_tee", "v_neck_blazer"),
     "female": ("scoop_blouse", "turtleneck", "lapel_coat", "collar_sweater"),
@@ -150,7 +148,6 @@ def extract_first_name(raw_name: str | None) -> str:
         if not stripped or stripped.lower() in _HONORIFICS:
             continue
 
-        # For hyphenated names (e.g. "Bartholomew-Alexander"), prefer the leading part
         for sub in stripped.split("-"):
             alpha_only = re.sub(r"[^A-Za-zÀ-ÖØ-öø-ÿ]", "", sub)
             if len(alpha_only) >= 2:
@@ -172,7 +169,7 @@ def derive_seed(name: str | None, seed: int | str | None = None) -> int:
 
 
 def _color_distance(c1: ColorRGB, c2: ColorRGB) -> float:
-    """Returns perceptual Euclidean distance in RGB space for collar/shirt contrast checks."""
+    """Returns perceptual Euclidean distance in RGB space for neckline/shirt contrast checks."""
     return math.sqrt((c1[0] - c2[0]) ** 2 + (c1[1] - c2[1]) ** 2 + (c1[2] - c2[2]) ** 2)
 
 
@@ -187,7 +184,7 @@ def _clamp_color(color: ColorRGB) -> ColorRGB:
 
 @dataclass(frozen=True)
 class AvatarProfile:
-    """Immutable specification of a procedurally generated character avatar."""
+    """Immutable specification of a procedurally generated minimalist character avatar."""
 
     name: str
     gender: Gender
@@ -334,12 +331,11 @@ class GenderPredictor:
 
 
 class AvatarRenderer:
-    """Renders ``AvatarProfile`` portraits via pure Pygame geometric primitives with LRU caching.
+    """Renders minimalist faceless ``AvatarProfile`` icons via Pygame primitives with LRU caching.
 
-    Draws on a ``2x`` supersampled alpha surface and downscales via ``smoothscale`` for
-    crisp anti-aliased silhouettes, then applies a razor-sharp 1px Graphic Realism frame
-    at the target resolution. Rendered surfaces are cached by ``(profile, size, border)``
-    for high-throughput 60 FPS board rendering.
+    Uses a clean default-avatar silhouette: a circular medallion containing a faceless
+    circular head, minimal geometric hair cap/back silhouette, and a smooth domed torso
+    clipped cleanly to the medallion perimeter with a minimal 1-shape neckline cue.
     """
 
     def __init__(
@@ -485,161 +481,95 @@ class AvatarRenderer:
         border_color: ColorRGB,
         bg_color: ColorRGB,
     ) -> pygame.Surface:
-        """Draws a geometric bust portrait on a supersampled canvas and downscales smoothly."""
+        """Draws a minimalist faceless circular user icon on a supersampled canvas."""
         scale = self._supersample
         s = max(48, target_size * scale)
         canvas = pygame.Surface((s, s), pygame.SRCALPHA)
-
-        # 1. Matte backdrop & tactical circular contrast plate
         canvas.fill((*bg_color, 255))
+
         cx = s * 0.5
-        halo_center = _pt(cx, s * 0.52)
-        halo_r = int(round(s * 0.42))
-        pygame.draw.circle(canvas, COLOR_AVATAR_HALO, halo_center, halo_r)
+        cy = s * 0.5
+        badge_r = int(round(s * 0.43))
 
-        ring_color = lerp_color(COLOR_AVATAR_HALO, COLOR_SURFACE_BORDER, 0.55)
-        pygame.draw.circle(canvas, ring_color, halo_center, halo_r, width=max(1, scale))
+        # Render icon silhouette onto an alpha layer, then mask crisply to the circular medallion
+        medallion = pygame.Surface((s, s), pygame.SRCALPHA)
+        pygame.draw.circle(medallion, (*COLOR_AVATAR_HALO, 255), _pt(cx, cy), badge_r)
 
-        # Proportions tuned gently per gender while staying cohesive & crisp
+        # Clean default-avatar geometry: faceless circle head + separated smooth domed shoulders
+        head_r = s * 0.175
+        head_cy = s * 0.39
         if profile.gender == "male":
-            head_rx, head_ry = s * 0.195, s * 0.225
-            shoulder_w, shoulder_top, neck_w = s * 0.78, s * 0.69, s * 0.165
+            dome_w = s * 0.68
+            dome_top = s * 0.635
         elif profile.gender == "female":
-            head_rx, head_ry = s * 0.185, s * 0.218
-            shoulder_w, shoulder_top, neck_w = s * 0.68, s * 0.71, s * 0.135
+            dome_w = s * 0.60
+            dome_top = s * 0.65
         else:
-            head_rx, head_ry = s * 0.190, s * 0.220
-            shoulder_w, shoulder_top, neck_w = s * 0.73, s * 0.70, s * 0.150
+            dome_w = s * 0.64
+            dome_top = s * 0.642
 
-        head_cy = s * 0.43
-        hair_dark = lerp_color(profile.hair_color, COLOR_INK_DARK, 0.28)
-        hair_light = lerp_color(profile.hair_color, COLOR_AVATAR_SPECULAR, 0.22)
-        skin_shadow = lerp_color(profile.skin_color, COLOR_INK_DARK, 0.20)
-        shirt_dark = lerp_color(profile.shirt_color, COLOR_INK_DARK, 0.28)
+        hair_dark = lerp_color(profile.hair_color, COLOR_INK_DARK, 0.22)
+        shirt_dark = lerp_color(profile.shirt_color, COLOR_INK_DARK, 0.24)
 
-        # 2. Back hair layer (behind shoulders, neck, and face)
+        # 1. Back hair silhouette (clean flat shape behind head & shoulders for longer cuts)
         self._draw_back_hair(
-            canvas,
+            medallion,
             style=profile.hair_style,
             cx=cx,
             head_cy=head_cy,
-            head_rx=head_rx,
-            head_ry=head_ry,
+            head_r=head_r,
             s=s,
             hair_color=profile.hair_color,
             hair_dark=hair_dark,
             accent_color=profile.shirt_accent,
         )
 
-        # 3. Torso, shoulders & geometric shirt/outfit details
-        self._draw_outfit(
-            canvas,
+        # 2. Minimalist domed shoulders & single-cue neckline (no complex collars/buttons)
+        self._draw_minimal_outfit(
+            medallion,
             style=profile.shirt_style,
             cx=cx,
-            shoulder_top=shoulder_top,
-            shoulder_w=shoulder_w,
-            neck_w=neck_w,
+            dome_top=dome_top,
+            dome_w=dome_w,
             s=s,
             shirt_color=profile.shirt_color,
             shirt_dark=shirt_dark,
             accent_color=profile.shirt_accent,
-            skin_color=profile.skin_color,
+            halo_color=COLOR_AVATAR_HALO,
         )
 
-        # 4. Neck & chin shadow
-        neck_rect = pygame.Rect(
-            int(round(cx - neck_w * 0.5)),
-            int(round(head_cy + head_ry * 0.68)),
-            max(4, int(round(neck_w))),
-            int(round(s * 0.19)),
-        )
-        pygame.draw.rect(
-            canvas,
-            profile.skin_color,
-            neck_rect,
-            border_radius=max(2, int(round(neck_w * 0.35))),
-        )
-        chin_shadow = pygame.Rect(
-            int(round(cx - neck_w * 0.52)),
-            int(round(head_cy + head_ry * 0.80)),
-            max(4, int(round(neck_w * 1.04))),
-            max(3, int(round(s * 0.065))),
-        )
-        pygame.draw.ellipse(canvas, skin_shadow, chin_shadow)
+        # 3. Pure faceless geometric circle head (zero eyes, brows, nose, mouth, or ears)
+        pygame.draw.circle(medallion, profile.skin_color, _pt(cx, head_cy), int(round(head_r)))
 
-        # High collar overlay wraps neatly over the lower neck
-        if profile.shirt_style in ("turtleneck", "hoodie_collar"):
-            self._draw_high_collar_overlay(
-                canvas,
-                style=profile.shirt_style,
-                cx=cx,
-                shoulder_top=shoulder_top,
-                neck_w=neck_w,
-                s=s,
-                shirt_color=profile.shirt_color,
-                shirt_dark=shirt_dark,
-                accent_color=profile.shirt_accent,
-            )
-
-        # 5. Ears
-        ear_w = max(3, int(round(s * 0.068)))
-        ear_h = max(4, int(round(s * 0.105)))
-        ear_y = int(round(head_cy - ear_h * 0.35))
-        for side_sign in (-1, 1):
-            ear_x = int(round(cx + side_sign * head_rx * 0.96 - ear_w * 0.5))
-            pygame.draw.ellipse(canvas, skin_shadow, pygame.Rect(ear_x, ear_y, ear_w, ear_h))
-            inner_ear = pygame.Rect(
-                ear_x + max(1, ear_w // 5),
-                ear_y + max(1, ear_h // 5),
-                max(2, int(round(ear_w * 0.65))),
-                max(2, int(round(ear_h * 0.65))),
-            )
-            pygame.draw.ellipse(canvas, profile.skin_color, inner_ear)
-
-        # 6. Head oval
-        head_rect = pygame.Rect(
-            int(round(cx - head_rx)),
-            int(round(head_cy - head_ry)),
-            int(round(head_rx * 2)),
-            int(round(head_ry * 2)),
-        )
-        pygame.draw.ellipse(canvas, profile.skin_color, head_rect)
-
-        # 7. Crisp minimalist facial features
-        self._draw_face_features(
-            canvas,
-            gender=profile.gender,
-            cx=cx,
-            head_cy=head_cy,
-            head_rx=head_rx,
-            head_ry=head_ry,
-            s=s,
-            skin_color=profile.skin_color,
-            skin_shadow=skin_shadow,
-            brow_color=hair_dark,
-        )
-
-        # 8. Front hair / fringe / beanie layer
+        # 4. Minimalist front hair cap / beanie
         self._draw_front_hair(
-            canvas,
+            medallion,
             style=profile.hair_style,
             cx=cx,
             head_cy=head_cy,
-            head_rx=head_rx,
-            head_ry=head_ry,
+            head_r=head_r,
             s=s,
             hair_color=profile.hair_color,
             hair_dark=hair_dark,
-            hair_light=hair_light,
             accent_color=profile.shirt_accent,
         )
+
+        # Apply circular medallion mask so domed shoulders terminate crisply along the circle edge
+        circle_mask = pygame.Surface((s, s), pygame.SRCALPHA)
+        pygame.draw.circle(circle_mask, (255, 255, 255, 255), _pt(cx, cy), badge_r)
+        medallion.blit(circle_mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+        canvas.blit(medallion, (0, 0))
+
+        # Subtle circular medallion rim
+        ring_color = lerp_color(COLOR_AVATAR_HALO, COLOR_SURFACE_BORDER, 0.65)
+        pygame.draw.circle(canvas, ring_color, _pt(cx, cy), badge_r, width=max(1, scale))
 
         if s != target_size:
             final_surf = pygame.transform.smoothscale(canvas, (target_size, target_size))
         else:
             final_surf = canvas
 
-        # 9. Crisp 1px Graphic Realism frame & corner micro-ticks at native resolution
+        # Crisp 1px Graphic Realism outer frame at native resolution
         if bordered:
             frame_rect = pygame.Rect(0, 0, target_size, target_size)
             pygame.draw.rect(
@@ -667,482 +597,245 @@ class AvatarRenderer:
         style: str,
         cx: float,
         head_cy: float,
-        head_rx: float,
-        head_ry: float,
+        head_r: float,
         s: int,
         hair_color: ColorRGB,
         hair_dark: ColorRGB,
         accent_color: ColorRGB,
     ) -> None:
-        """Draws rear hair silhouettes layered behind the shoulders, neck, and face."""
+        """Draws clean flat geometric back-hair silhouettes behind the circular head."""
         if style == "long_straight":
-            back_w = head_rx * 2.55
-            back_h = s * 0.62
-            back_rect = pygame.Rect(
-                int(round(cx - back_w * 0.5)),
-                int(round(head_cy - head_ry * 1.05)),
-                int(round(back_w)),
-                int(round(back_h)),
+            w = head_r * 2.55
+            h = head_r * 2.95
+            rect = pygame.Rect(
+                int(round(cx - w * 0.5)),
+                int(round(head_cy - head_r * 1.10)),
+                int(round(w)),
+                int(round(h)),
             )
-            r_top = int(round(head_rx * 1.2))
-            r_bot = int(round(s * 0.08))
+            r_top = int(round(head_r * 1.25))
+            r_bot = int(round(head_r * 0.45))
             pygame.draw.rect(
                 canvas,
                 hair_dark,
-                back_rect,
+                rect,
                 border_top_left_radius=r_top,
                 border_top_right_radius=r_top,
                 border_bottom_left_radius=r_bot,
                 border_bottom_right_radius=r_bot,
             )
-            pad_x = max(4, int(round(s * 0.04)))
-            pad_y = max(2, int(round(s * 0.02)))
-            inner = back_rect.inflate(-pad_x, -pad_y)
-            r_in_top = int(round(head_rx * 1.1))
-            r_in_bot = int(round(s * 0.06))
+        elif style in ("bob_cut", "modern_bob"):
+            w = head_r * 2.50
+            h = head_r * 2.25
+            rect = pygame.Rect(
+                int(round(cx - w * 0.5)),
+                int(round(head_cy - head_r * 1.12)),
+                int(round(w)),
+                int(round(h)),
+            )
+            r_top = int(round(head_r * 1.20))
+            r_bot = int(round(head_r * 0.72))
             pygame.draw.rect(
                 canvas,
-                hair_color,
-                inner,
-                border_top_left_radius=r_in_top,
-                border_top_right_radius=r_in_top,
-                border_bottom_left_radius=r_in_bot,
-                border_bottom_right_radius=r_in_bot,
+                hair_dark,
+                rect,
+                border_top_left_radius=r_top,
+                border_top_right_radius=r_top,
+                border_bottom_left_radius=r_bot,
+                border_bottom_right_radius=r_bot,
             )
-        elif style in ("bob_cut", "modern_bob"):
-            bob_w = head_rx * 2.52
-            bob_h = head_ry * 2.25
-            bob_rect = pygame.Rect(
-                int(round(cx - bob_w * 0.5)),
-                int(round(head_cy - head_ry * 1.08)),
-                int(round(bob_w)),
-                int(round(bob_h)),
-            )
-            pygame.draw.ellipse(canvas, hair_dark, bob_rect)
-            lower_pts = [
-                _pt(cx - bob_w * 0.48, head_cy + head_ry * 0.15),
-                _pt(cx + bob_w * 0.48, head_cy + head_ry * 0.15),
-                _pt(cx + bob_w * 0.40, head_cy + head_ry * 1.18),
-                _pt(cx - bob_w * 0.40, head_cy + head_ry * 1.18),
-            ]
-            pygame.draw.polygon(canvas, hair_color, lower_pts)
         elif style == "wavy_shoulder":
-            crown = pygame.Rect(
-                int(round(cx - head_rx * 1.25)),
-                int(round(head_cy - head_ry * 1.12)),
-                int(round(head_rx * 2.50)),
-                int(round(head_ry * 2.20)),
-            )
-            pygame.draw.ellipse(canvas, hair_dark, crown)
+            # Smooth rounded hourglass silhouette built from 3 clean overlapping circles
+            top_r = int(round(head_r * 1.22))
+            pygame.draw.circle(canvas, hair_dark, _pt(cx, head_cy - head_r * 0.04), top_r)
+            low_r = int(round(head_r * 0.78))
             for side_sign in (-1, 1):
-                wave_specs = ((0.30, 0.52, 0.48), (0.85, 0.56, 0.50), (1.35, 0.46, 0.44))
-                for idx, (dy, rx_mul, ry_mul) in enumerate(wave_specs):
-                    wx = cx + side_sign * head_rx * (0.95 + 0.06 * (idx % 2))
-                    wy = head_cy + head_ry * dy
-                    wave_rect = pygame.Rect(
-                        int(round(wx - head_rx * rx_mul)),
-                        int(round(wy - head_ry * ry_mul)),
-                        int(round(head_rx * rx_mul * 2)),
-                        int(round(head_ry * ry_mul * 2)),
-                    )
-                    pygame.draw.ellipse(
-                        canvas,
-                        hair_color if idx != 1 else hair_dark,
-                        wave_rect,
-                    )
+                pygame.draw.circle(
+                    canvas,
+                    hair_dark,
+                    _pt(cx + side_sign * head_r * 0.78, head_cy + head_r * 0.78),
+                    low_r,
+                )
         elif style == "high_ponytail":
-            tail_rect = pygame.Rect(
-                int(round(cx - head_rx * 0.58)),
-                int(round(head_cy - head_ry * 1.60)),
-                int(round(head_rx * 1.16)),
-                int(round(head_ry * 0.96)),
+            # Clean circular bun perched smoothly at crown + minimal band
+            bun_r = int(round(head_r * 0.56))
+            pygame.draw.circle(canvas, hair_color, _pt(cx, head_cy - head_r * 1.32), bun_r)
+            band = pygame.Rect(
+                int(round(cx - head_r * 0.36)),
+                int(round(head_cy - head_r * 1.08)),
+                int(round(head_r * 0.72)),
+                max(2, int(round(s * 0.036))),
             )
-            pygame.draw.ellipse(canvas, hair_dark, tail_rect)
-            pad = max(2, int(round(s * 0.03)))
-            pygame.draw.ellipse(canvas, hair_color, tail_rect.inflate(-pad, -pad))
-            drape_pts = [
-                _pt(cx + head_rx * 0.30, head_cy - head_ry * 1.10),
-                _pt(cx + head_rx * 1.28, head_cy - head_ry * 0.40),
-                _pt(cx + head_rx * 1.15, head_cy + head_ry * 0.65),
-                _pt(cx + head_rx * 0.65, head_cy + head_ry * 0.40),
-            ]
-            pygame.draw.polygon(canvas, hair_dark, drape_pts)
-            tie_rect = pygame.Rect(
-                int(round(cx - head_rx * 0.36)),
-                int(round(head_cy - head_ry * 1.10)),
-                int(round(head_rx * 0.72)),
-                max(3, int(round(s * 0.045))),
-            )
-            tie_r = max(2, int(round(s * 0.02)))
-            pygame.draw.rect(canvas, accent_color, tie_rect, border_radius=tie_r)
+            pygame.draw.rect(canvas, accent_color, band, border_radius=max(1, int(round(s * 0.02))))
         elif style == "side_swept_bun":
-            bun_r = int(round(head_rx * 0.58))
-            bun_center = _pt(cx + head_rx * 0.88, head_cy - head_ry * 0.72)
-            pygame.draw.circle(canvas, hair_dark, bun_center, bun_r)
-            inner_r = max(2, bun_r - max(2, int(round(s * 0.02))))
-            pygame.draw.circle(canvas, hair_color, bun_center, inner_r)
-            tie_center = _pt(cx + head_rx * 0.65, head_cy - head_ry * 0.62)
-            pygame.draw.circle(canvas, accent_color, tie_center, max(2, int(round(s * 0.03))))
-        elif style == "medium_layered":
-            layer_rect = pygame.Rect(
-                int(round(cx - head_rx * 1.22)),
-                int(round(head_cy - head_ry * 1.08)),
-                int(round(head_rx * 2.44)),
-                int(round(head_ry * 2.18)),
+            bun_r = int(round(head_r * 0.52))
+            pygame.draw.circle(
+                canvas,
+                hair_color,
+                _pt(cx + head_r * 0.92, head_cy - head_r * 0.72),
+                bun_r,
             )
-            pygame.draw.ellipse(canvas, hair_dark, layer_rect)
-            taper = [
-                _pt(cx - head_rx * 1.16, head_cy + head_ry * 0.05),
-                _pt(cx + head_rx * 1.16, head_cy + head_ry * 0.05),
-                _pt(cx + head_rx * 0.92, head_cy + head_ry * 1.24),
-                _pt(cx - head_rx * 0.92, head_cy + head_ry * 1.24),
-            ]
-            pygame.draw.polygon(canvas, hair_color, taper)
+        elif style == "medium_layered":
+            w = head_r * 2.42
+            h = head_r * 2.38
+            rect = pygame.Rect(
+                int(round(cx - w * 0.5)),
+                int(round(head_cy - head_r * 1.08)),
+                int(round(w)),
+                int(round(h)),
+            )
+            pygame.draw.ellipse(canvas, hair_dark, rect)
 
     @staticmethod
-    def _draw_outfit(
+    def _draw_minimal_outfit(
         canvas: pygame.Surface,
         *,
         style: str,
         cx: float,
-        shoulder_top: float,
-        shoulder_w: float,
-        neck_w: float,
+        dome_top: float,
+        dome_w: float,
         s: int,
         shirt_color: ColorRGB,
         shirt_dark: ColorRGB,
         accent_color: ColorRGB,
-        skin_color: ColorRGB,
+        halo_color: ColorRGB,
     ) -> None:
-        """Draws smooth geometric shoulders and outfit cut details."""
-        # Single continuous rounded-top torso silhouette (eliminates corner notches)
-        torso_rect = pygame.Rect(
-            int(round(cx - shoulder_w * 0.5)),
-            int(round(shoulder_top)),
-            int(round(shoulder_w)),
-            int(round(s - shoulder_top + s * 0.06)),
+        """Draws a clean default-avatar shoulder dome with one minimalist neckline cue."""
+        # Primary smooth shoulder dome (mirrors classic default user icon curve)
+        dome_h = s * 0.62
+        dome_rect = pygame.Rect(
+            int(round(cx - dome_w * 0.5)),
+            int(round(dome_top)),
+            int(round(dome_w)),
+            int(round(dome_h)),
         )
-        shoulder_r = int(round(shoulder_w * 0.36))
-        pygame.draw.rect(
-            canvas,
-            shirt_color,
-            torso_rect,
-            border_top_left_radius=shoulder_r,
-            border_top_right_radius=shoulder_r,
-        )
-        # Subtle darker upper-shoulder contour for clean separation from backdrop
-        pygame.draw.rect(
-            canvas,
-            shirt_dark,
-            torso_rect,
-            width=max(1, int(round(s * 0.015))),
-            border_top_left_radius=shoulder_r,
-            border_top_right_radius=shoulder_r,
-        )
+        pygame.draw.ellipse(canvas, shirt_color, dome_rect)
 
-        lw = max(1, int(round(s * 0.018)))
-        neck_y = shoulder_top + s * 0.03
+        neck_w = dome_w * 0.26
+        line_w = max(2, int(round(s * 0.024)))
 
-        if style == "collared_shirt":
+        if style == "crew_tee":
+            # Pure dome + minimal curved collar band
+            collar = pygame.Rect(
+                int(round(cx - neck_w * 0.72)),
+                int(round(dome_top - s * 0.045)),
+                int(round(neck_w * 1.44)),
+                int(round(s * 0.11)),
+            )
+            pygame.draw.arc(canvas, accent_color, collar, math.pi + 0.15, math.tau - 0.15, line_w)
+
+        elif style == "collared_shirt":
+            # Minimal flat V-collar triangle at top center
             v_pts = [
-                _pt(cx - neck_w * 0.62, neck_y),
-                _pt(cx + neck_w * 0.62, neck_y),
-                _pt(cx, shoulder_top + s * 0.16),
+                _pt(cx - neck_w * 0.62, dome_top + s * 0.01),
+                _pt(cx + neck_w * 0.62, dome_top + s * 0.01),
+                _pt(cx, dome_top + s * 0.12),
             ]
             pygame.draw.polygon(canvas, accent_color, v_pts)
-            for side_sign in (-1, 1):
-                collar = [
-                    _pt(cx + side_sign * neck_w * 0.65, neck_y - s * 0.01),
-                    _pt(cx + side_sign * neck_w * 0.12, shoulder_top + s * 0.14),
-                    _pt(cx + side_sign * neck_w * 0.95, shoulder_top + s * 0.13),
-                ]
-                pygame.draw.polygon(canvas, shirt_dark, collar)
-            pygame.draw.line(canvas, shirt_dark, _pt(cx, shoulder_top + s * 0.15), _pt(cx, s), lw)
-            btn_r = max(1, int(round(s * 0.014)))
-            pygame.draw.circle(canvas, accent_color, _pt(cx, shoulder_top + s * 0.21), btn_r)
 
         elif style == "tactical_jacket":
-            inner_v = [
-                _pt(cx - neck_w * 0.62, neck_y),
-                _pt(cx + neck_w * 0.62, neck_y),
-                _pt(cx, shoulder_top + s * 0.20),
+            # Clean center zip line + small inner V
+            v_pts = [
+                _pt(cx - neck_w * 0.48, dome_top),
+                _pt(cx + neck_w * 0.48, dome_top),
+                _pt(cx, dome_top + s * 0.10),
             ]
-            pygame.draw.polygon(canvas, accent_color, inner_v)
-            for side_sign in (-1, 1):
-                lapel = [
-                    _pt(cx + side_sign * neck_w * 0.56, neck_y - s * 0.02),
-                    _pt(cx + side_sign * neck_w * 1.15, shoulder_top + s * 0.10),
-                    _pt(cx + side_sign * neck_w * 0.85, shoulder_top + s * 0.24),
-                    _pt(cx + side_sign * neck_w * 0.06, shoulder_top + s * 0.20),
-                ]
-                pygame.draw.polygon(canvas, shirt_dark, lapel)
-            pygame.draw.line(canvas, accent_color, _pt(cx, shoulder_top + s * 0.20), _pt(cx, s), lw)
-
-        elif style == "v_neck_blazer":
-            inner_v = [
-                _pt(cx - neck_w * 0.58, neck_y),
-                _pt(cx + neck_w * 0.58, neck_y),
-                _pt(cx, shoulder_top + s * 0.23),
-            ]
-            pygame.draw.polygon(canvas, accent_color, inner_v)
-            for side_sign in (-1, 1):
-                lapel = [
-                    _pt(cx + side_sign * neck_w * 0.54, neck_y),
-                    _pt(cx + side_sign * neck_w * 1.05, shoulder_top + s * 0.14),
-                    _pt(cx + side_sign * neck_w * 0.08, shoulder_top + s * 0.25),
-                ]
-                pygame.draw.polygon(canvas, shirt_dark, lapel)
-            pocket = pygame.Rect(
-                int(round(cx + shoulder_w * 0.14)),
-                int(round(shoulder_top + s * 0.17)),
-                int(round(s * 0.08)),
-                max(2, int(round(s * 0.024))),
-            )
-            pygame.draw.rect(canvas, accent_color, pocket)
-
-        elif style == "scoop_blouse":
-            scoop_w = neck_w * 1.75
-            scoop_h = s * 0.14
-            scoop_rect = pygame.Rect(
-                int(round(cx - scoop_w * 0.5)),
-                int(round(shoulder_top - scoop_h * 0.28)),
-                int(round(scoop_w)),
-                int(round(scoop_h)),
-            )
-            pygame.draw.ellipse(canvas, skin_color, scoop_rect)
-            pygame.draw.arc(
+            pygame.draw.polygon(canvas, accent_color, v_pts)
+            pygame.draw.line(
                 canvas,
-                accent_color,
-                scoop_rect,
-                math.pi + 0.22,
-                math.tau - 0.22,
+                shirt_dark,
+                _pt(cx, dome_top + s * 0.10),
+                _pt(cx, s),
                 max(2, int(round(s * 0.022))),
             )
 
-        elif style == "lapel_coat":
-            inner_rect = pygame.Rect(
-                int(round(cx - neck_w * 0.56)),
-                int(round(neck_y)),
-                int(round(neck_w * 1.12)),
-                int(round(s * 0.26)),
-            )
-            pygame.draw.rect(canvas, accent_color, inner_rect)
-            for side_sign in (-1, 1):
-                coat_lapel = [
-                    _pt(cx + side_sign * neck_w * 0.50, neck_y - s * 0.01),
-                    _pt(cx + side_sign * neck_w * 1.32, shoulder_top + s * 0.11),
-                    _pt(cx + side_sign * neck_w * 0.90, shoulder_top + s * 0.27),
-                    _pt(cx + side_sign * neck_w * 0.20, shoulder_top + s * 0.27),
-                ]
-                pygame.draw.polygon(canvas, shirt_dark, coat_lapel)
+        elif style == "v_neck_blazer":
+            # Clean minimal wide V-neckline cutout
+            v_pts = [
+                _pt(cx - neck_w * 0.78, dome_top + s * 0.01),
+                _pt(cx + neck_w * 0.78, dome_top + s * 0.01),
+                _pt(cx, dome_top + s * 0.17),
+            ]
+            pygame.draw.polygon(canvas, accent_color, v_pts)
 
-        elif style == "collar_sweater":
-            for side_sign in (-1, 1):
-                tab = [
-                    _pt(cx + side_sign * neck_w * 0.06, shoulder_top + s * 0.09),
-                    _pt(cx + side_sign * neck_w * 0.72, neck_y),
-                    _pt(cx + side_sign * neck_w * 0.96, shoulder_top + s * 0.11),
-                    _pt(cx + side_sign * neck_w * 0.34, shoulder_top + s * 0.15),
-                ]
-                pygame.draw.polygon(canvas, accent_color, tab)
-            seam_y = shoulder_top + s * 0.22
-            pygame.draw.line(
-                canvas,
-                shirt_dark,
-                _pt(cx - shoulder_w * 0.34, seam_y),
-                _pt(cx + shoulder_w * 0.34, seam_y),
-                lw,
+        elif style == "scoop_blouse":
+            # Clean shallow U-scoop exposing medallion backdrop at top of dome
+            scoop = pygame.Rect(
+                int(round(cx - neck_w * 0.85)),
+                int(round(dome_top - s * 0.055)),
+                int(round(neck_w * 1.70)),
+                int(round(s * 0.12)),
             )
+            pygame.draw.ellipse(canvas, halo_color, scoop)
+            pygame.draw.arc(canvas, accent_color, scoop, math.pi + 0.2, math.tau - 0.2, line_w)
 
-        elif style == "hoodie_collar":
-            cord_w = max(1, int(round(s * 0.016)))
-            tip_r = max(1, int(round(s * 0.015)))
-            for side_sign in (-1, 1):
-                sx = int(round(cx + side_sign * neck_w * 0.42))
-                y0 = int(round(shoulder_top + s * 0.08))
-                y1 = int(round(shoulder_top + s * 0.23))
-                pygame.draw.line(canvas, accent_color, (sx, y0), (sx, y1), cord_w)
-                pygame.draw.circle(canvas, accent_color, (sx, y1), tip_r)
-
-        elif style == "crew_tee":
-            crew_w = neck_w * 1.48
-            crew_h = s * 0.11
-            crew_rect = pygame.Rect(
-                int(round(cx - crew_w * 0.5)),
-                int(round(shoulder_top - crew_h * 0.25)),
-                int(round(crew_w)),
-                int(round(crew_h)),
-            )
-            pygame.draw.ellipse(canvas, skin_color, crew_rect)
-            pygame.draw.arc(
-                canvas,
-                accent_color,
-                crew_rect,
-                math.pi + 0.18,
-                math.tau - 0.18,
-                max(2, int(round(s * 0.024))),
-            )
-
-    @staticmethod
-    def _draw_high_collar_overlay(
-        canvas: pygame.Surface,
-        *,
-        style: str,
-        cx: float,
-        shoulder_top: float,
-        neck_w: float,
-        s: int,
-        shirt_color: ColorRGB,
-        shirt_dark: ColorRGB,
-        accent_color: ColorRGB,
-    ) -> None:
-        """Draws turtleneck or hoodie collar rim seated flush over the lower neck."""
-        if style == "turtleneck":
-            col_w = neck_w * 1.32
-            col_h = s * 0.135
-            col_rect = pygame.Rect(
-                int(round(cx - col_w * 0.5)),
-                int(round(shoulder_top - col_h * 0.36)),
-                int(round(col_w)),
-                int(round(col_h)),
+        elif style == "turtleneck":
+            # Minimal flat raised neckband pill sitting flush atop the dome
+            pill_w = neck_w * 1.15
+            pill_h = s * 0.075
+            pill = pygame.Rect(
+                int(round(cx - pill_w * 0.5)),
+                int(round(dome_top - pill_h * 0.45)),
+                int(round(pill_w)),
+                int(round(pill_h)),
             )
             pygame.draw.rect(
                 canvas,
                 shirt_dark,
-                col_rect,
-                border_radius=max(2, int(round(s * 0.03))),
+                pill,
+                border_radius=max(2, int(round(pill_h * 0.45))),
             )
-            rib_y = col_rect.centery
-            pygame.draw.line(
+
+        elif style == "lapel_coat":
+            # Minimal twin angled collar strokes flanking a narrow inner accent strip
+            strip = pygame.Rect(
+                int(round(cx - neck_w * 0.36)),
+                int(round(dome_top)),
+                int(round(neck_w * 0.72)),
+                int(round(s * 0.30)),
+            )
+            pygame.draw.rect(canvas, accent_color, strip)
+            for side_sign in (-1, 1):
+                lapel = [
+                    _pt(cx + side_sign * neck_w * 0.34, dome_top),
+                    _pt(cx + side_sign * neck_w * 0.95, dome_top + s * 0.06),
+                    _pt(cx + side_sign * neck_w * 0.34, dome_top + s * 0.20),
+                ]
+                pygame.draw.polygon(canvas, shirt_dark, lapel)
+
+        elif style == "collar_sweater":
+            # Clean rounded collar band in accent tone
+            collar = pygame.Rect(
+                int(round(cx - neck_w * 0.80)),
+                int(round(dome_top - s * 0.04)),
+                int(round(neck_w * 1.60)),
+                int(round(s * 0.11)),
+            )
+            pygame.draw.arc(
                 canvas,
-                shirt_color,
-                (col_rect.left + 3, rib_y),
-                (col_rect.right - 3, rib_y),
-                max(1, int(round(s * 0.015))),
+                accent_color,
+                collar,
+                math.pi + 0.1,
+                math.tau - 0.1,
+                max(3, int(round(s * 0.036))),
             )
+
         elif style == "hoodie_collar":
-            hood_w = neck_w * 1.65
-            hood_h = s * 0.13
-            hood_rect = pygame.Rect(
-                int(round(cx - hood_w * 0.5)),
-                int(round(shoulder_top - hood_h * 0.30)),
-                int(round(hood_w)),
-                int(round(hood_h)),
+            # Clean thick curved hood rim hugging the top of the dome
+            hood = pygame.Rect(
+                int(round(cx - neck_w * 0.92)),
+                int(round(dome_top - s * 0.04)),
+                int(round(neck_w * 1.84)),
+                int(round(s * 0.12)),
             )
             pygame.draw.arc(
                 canvas,
                 shirt_dark,
-                hood_rect,
+                hood,
                 math.pi + 0.05,
                 math.tau - 0.05,
                 max(3, int(round(s * 0.042))),
             )
-            pad = max(2, int(round(s * 0.02)))
-            pygame.draw.arc(
-                canvas,
-                accent_color,
-                hood_rect.inflate(-pad, -pad),
-                math.pi + 0.25,
-                math.tau - 0.25,
-                max(1, int(round(s * 0.014))),
-            )
-
-    @staticmethod
-    def _draw_face_features(
-        canvas: pygame.Surface,
-        *,
-        gender: Gender,
-        cx: float,
-        head_cy: float,
-        head_rx: float,
-        head_ry: float,
-        s: int,
-        skin_color: ColorRGB,
-        skin_shadow: ColorRGB,
-        brow_color: ColorRGB,
-    ) -> None:
-        """Draws clean, high-contrast eyes, eyebrows, nose shadow, and calm mouth arc."""
-        eye_y = int(round(head_cy + head_ry * 0.02))
-        eye_dx = head_rx * 0.37
-        eye_r = max(2, int(round(s * 0.023)))
-        spec_r = max(1, int(round(eye_r * 0.36)))
-
-        for side_sign in (-1, 1):
-            ex = int(round(cx + side_sign * eye_dx))
-            pygame.draw.circle(canvas, COLOR_AVATAR_FEATURE_DARK, (ex, eye_y), eye_r)
-            spec_pos = (ex - max(1, eye_r // 3), eye_y - max(1, eye_r // 3))
-            pygame.draw.circle(canvas, COLOR_AVATAR_SPECULAR, spec_pos, spec_r)
-            if gender == "female":
-                lash_start = (ex + side_sign * eye_r, eye_y - max(1, eye_r // 2))
-                lash_end = (
-                    ex + side_sign * int(round(eye_r * 1.45)),
-                    eye_y - max(1, int(round(eye_r * 0.9))),
-                )
-                pygame.draw.line(
-                    canvas,
-                    COLOR_AVATAR_FEATURE_DARK,
-                    lash_start,
-                    lash_end,
-                    max(1, int(round(s * 0.012))),
-                )
-
-        brow_y = int(round(head_cy - head_ry * 0.20))
-        brow_w = max(4, int(round(head_rx * 0.34)))
-        brow_scale = 0.020 if gender == "male" else 0.014 if gender == "female" else 0.017
-        brow_thick = max(1, int(round(s * brow_scale)))
-        for side_sign in (-1, 1):
-            bx = cx + side_sign * eye_dx
-            if gender == "female":
-                b_rect = pygame.Rect(
-                    int(round(bx - brow_w * 0.55)),
-                    int(round(brow_y - s * 0.02)),
-                    int(round(brow_w * 1.1)),
-                    max(4, int(round(s * 0.05))),
-                )
-                pygame.draw.arc(canvas, brow_color, b_rect, 0.25, math.pi - 0.25, brow_thick)
-            else:
-                pygame.draw.line(
-                    canvas,
-                    brow_color,
-                    (int(round(bx - brow_w * 0.5)), brow_y),
-                    (int(round(bx + brow_w * 0.5)), brow_y),
-                    brow_thick,
-                )
-
-        nose_y = int(round(head_cy + head_ry * 0.26))
-        nose_w = max(3, int(round(head_rx * 0.18)))
-        nose_rect = pygame.Rect(
-            int(round(cx - nose_w * 0.5)),
-            nose_y - max(2, int(round(s * 0.018))),
-            nose_w,
-            max(4, int(round(s * 0.036))),
-        )
-        pygame.draw.arc(
-            canvas,
-            skin_shadow,
-            nose_rect,
-            math.pi + 0.3,
-            math.tau - 0.3,
-            max(1, int(round(s * 0.013))),
-        )
-
-        mouth_color = lerp_color(skin_color, COLOR_AVATAR_MOUTH, 0.65)
-        mouth_w = max(6, int(round(head_rx * 0.46)))
-        mouth_h = max(4, int(round(head_ry * 0.18)))
-        mouth_rect = pygame.Rect(
-            int(round(cx - mouth_w * 0.5)),
-            int(round(head_cy + head_ry * 0.42)),
-            mouth_w,
-            mouth_h,
-        )
-        pygame.draw.arc(
-            canvas,
-            mouth_color,
-            mouth_rect,
-            math.pi + 0.35,
-            math.tau - 0.35,
-            max(1, int(round(s * 0.016))),
-        )
 
     @staticmethod
     def _draw_front_hair(
@@ -1151,273 +844,121 @@ class AvatarRenderer:
         style: str,
         cx: float,
         head_cy: float,
-        head_rx: float,
-        head_ry: float,
+        head_r: float,
         s: int,
         hair_color: ColorRGB,
         hair_dark: ColorRGB,
-        hair_light: ColorRGB,
         accent_color: ColorRGB,
     ) -> None:
-        """Draws top crown, fringe, sideburns, or beanie cap layered over the forehead."""
-        top_y = head_cy - head_ry
+        """Draws clean, minimalist geometric hair cap or beanie over the circular head."""
+        top_y = head_cy - head_r
 
         if style == "beanie_cap":
-            for side_sign in (-1, 1):
-                tuft = pygame.Rect(
-                    int(round(cx + side_sign * head_rx * 0.85 - head_rx * 0.22)),
-                    int(round(head_cy - head_ry * 0.45)),
-                    int(round(head_rx * 0.44)),
-                    int(round(head_ry * 0.55)),
-                )
-                pygame.draw.ellipse(canvas, hair_color, tuft)
             cap_base = lerp_color(hair_dark, accent_color, 0.45)
-            cap_cuff = lerp_color(cap_base, COLOR_AVATAR_SPECULAR, 0.18)
-            dome_rect = pygame.Rect(
-                int(round(cx - head_rx * 1.10)),
-                int(round(top_y - head_ry * 0.28)),
-                int(round(head_rx * 2.20)),
-                int(round(head_ry * 1.15)),
+            cap_cuff = lerp_color(cap_base, COLOR_AVATAR_SPECULAR, 0.20)
+            dome = pygame.Rect(
+                int(round(cx - head_r * 1.06)),
+                int(round(top_y - head_r * 0.22)),
+                int(round(head_r * 2.12)),
+                int(round(head_r * 1.10)),
             )
-            pygame.draw.ellipse(canvas, cap_base, dome_rect)
-            cuff_rect = pygame.Rect(
-                int(round(cx - head_rx * 1.16)),
-                int(round(top_y + head_ry * 0.22)),
-                int(round(head_rx * 2.32)),
-                int(round(head_ry * 0.42)),
+            pygame.draw.ellipse(canvas, cap_base, dome)
+            cuff = pygame.Rect(
+                int(round(cx - head_r * 1.12)),
+                int(round(top_y + head_r * 0.26)),
+                int(round(head_r * 2.24)),
+                int(round(head_r * 0.34)),
             )
-            pygame.draw.rect(
-                canvas,
-                cap_cuff,
-                cuff_rect,
-                border_radius=max(3, int(round(s * 0.03))),
-            )
-            rib_step = max(4, int(round(cuff_rect.width / 7)))
-            rib_w = max(1, int(round(s * 0.012)))
-            for rx_pos in range(cuff_rect.left + rib_step, cuff_rect.right - 2, rib_step):
-                pygame.draw.line(
-                    canvas,
-                    cap_base,
-                    (rx_pos, cuff_rect.top + 2),
-                    (rx_pos, cuff_rect.bottom - 2),
-                    rib_w,
-                )
+            pygame.draw.rect(canvas, cap_cuff, cuff, border_radius=max(2, int(round(s * 0.025))))
             return
 
         if style == "buzz":
+            # Minimal tight cap along top third of head circle
             buzz_rect = pygame.Rect(
-                int(round(cx - head_rx * 1.02)),
-                int(round(top_y - head_ry * 0.02)),
-                int(round(head_rx * 2.04)),
-                int(round(head_ry * 0.92)),
+                int(round(cx - head_r * 1.02)),
+                int(round(top_y - head_r * 0.04)),
+                int(round(head_r * 2.04)),
+                int(round(head_r * 0.78)),
             )
             pygame.draw.ellipse(canvas, hair_color, buzz_rect)
-            pygame.draw.arc(
-                canvas,
-                hair_dark,
-                buzz_rect,
-                0.22,
-                math.pi - 0.22,
-                max(1, int(round(s * 0.016))),
-            )
-            _draw_crown_sheen(canvas, buzz_rect, hair_light, s)
             return
 
-        crown_w = head_rx * 2.18
-        crown_h = head_ry * 1.06
-        crown_rect = pygame.Rect(
-            int(round(cx - crown_w * 0.5)),
-            int(round(top_y - head_ry * 0.18)),
-            int(round(crown_w)),
-            int(round(crown_h)),
+        # Standard clean crown silhouette hugging the upper head circle
+        crown = pygame.Rect(
+            int(round(cx - head_r * 1.08)),
+            int(round(top_y - head_r * 0.14)),
+            int(round(head_r * 2.16)),
+            int(round(head_r * 0.94)),
         )
 
         if style == "short_crop":
-            pygame.draw.ellipse(canvas, hair_color, crown_rect)
-            sb_r = max(1, int(round(s * 0.015)))
-            for side_sign in (-1, 1):
-                sb = pygame.Rect(
-                    int(round(cx + side_sign * head_rx * 0.88 - head_rx * 0.14)),
-                    int(round(head_cy - head_ry * 0.48)),
-                    int(round(head_rx * 0.28)),
-                    int(round(head_ry * 0.52)),
-                )
-                pygame.draw.rect(canvas, hair_color, sb, border_radius=sb_r)
-            fringe = [
-                _pt(cx - head_rx * 0.92, head_cy - head_ry * 0.44),
-                _pt(cx + head_rx * 0.92, head_cy - head_ry * 0.54),
-                _pt(cx + head_rx * 0.72, head_cy - head_ry * 0.28),
-                _pt(cx - head_rx * 0.82, head_cy - head_ry * 0.24),
-            ]
-            pygame.draw.polygon(canvas, hair_color, fringe)
-
+            pygame.draw.ellipse(canvas, hair_color, crown)
         elif style == "side_part":
-            pygame.draw.ellipse(canvas, hair_color, crown_rect)
-            wave = [
-                _pt(cx - head_rx * 0.98, head_cy - head_ry * 0.28),
-                _pt(cx - head_rx * 0.48, top_y - head_ry * 0.22),
-                _pt(cx + head_rx * 0.92, top_y - head_ry * 0.08),
-                _pt(cx + head_rx * 1.05, head_cy - head_ry * 0.34),
-                _pt(cx + head_rx * 0.20, head_cy - head_ry * 0.36),
-                _pt(cx - head_rx * 0.52, head_cy - head_ry * 0.56),
+            pygame.draw.ellipse(canvas, hair_color, crown)
+            swept = [
+                _pt(cx - head_r * 0.95, head_cy - head_r * 0.32),
+                _pt(cx - head_r * 0.35, top_y - head_r * 0.18),
+                _pt(cx + head_r * 0.95, top_y + head_r * 0.05),
+                _pt(cx + head_r * 1.02, head_cy - head_r * 0.25),
+                _pt(cx - head_r * 0.20, head_cy - head_r * 0.40),
             ]
-            pygame.draw.polygon(canvas, hair_color, wave)
-            pygame.draw.line(
-                canvas,
-                hair_dark,
-                _pt(cx - head_rx * 0.50, top_y - head_ry * 0.14),
-                _pt(cx - head_rx * 0.54, head_cy - head_ry * 0.50),
-                max(1, int(round(s * 0.016))),
-            )
-
+            pygame.draw.polygon(canvas, hair_color, swept)
         elif style == "fade_quiff":
-            quiff_rect = pygame.Rect(
-                int(round(cx - head_rx * 0.96)),
-                int(round(top_y - head_ry * 0.38)),
-                int(round(head_rx * 2.02)),
-                int(round(head_ry * 1.05)),
+            quiff = pygame.Rect(
+                int(round(cx - head_r * 0.96)),
+                int(round(top_y - head_r * 0.30)),
+                int(round(head_r * 1.98)),
+                int(round(head_r * 0.92)),
             )
-            pygame.draw.ellipse(canvas, hair_color, quiff_rect)
+            pygame.draw.ellipse(canvas, hair_color, quiff)
+        elif style == "spiky_tactical":
+            # Clean geometric angled flat crest (minimalist, non-cartoon)
             crest = [
-                _pt(cx - head_rx * 0.88, head_cy - head_ry * 0.46),
-                _pt(cx - head_rx * 0.25, top_y - head_ry * 0.46),
-                _pt(cx + head_rx * 0.95, top_y - head_ry * 0.24),
-                _pt(cx + head_rx * 0.82, head_cy - head_ry * 0.42),
+                _pt(cx - head_r * 1.04, head_cy - head_r * 0.25),
+                _pt(cx - head_r * 0.85, top_y - head_r * 0.16),
+                _pt(cx, top_y - head_r * 0.28),
+                _pt(cx + head_r * 0.85, top_y - head_r * 0.16),
+                _pt(cx + head_r * 1.04, head_cy - head_r * 0.25),
+                _pt(cx, head_cy - head_r * 0.36),
             ]
             pygame.draw.polygon(canvas, hair_color, crest)
-            crown_rect = quiff_rect
-
-        elif style == "spiky_tactical":
-            pygame.draw.ellipse(canvas, hair_color, crown_rect)
-            spikes = [
-                _pt(cx - head_rx * 0.96, head_cy - head_ry * 0.38),
-                _pt(cx - head_rx * 0.82, top_y - head_ry * 0.26),
-                _pt(cx - head_rx * 0.42, top_y - head_ry * 0.08),
-                _pt(cx - head_rx * 0.14, top_y - head_ry * 0.38),
-                _pt(cx + head_rx * 0.22, top_y - head_ry * 0.10),
-                _pt(cx + head_rx * 0.58, top_y - head_ry * 0.32),
-                _pt(cx + head_rx * 0.98, head_cy - head_ry * 0.38),
-                _pt(cx + head_rx * 0.72, head_cy - head_ry * 0.32),
-                _pt(cx - head_rx * 0.72, head_cy - head_ry * 0.32),
-            ]
-            pygame.draw.polygon(canvas, hair_color, spikes)
-
-        elif style == "long_straight":
-            pygame.draw.ellipse(canvas, hair_color, crown_rect)
+        elif style in ("long_straight", "medium_layered"):
+            pygame.draw.ellipse(canvas, hair_color, crown)
+            # Clean symmetric center-parted bangs
             for side_sign in (-1, 1):
-                bang = [
-                    _pt(cx, top_y - head_ry * 0.08),
-                    _pt(cx + side_sign * head_rx * 1.12, head_cy - head_ry * 0.38),
-                    _pt(cx + side_sign * head_rx * 1.10, head_cy + head_ry * 0.18),
-                    _pt(cx + side_sign * head_rx * 0.86, head_cy - head_ry * 0.15),
-                    _pt(cx + side_sign * head_rx * 0.12, head_cy - head_ry * 0.45),
+                part = [
+                    _pt(cx, top_y - head_r * 0.08),
+                    _pt(cx + side_sign * head_r * 1.08, head_cy - head_r * 0.28),
+                    _pt(cx + side_sign * head_r * 1.02, head_cy + head_r * 0.12),
+                    _pt(cx + side_sign * head_r * 0.22, head_cy - head_r * 0.42),
                 ]
-                pygame.draw.polygon(canvas, hair_color, bang)
-
+                pygame.draw.polygon(canvas, hair_color, part)
         elif style in ("bob_cut", "modern_bob"):
-            pygame.draw.ellipse(canvas, hair_color, crown_rect)
-            fringe_h = head_ry * (0.44 if style == "bob_cut" else 0.40)
-            fringe_rect = pygame.Rect(
-                int(round(cx - head_rx * 1.02)),
-                int(round(top_y + head_ry * 0.12)),
-                int(round(head_rx * 2.04)),
-                int(round(fringe_h)),
+            pygame.draw.ellipse(canvas, hair_color, crown)
+            fringe = pygame.Rect(
+                int(round(cx - head_r * 1.00)),
+                int(round(top_y + head_r * 0.18)),
+                int(round(head_r * 2.00)),
+                int(round(head_r * 0.36)),
             )
-            br = max(2, int(round(s * 0.03)))
             pygame.draw.rect(
                 canvas,
                 hair_color,
-                fringe_rect,
-                border_bottom_left_radius=br,
-                border_bottom_right_radius=br,
+                fringe,
+                border_bottom_left_radius=max(2, int(round(s * 0.025))),
+                border_bottom_right_radius=max(2, int(round(s * 0.025))),
             )
-            for side_sign in (-1, 1):
-                cheek_lock = [
-                    _pt(cx + side_sign * head_rx * 0.88, head_cy - head_ry * 0.45),
-                    _pt(cx + side_sign * head_rx * 1.18, head_cy - head_ry * 0.25),
-                    _pt(cx + side_sign * head_rx * 1.12, head_cy + head_ry * 0.48),
-                    _pt(cx + side_sign * head_rx * 0.88, head_cy + head_ry * 0.28),
-                ]
-                pygame.draw.polygon(canvas, hair_color, cheek_lock)
-
-        elif style == "high_ponytail":
-            pygame.draw.ellipse(canvas, hair_color, crown_rect)
-            for side_sign in (-1, 1):
-                wisp = [
-                    _pt(cx + side_sign * head_rx * 0.84, head_cy - head_ry * 0.45),
-                    _pt(cx + side_sign * head_rx * 1.06, head_cy - head_ry * 0.22),
-                    _pt(cx + side_sign * head_rx * 0.94, head_cy + head_ry * 0.18),
-                ]
-                pygame.draw.polygon(canvas, hair_color, wisp)
-
         elif style in ("wavy_shoulder", "side_swept_bun"):
-            pygame.draw.ellipse(canvas, hair_color, crown_rect)
+            pygame.draw.ellipse(canvas, hair_color, crown)
             swoop = [
-                _pt(cx - head_rx * 1.06, head_cy - head_ry * 0.30),
-                _pt(cx - head_rx * 0.60, top_y - head_ry * 0.15),
-                _pt(cx + head_rx * 1.06, head_cy - head_ry * 0.34),
-                _pt(cx + head_rx * 0.96, head_cy - head_ry * 0.14),
-                _pt(cx - head_rx * 0.32, head_cy - head_ry * 0.44),
-                _pt(cx - head_rx * 0.96, head_cy + head_ry * 0.08),
+                _pt(cx - head_r * 1.05, head_cy - head_r * 0.22),
+                _pt(cx - head_r * 0.42, top_y - head_r * 0.10),
+                _pt(cx + head_r * 1.05, head_cy - head_r * 0.26),
+                _pt(cx - head_r * 0.20, head_cy - head_r * 0.42),
             ]
             pygame.draw.polygon(canvas, hair_color, swoop)
-
-        elif style == "textured_crop":
-            pygame.draw.ellipse(canvas, hair_color, crown_rect)
-            for dx_mul in (-0.68, -0.22, 0.24, 0.68):
-                tuft = pygame.Rect(
-                    int(round(cx + head_rx * dx_mul - head_rx * 0.32)),
-                    int(round(head_cy - head_ry * 0.68)),
-                    int(round(head_rx * 0.64)),
-                    int(round(head_ry * 0.42)),
-                )
-                pygame.draw.ellipse(canvas, hair_color, tuft)
-
-        elif style == "medium_layered":
-            pygame.draw.ellipse(canvas, hair_color, crown_rect)
-            for side_sign in (-1, 1):
-                wing = [
-                    _pt(cx, top_y - head_ry * 0.05),
-                    _pt(cx + side_sign * head_rx * 1.12, head_cy - head_ry * 0.34),
-                    _pt(cx + side_sign * head_rx * 1.08, head_cy + head_ry * 0.22),
-                    _pt(cx + side_sign * head_rx * 0.80, head_cy - head_ry * 0.20),
-                    _pt(cx + side_sign * head_rx * 0.15, head_cy - head_ry * 0.42),
-                ]
-                pygame.draw.polygon(canvas, hair_color, wing)
-
-        else:
-            slick_rect = pygame.Rect(
-                int(round(cx - head_rx * 1.06)),
-                int(round(top_y - head_ry * 0.24)),
-                int(round(head_rx * 2.12)),
-                int(round(head_ry * 0.96)),
-            )
-            pygame.draw.ellipse(canvas, hair_color, slick_rect)
-            crown_rect = slick_rect
-
-        _draw_crown_sheen(canvas, crown_rect, hair_light, s)
-
-
-def _draw_crown_sheen(
-    canvas: pygame.Surface,
-    crown_rect: pygame.Rect,
-    sheen_color: ColorRGB,
-    s: int,
-) -> None:
-    """Draws a crisp subtle highlight arc across the upper crown."""
-    sheen_rect = crown_rect.inflate(
-        -max(4, int(round(crown_rect.width * 0.24))),
-        -max(4, int(round(crown_rect.height * 0.24))),
-    )
-    if sheen_rect.width > 4 and sheen_rect.height > 4:
-        pygame.draw.arc(
-            canvas,
-            sheen_color,
-            sheen_rect,
-            0.55,
-            math.pi - 0.55,
-            max(1, int(round(s * 0.015))),
-        )
+        elif style in ("high_ponytail", "slick_back", "textured_crop"):
+            pygame.draw.ellipse(canvas, hair_color, crown)
 
 
 def generate_avatar_profile(

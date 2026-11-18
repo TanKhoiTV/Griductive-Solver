@@ -94,11 +94,9 @@ COLOR_HINT_BORDER: ColorRGB = COLOR_ACCENT_LIME  # #C8FF00 Acid Lime forced-cell
 
 # Procedural character avatar tokens (Graphic Realism calibrated palettes — DESIGN.md §2.5)
 COLOR_AVATAR_BG: ColorRGB = (14, 17, 23)  # #0E1117 — Recessed portrait frame well
-COLOR_AVATAR_HALO: ColorRGB = (29, 34, 46)  # #1D222E — Circular backplate for silhouette contrast
+COLOR_AVATAR_HALO: ColorRGB = (29, 34, 46)  # #1D222E — Circular medallion backplate
 COLOR_AVATAR_FRAME: ColorRGB = COLOR_SURFACE_BORDER  # #262A34 — Default 1px portrait outline
-COLOR_AVATAR_FEATURE_DARK: ColorRGB = (22, 25, 34)  # #161922 — Crisp eyes & facial linework
-COLOR_AVATAR_SPECULAR: ColorRGB = COLOR_TEXT_PRIMARY  # #ECEEF2 — Eye catchlight & hair highlight
-COLOR_AVATAR_MOUTH: ColorRGB = (148, 86, 84)  # #945654 — Muted editorial mouth accent
+COLOR_AVATAR_SPECULAR: ColorRGB = COLOR_TEXT_PRIMARY  # #ECEEF2 — Subtle highlight blend target
 
 AVATAR_SKIN_PALETTE: tuple[ColorRGB, ...] = (
     (238, 206, 184),  # #EECEB8 — Porcelain Warm

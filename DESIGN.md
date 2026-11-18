@@ -85,20 +85,18 @@ Reserved strictly for **hero calls-to-action**, **active system states**, and **
 
 ### 2.5 Procedural Character Avatar Tokens (`theme.py` + `avatar.py`)
 
-Character portraits add rapid visual anchors to board cards and the Dossier Inspector while staying strictly subordinate to the 5% high-voltage semantic signals (so avatars never compete with or leak `INNOCENT`/`CRIMINAL` status). Every avatar color is sourced from `theme.py` tokens rather than ad-hoc random RGB values:
+Minimalist, faceless circular user icons (inspired by clean default profile silhouettes: circular medallion + faceless circular head + flat geometric hair cap + smooth domed shoulders clipped cleanly to the medallion with a single-shape neckline cue) add rapid visual anchors to board cards and the Dossier Inspector while staying strictly subordinate to the 5% high-voltage semantic signals. Every avatar color is sourced from `theme.py` tokens rather than ad-hoc random RGB values:
 
 | Token / Palette | Hex / Range | Role & Usage |
 | :--- | :--- | :--- |
 | `COLOR_AVATAR_BG` | `#0E1117` `(14, 17, 23)` | Recessed matte portrait well inside character cards & dossier |
-| `COLOR_AVATAR_HALO` | `#1D222E` `(29, 34, 46)` | Circular tonal backplate giving luminance separation behind dark hair silhouettes |
+| `COLOR_AVATAR_HALO` | `#1D222E` `(29, 34, 46)` | Circular medallion backplate giving luminance separation behind dark silhouettes |
 | `COLOR_AVATAR_FRAME` | `#262A34` (`COLOR_SURFACE_BORDER`) | Crisp `1px` structural frame with subtle `3px` corner micro-ticks |
-| `COLOR_AVATAR_FEATURE_DARK` | `#161922` `(22, 25, 34)` | High-contrast eyes and minimalist facial linework |
-| `COLOR_AVATAR_SPECULAR` | `#ECEEF2` (`COLOR_TEXT_PRIMARY`) | Eye catchlights and subtle crown highlight blend target |
-| `COLOR_AVATAR_MOUTH` | `#945654` `(148, 86, 84)` | Muted editorial rose blended with skin tone for calm neutral mouth arc |
+| `COLOR_AVATAR_SPECULAR` | `#ECEEF2` (`COLOR_TEXT_PRIMARY`) | Subtle highlight blend target for corner ticks and beanie cuffs |
 | `AVATAR_SKIN_PALETTE` | 6 calibrated tones (`#EECEB8` → `#764E3A`) | Realistic warm-to-deep skin tones tuned for dark obsidian contrast |
 | `AVATAR_HAIR_PALETTE` | 7 calibrated tones (`#2A2E3A` → `#C4CAD6`) | Graphite jet, espresso, chestnut, auburn, honey, ash, and tactical silver |
 | `AVATAR_SHIRT_PALETTE_*` | Desaturated male / female / neutral pools | Muted tactical navy, petrol, olive, plum, rose, ochre, sage, and slate |
-| `AVATAR_SHIRT_ACCENT_PALETTE` | Silver, chalk, muted steel, charcoal | Contrast-checked collar, lapel, tie, and drawstring accents |
+| `AVATAR_SHIRT_ACCENT_PALETTE` | Silver, chalk, muted steel, charcoal | Contrast-checked minimalist collar/neckline cues |
 
 ---
 
