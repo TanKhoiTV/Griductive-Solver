@@ -14,6 +14,16 @@ from dataclasses import dataclass
 import pygame
 
 from griductive.core.contracts import Cell, PublicState, Status, Verdict, VerdictResult
+from griductive.gui.fx import (
+    HOVER_DURATION_S,
+    REFUSAL_CONTRADICTED_DURATION_S,
+    REFUSAL_NOT_PROVABLE_DURATION_S,
+    amber_pulse_alpha,
+    damped_shake_offset,
+    ease_out_cubic,
+    lerp_color,
+    step_towards,
+)
 from griductive.gui.primitives import draw_diagonal_stripes, draw_keycap
 from griductive.gui.theme import (
     CARD_CORNER_RADIUS,
@@ -46,6 +56,7 @@ from griductive.gui.theme import (
     COLOR_VERDICT_ACCEPTED,
     COLOR_VERDICT_ACCEPTED_BG,
     CONTROL_CORNER_RADIUS,
+    FPS,
     ColorRGB,
     load_font,
 )
@@ -274,13 +285,100 @@ class VerdictPanel:
             _FEEDBACK_HEADER_HEIGHT,
         )
 
+        # Mechanical-optical animation states (DESIGN.md §6)
+        self._feedback_anim_verdict: Verdict | None = None
+        self._feedback_anim_progress: float = 1.0
+        self._hover_progress: dict[str, float] = {"innocent": 0.0, "criminal": 0.0}
+        self._hover_driven: bool = False
+
     def set_selected_cell(self, cell: Cell | None) -> None:
         """Sets or clears the currently selected cell."""
         self.selected_cell = cell
 
     def set_feedback(self, feedback: VerdictFeedback | None) -> None:
-        """Updates the latest verdict outcome feedback."""
+        """Updates the latest verdict outcome feedback and triggers refusal micro-animation."""
         self.last_feedback = feedback
+        if feedback is not None and feedback.verdict in ("NOT_PROVABLE", "CONTRADICTED"):
+            self._feedback_anim_verdict = feedback.verdict
+            self._feedback_anim_progress = 0.0
+        else:
+            self._feedback_anim_verdict = None
+            self._feedback_anim_progress = 1.0
+
+    def is_feedback_animating(self) -> bool:
+        """Returns True while a refusal feedback animation (pulse or shake) is active."""
+        return (
+            self._feedback_anim_verdict is not None
+            and self._feedback_anim_progress < 1.0
+        )
+
+    def feedback_shake_offset(self) -> int:
+        """Returns current horizontal shake offset ``dx`` (non-zero only for ``CONTRADICTED``)."""
+        if (
+            self._feedback_anim_verdict == "CONTRADICTED"
+            and self._feedback_anim_progress < 1.0
+        ):
+            return damped_shake_offset(self._feedback_anim_progress, amplitude=5.0, cycles=3.0)
+        return 0
+
+    def feedback_border_alpha(self) -> int:
+        """Returns current feedback card border alpha (140..255 pulse for ``NOT_PROVABLE``)."""
+        if (
+            self._feedback_anim_verdict == "NOT_PROVABLE"
+            and self._feedback_anim_progress < 1.0
+        ):
+            return amber_pulse_alpha(self._feedback_anim_progress, min_alpha=140, max_alpha=255)
+        return 255
+
+    def hover_progress(self, key: str) -> float:
+        """Returns normalized hover blend ``0.0 -> 1.0`` for ``'innocent'`` or ``'criminal'``."""
+        return self._hover_progress.get(key, 0.0)
+
+    def update_animations(
+        self,
+        dt: float = 1.0 / FPS,
+        mouse_pos: tuple[int, int] | None = None,
+        can_submit: bool | None = None,
+    ) -> None:
+        """Deterministically advances refusal micro-feedback and 70 ms button hover transitions."""
+        elapsed = max(0.0, float(dt))
+
+        # 1. Refusal micro-feedback (220 ms amber pulse / 240 ms crimson damped shake)
+        if self._feedback_anim_verdict is not None and self._feedback_anim_progress < 1.0:
+            dur = (
+                REFUSAL_NOT_PROVABLE_DURATION_S
+                if self._feedback_anim_verdict == "NOT_PROVABLE"
+                else REFUSAL_CONTRADICTED_DURATION_S
+            )
+            self._feedback_anim_progress = min(1.0, self._feedback_anim_progress + elapsed / dur)
+            if self._feedback_anim_progress >= 1.0:
+                self._feedback_anim_verdict = None
+
+        # 2. Crisp 70 ms hover transitions on dual verdict buttons
+        if mouse_pos is not None:
+            self._hover_driven = True
+            allow = True if can_submit is None else bool(can_submit)
+            hover_step = elapsed / HOVER_DURATION_S if HOVER_DURATION_S > 0 else 1.0
+            inno_target = 1.0 if (allow and self.btn_innocent_rect.collidepoint(mouse_pos)) else 0.0
+            crim_target = 1.0 if (allow and self.btn_criminal_rect.collidepoint(mouse_pos)) else 0.0
+            self._hover_progress["innocent"] = step_towards(
+                self._hover_progress["innocent"],
+                inno_target,
+                hover_step,
+            )
+            self._hover_progress["criminal"] = step_towards(
+                self._hover_progress["criminal"],
+                crim_target,
+                hover_step,
+            )
+
+    def finish_animations(self) -> None:
+        """Immediately completes all active refusal and hover animations."""
+        self._feedback_anim_verdict = None
+        self._feedback_anim_progress = 1.0
+        self._hover_progress["innocent"] = 0.0
+        self._hover_progress["criminal"] = 0.0
+        self._hover_driven = False
 
     def create_feedback(
         self,
@@ -581,23 +679,23 @@ class VerdictPanel:
         # Left — [I] INNOCENT (Signal Mint)
         inno_hover = can_submit and self.btn_innocent_rect.collidepoint(mouse_pos)
         if not can_submit:
+            self._hover_progress["innocent"] = 0.0
             inno_bg = COLOR_BTN_DISABLED
             inno_border = COLOR_BTN_DISABLED_BORDER
             inno_text = COLOR_BTN_DISABLED_TEXT
             inno_cap_bg = COLOR_SURFACE_BORDER
             inno_cap_text = COLOR_BTN_DISABLED_TEXT
-        elif inno_hover:
-            inno_bg = COLOR_BTN_INNOCENT_HOVER
-            inno_border = COLOR_STATUS_INNOCENT
-            inno_text = COLOR_INK_DARK
-            inno_cap_bg = COLOR_INK_DARK
-            inno_cap_text = COLOR_STATUS_INNOCENT
         else:
-            inno_bg = COLOR_BTN_INNOCENT
+            inno_t = (
+                ease_out_cubic(self._hover_progress["innocent"])
+                if self._hover_driven
+                else (1.0 if inno_hover else 0.0)
+            )
+            inno_bg = lerp_color(COLOR_BTN_INNOCENT, COLOR_BTN_INNOCENT_HOVER, inno_t)
             inno_border = COLOR_STATUS_INNOCENT
-            inno_text = COLOR_STATUS_INNOCENT
-            inno_cap_bg = COLOR_STATUS_INNOCENT
-            inno_cap_text = COLOR_INK_DARK
+            inno_text = lerp_color(COLOR_STATUS_INNOCENT, COLOR_INK_DARK, inno_t)
+            inno_cap_bg = lerp_color(COLOR_STATUS_INNOCENT, COLOR_INK_DARK, inno_t)
+            inno_cap_text = lerp_color(COLOR_INK_DARK, COLOR_STATUS_INNOCENT, inno_t)
 
         self._draw_verdict_button(
             surface,
@@ -615,23 +713,23 @@ class VerdictPanel:
         # Right — [C] CRIMINAL (Signal Crimson)
         crim_hover = can_submit and self.btn_criminal_rect.collidepoint(mouse_pos)
         if not can_submit:
+            self._hover_progress["criminal"] = 0.0
             crim_bg = COLOR_BTN_DISABLED
             crim_border = COLOR_BTN_DISABLED_BORDER
             crim_text = COLOR_BTN_DISABLED_TEXT
             crim_cap_bg = COLOR_SURFACE_BORDER
             crim_cap_text = COLOR_BTN_DISABLED_TEXT
-        elif crim_hover:
-            crim_bg = COLOR_BTN_CRIMINAL_HOVER
-            crim_border = COLOR_STATUS_CRIMINAL
-            crim_text = COLOR_BTN_TEXT
-            crim_cap_bg = COLOR_INK_DARK
-            crim_cap_text = COLOR_STATUS_CRIMINAL
         else:
-            crim_bg = COLOR_BTN_CRIMINAL
+            crim_t = (
+                ease_out_cubic(self._hover_progress["criminal"])
+                if self._hover_driven
+                else (1.0 if crim_hover else 0.0)
+            )
+            crim_bg = lerp_color(COLOR_BTN_CRIMINAL, COLOR_BTN_CRIMINAL_HOVER, crim_t)
             crim_border = COLOR_STATUS_CRIMINAL
-            crim_text = COLOR_STATUS_CRIMINAL
-            crim_cap_bg = COLOR_STATUS_CRIMINAL
-            crim_cap_text = COLOR_BTN_TEXT
+            crim_text = lerp_color(COLOR_STATUS_CRIMINAL, COLOR_BTN_TEXT, crim_t)
+            crim_cap_bg = lerp_color(COLOR_STATUS_CRIMINAL, COLOR_INK_DARK, crim_t)
+            crim_cap_text = lerp_color(COLOR_BTN_TEXT, COLOR_STATUS_CRIMINAL, crim_t)
 
         self._draw_verdict_button(
             surface,
@@ -690,9 +788,10 @@ class VerdictPanel:
         surface.blit(lbl_surf, lbl_rect)
 
     def _render_feedback_box(self, surface: pygame.Surface) -> None:
-        """Renders the structured VerdictFeedback terminal log card (§4.1, DESIGN.md §5.3)."""
-        box_rect = self.feedback_rect
-        hdr_rect = self.feedback_header_rect
+        """Renders the structured VerdictFeedback terminal log card (§4.1, DESIGN.md §5.3, §6.2)."""
+        shake_dx = self.feedback_shake_offset()
+        box_rect = self.feedback_rect.move(shake_dx, 0)
+        hdr_rect = self.feedback_header_rect.move(shake_dx, 0)
 
         font_hdr = load_font("mono_bold", 10)
         font_msg = load_font("mono_bold", 10)
@@ -851,12 +950,15 @@ class VerdictPanel:
             note_surf.get_rect(midright=(footer_rect.right - 8, footer_rect.centery)),
         )
 
-        # Outer 1px semantic container border
+        # Outer semantic container border (pulses 255 -> 140 -> 255 for NOT_PROVABLE)
+        border_alpha = self.feedback_border_alpha()
+        border_color = lerp_color(COLOR_FOOTER_BG, fb.color_border, border_alpha / 255.0)
+        border_w = 2 if (fb.verdict == "NOT_PROVABLE" and self.is_feedback_animating()) else 1
         pygame.draw.rect(
             surface,
-            fb.color_border,
+            border_color,
             box_rect,
-            width=1,
+            width=border_w,
             border_radius=CARD_CORNER_RADIUS,
         )
 

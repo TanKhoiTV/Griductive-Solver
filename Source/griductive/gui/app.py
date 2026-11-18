@@ -198,13 +198,16 @@ class GriductiveApp:
         if hasattr(self.engine, "public_state"):
             self.state = self.engine.public_state()
 
-        # Trigger card flip animation for newly revealed cards
+        # Trigger card flip + proof pulse on newly revealed cards, or refusal border flash
         if self.state is not None:
             newly_revealed = {rc.cell for rc in self.state.revealed} - previously_revealed
             for flipped_cell in newly_revealed:
                 self.board_renderer.trigger_card_flip(flipped_cell)
                 if flipped_cell == self.hinted_cell:
                     self.hinted_cell = None
+
+        if result.verdict in ("NOT_PROVABLE", "CONTRADICTED"):
+            self.board_renderer.trigger_cell_refusal(cell, result.verdict)
 
         # Find character display name from public state
         char_name = cell
@@ -273,7 +276,7 @@ class GriductiveApp:
         self.hinted_cell = None
         self.verdict_panel.set_selected_cell(None)
         self.verdict_panel.set_feedback(None)
-        self.board_renderer.finish_animations()
+        self.finish_animations()
         self.hint_message = "Puzzle loaded successfully."
 
     def restart(self) -> None:
@@ -295,7 +298,7 @@ class GriductiveApp:
         self.hinted_cell = None
         self.verdict_panel.set_selected_cell(None)
         self.verdict_panel.set_feedback(None)
-        self.board_renderer.finish_animations()
+        self.finish_animations()
         self.hint_message = "Board restarted to initial state."
 
     def request_hint(self) -> Any:
@@ -419,8 +422,45 @@ class GriductiveApp:
         """Cancels or pauses any running Auto Solve process."""
         self.is_auto_solving = False
 
-    def render_frame(self) -> None:
-        """Draws a single frame to the screen surface."""
+    def update_animations(
+        self,
+        dt: float = 1.0 / FPS,
+        mouse_pos: tuple[int, int] | None = None,
+    ) -> None:
+        """Deterministically advances all GUI component animations by ``dt`` seconds."""
+        elapsed = max(0.0, float(dt))
+        cursor = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
+
+        self.controls_bar.update_animations(
+            dt=elapsed,
+            mouse_pos=cursor,
+            is_solving=self.is_auto_solving,
+        )
+
+        can_submit = False
+        if self.state is not None and self.selected_cell is not None:
+            can_submit = (
+                self.selected_cell in self.state.unsolved
+                and self.selected_cell not in dict(self.state.proved)
+            )
+        self.verdict_panel.update_animations(
+            dt=elapsed,
+            mouse_pos=cursor,
+            can_submit=can_submit,
+        )
+        self.board_renderer.update_animations(dt=elapsed)
+
+    def finish_animations(self) -> None:
+        """Immediately completes/clears active animations across board, panel, and header."""
+        self.board_renderer.finish_animations()
+        self.verdict_panel.finish_animations()
+        self.controls_bar.finish_animations()
+
+    def render_frame(self, dt: float | None = None) -> None:
+        """Draws a single frame to the screen surface and advances deterministic animations."""
+        frame_dt = (1.0 / FPS) if dt is None else max(0.0, float(dt))
+        mouse_pos = pygame.mouse.get_pos()
+
         self.screen.fill(COLOR_BG)
 
         # Viewport corner registration crosshairs on the obsidian workspace frame
@@ -433,7 +473,7 @@ class GriductiveApp:
         )
 
         # 1. Top 74px Obsidian Header & ControlsBar
-        self._render_header()
+        self._render_header(mouse_pos=mouse_pos)
 
         # 2. Main Board Grid & Right Side Inspector
         if self.state is not None:
@@ -444,8 +484,9 @@ class GriductiveApp:
                 selected_cell=self.selected_cell,
                 hint_cell=self.hinted_cell,
                 clue_source_cell=self.selected_clue.id if self.selected_clue else None,
+                advance_animations=False,
             )
-            self._render_side_panel()
+            self._render_side_panel(mouse_pos=mouse_pos)
         else:
             self._render_empty_state()
 
@@ -453,6 +494,7 @@ class GriductiveApp:
         self._render_bottom_bar()
 
         pygame.display.flip()
+        self.update_animations(dt=frame_dt, mouse_pos=mouse_pos)
 
     def _build_board_meta(self) -> str | None:
         """Formats compact board/KB telemetry metadata for the top header pill."""
@@ -462,12 +504,12 @@ class GriductiveApp:
         revealed = len(self.state.revealed)
         return f"{self.state.n}x{self.state.n} GRID // KB {revealed:02d}/{total:02d}"
 
-    def _render_header(self) -> None:
+    def _render_header(self, mouse_pos: tuple[int, int] | None = None) -> None:
         """Draws the 74px Graphic Realism header bar, controls, and ticker strip."""
-        mouse_pos = pygame.mouse.get_pos()
+        cursor = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
         self.controls_bar.render(
             self.screen,
-            mouse_pos=mouse_pos,
+            mouse_pos=cursor,
             is_solving=self.is_auto_solving,
             status_message=self.hint_message,
             board_meta=self._build_board_meta(),
@@ -525,7 +567,7 @@ class GriductiveApp:
         pip_rect = pygame.Rect(tag_rect.left - 10, cy - 2, 4, 4)
         pygame.draw.rect(self.screen, COLOR_ACCENT_CYAN, pip_rect)
 
-    def _render_side_panel(self) -> None:
+    def _render_side_panel(self, mouse_pos: tuple[int, int] | None = None) -> None:
         """Draws the floating Obsidian Inspector card, telemetry split-rows, and verdict panel."""
         assert self.state is not None
         panel_rect = self.side_panel_rect
@@ -631,8 +673,8 @@ class GriductiveApp:
         )
 
         # Render Selected Dossier Inspector, adjacent verdict bar & terminal feedback log
-        mouse_pos = pygame.mouse.get_pos()
-        self.verdict_panel.render(self.screen, self.state, mouse_pos)
+        cursor = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
+        self.verdict_panel.render(self.screen, self.state, cursor)
 
     def _render_empty_state(self) -> None:
         """Draws placeholder when no puzzle is loaded."""
@@ -648,6 +690,7 @@ class GriductiveApp:
         """
         self.is_running = True
         frame_count = 0
+        frame_dt = 1.0 / FPS
 
         while self.is_running:
             for event in pygame.event.get():
@@ -708,8 +751,9 @@ class GriductiveApp:
                             if action is not None:
                                 self.submit_verdict(self.selected_cell, action)
 
-            self.render_frame()
-            self.clock.tick(FPS)
+            self.render_frame(dt=frame_dt)
+            elapsed_ms = self.clock.tick(FPS)
+            frame_dt = min(0.05, max(0.0, elapsed_ms / 1000.0)) if elapsed_ms > 0 else (1.0 / FPS)
 
             frame_count += 1
             if max_frames is not None and frame_count >= max_frames:

@@ -8,6 +8,14 @@ from __future__ import annotations
 
 import pygame
 
+from griductive.gui.fx import (
+    AUTO_SOLVE_TICK_S,
+    HOVER_DURATION_S,
+    ease_out_cubic,
+    lerp_color,
+    quantized_step,
+    step_towards,
+)
 from griductive.gui.primitives import draw_keycap, draw_pixel_loader
 from griductive.gui.theme import (
     COLOR_ACCENT_CYAN,
@@ -28,6 +36,7 @@ from griductive.gui.theme import (
     COLOR_TEXT_PRIMARY,
     COLOR_TEXT_SECONDARY,
     CONTROL_CORNER_RADIUS,
+    FPS,
     HEADER_TICKER_HEIGHT,
     ColorRGB,
     load_font,
@@ -88,6 +97,71 @@ class ControlsBar:
             w_solve,
             btn_height,
         )
+
+        # Deterministic 120 ms pixel-matrix step clock & 70 ms hover blend state (DESIGN.md §6)
+        self._loader_elapsed: float = 0.0
+        self._loader_phase: int = 0
+        self._loader_driven: bool = False
+        self._hover_progress: dict[str, float] = {
+            "load": 0.0,
+            "restart": 0.0,
+            "hint": 0.0,
+            "auto_solve": 0.0,
+        }
+        self._hover_driven: bool = False
+
+    @property
+    def loader_phase(self) -> int:
+        """Current quantized 120 ms step phase of the Auto Solve pixel-matrix loader."""
+        return self._loader_phase
+
+    def hover_progress(self, key: str) -> float:
+        """Returns normalized hover blend ``0.0 -> 1.0`` for a control button key."""
+        return self._hover_progress.get(key, 0.0)
+
+    def update_animations(
+        self,
+        dt: float = 1.0 / FPS,
+        mouse_pos: tuple[int, int] | None = None,
+        is_solving: bool = False,
+    ) -> None:
+        """Deterministically advances the 120 ms pixel loader and 70 ms button hover transitions."""
+        elapsed = max(0.0, float(dt))
+
+        # 1. Quantized 120 ms pixel-matrix heartbeat clock while Auto Solve is active
+        self._loader_driven = True
+        if is_solving:
+            self._loader_elapsed += elapsed
+            self._loader_phase = int(self._loader_elapsed // AUTO_SOLVE_TICK_S)
+        else:
+            self._loader_elapsed = 0.0
+            self._loader_phase = 0
+
+        # 2. Crisp 70 ms hover transitions
+        if mouse_pos is not None:
+            self._hover_driven = True
+            hover_step = elapsed / HOVER_DURATION_S if HOVER_DURATION_S > 0 else 1.0
+            targets = {
+                "load": 1.0 if self.btn_load_rect.collidepoint(mouse_pos) else 0.0,
+                "restart": 1.0 if self.btn_restart_rect.collidepoint(mouse_pos) else 0.0,
+                "hint": 1.0 if self.btn_hint_rect.collidepoint(mouse_pos) else 0.0,
+                "auto_solve": 1.0 if self.btn_autosolve_rect.collidepoint(mouse_pos) else 0.0,
+            }
+            for key, target in targets.items():
+                self._hover_progress[key] = step_towards(
+                    self._hover_progress[key],
+                    target,
+                    hover_step,
+                )
+
+    def finish_animations(self) -> None:
+        """Immediately resets loader clock and button hover transition states."""
+        self._loader_elapsed = 0.0
+        self._loader_phase = 0
+        self._loader_driven = False
+        for key in self._hover_progress:
+            self._hover_progress[key] = 0.0
+        self._hover_driven = False
 
     def handle_click(self, pos: tuple[int, int]) -> str | None:
         """Processes mouse clicks on action buttons.
@@ -157,36 +231,43 @@ class ControlsBar:
         # 2. Left identity cluster: GRIDUCTIVE // SOLVER + live pip + metadata pill
         self._render_identity_cluster(surface, board_meta=board_meta, is_solving=is_solving)
 
-        # 3. Right action controls
+        # 3. Right action controls (70 ms hover transition when driven, instant snap otherwise)
+        def _hover_t(key: str, rect: pygame.Rect) -> float:
+            if self._hover_driven:
+                return ease_out_cubic(self._hover_progress[key])
+            return 1.0 if rect.collidepoint(mouse_pos) else 0.0
+
         self._render_neutral_button(
             surface,
             self.btn_load_rect,
             label="LOAD",
             key_label="L",
-            is_hover=self.btn_load_rect.collidepoint(mouse_pos),
+            hover_t=_hover_t("load", self.btn_load_rect),
         )
         self._render_neutral_button(
             surface,
             self.btn_restart_rect,
             label="RESTART",
             key_label="R",
-            is_hover=self.btn_restart_rect.collidepoint(mouse_pos),
+            hover_t=_hover_t("restart", self.btn_restart_rect),
         )
         self._render_hint_button(
             surface,
             self.btn_hint_rect,
-            is_hover=self.btn_hint_rect.collidepoint(mouse_pos),
+            hover_t=_hover_t("hint", self.btn_hint_rect),
         )
 
-        phase = (
-            loader_phase
-            if loader_phase is not None
-            else (pygame.time.get_ticks() // 120)
-        )
+        if loader_phase is not None:
+            phase = loader_phase
+        elif self._loader_driven:
+            phase = self._loader_phase
+        else:
+            phase = pygame.time.get_ticks() // int(AUTO_SOLVE_TICK_S * 1000)
+
         self._render_autosolve_button(
             surface,
             self.btn_autosolve_rect,
-            is_hover=self.btn_autosolve_rect.collidepoint(mouse_pos),
+            hover_t=_hover_t("auto_solve", self.btn_autosolve_rect),
             is_solving=is_solving,
             loader_phase=phase,
         )
@@ -298,13 +379,13 @@ class ControlsBar:
         rect: pygame.Rect,
         label: str,
         key_label: str,
-        is_hover: bool,
+        hover_t: float,
     ) -> None:
-        """Renders LOAD [L] / RESTART [R] with stark chalk-white border inversion on hover."""
-        bg = COLOR_BTN_CONTROL_HOVER if is_hover else COLOR_BTN_CONTROL
-        border = COLOR_TEXT_PRIMARY if is_hover else COLOR_BTN_CONTROL_BORDER
-        key_bg = COLOR_INVERT_BG if is_hover else COLOR_SURFACE_BORDER
-        key_fg = COLOR_INK_DARK if is_hover else COLOR_TEXT_PRIMARY
+        """Renders LOAD [L] / RESTART [R] with crisp 70 ms chalk-white border inversion."""
+        bg = lerp_color(COLOR_BTN_CONTROL, COLOR_BTN_CONTROL_HOVER, hover_t)
+        border = lerp_color(COLOR_BTN_CONTROL_BORDER, COLOR_TEXT_PRIMARY, hover_t)
+        key_bg = lerp_color(COLOR_SURFACE_BORDER, COLOR_INVERT_BG, hover_t)
+        key_fg = lerp_color(COLOR_TEXT_PRIMARY, COLOR_INK_DARK, hover_t)
 
         pygame.draw.rect(surface, bg, rect, border_radius=CONTROL_CORNER_RADIUS)
         pygame.draw.rect(surface, border, rect, width=1, border_radius=CONTROL_CORNER_RADIUS)
@@ -323,19 +404,13 @@ class ControlsBar:
         self,
         surface: pygame.Surface,
         rect: pygame.Rect,
-        is_hover: bool,
+        hover_t: float,
     ) -> None:
         """Renders Electric Cyan tactical outlined HINT [H], inverting solid cyan on hover."""
-        if is_hover:
-            bg = COLOR_ACCENT_CYAN
-            text_color = COLOR_INK_DARK
-            key_bg = COLOR_INK_DARK
-            key_fg = COLOR_ACCENT_CYAN
-        else:
-            bg = COLOR_ACCENT_CYAN_BG
-            text_color = COLOR_ACCENT_CYAN
-            key_bg = COLOR_ACCENT_CYAN
-            key_fg = COLOR_INK_DARK
+        bg = lerp_color(COLOR_ACCENT_CYAN_BG, COLOR_ACCENT_CYAN, hover_t)
+        text_color = lerp_color(COLOR_ACCENT_CYAN, COLOR_INK_DARK, hover_t)
+        key_bg = lerp_color(COLOR_ACCENT_CYAN, COLOR_INK_DARK, hover_t)
+        key_fg = lerp_color(COLOR_INK_DARK, COLOR_ACCENT_CYAN, hover_t)
 
         pygame.draw.rect(surface, bg, rect, border_radius=CONTROL_CORNER_RADIUS)
         pygame.draw.rect(
@@ -360,15 +435,16 @@ class ControlsBar:
         self,
         surface: pygame.Surface,
         rect: pygame.Rect,
-        is_hover: bool,
+        hover_t: float,
         is_solving: bool,
         loader_phase: int,
     ) -> None:
         """Renders the hero Acid Lime AUTO SOLVE [A] CTA and active SOLVING... state."""
         if is_solving:
-            border = (
-                COLOR_ACCENT_LIME_HOVER if loader_phase % 2 == 0 else COLOR_ACCENT_LIME
-            )
+            # Quantized stepped Acid Lime border heartbeat synchronized with 120 ms loader clock
+            step_level = quantized_step((loader_phase % 4) / 4.0, 4)
+            pulse_mix = 1.0 - abs(2.0 * step_level - 1.0)
+            border = lerp_color(COLOR_ACCENT_LIME, COLOR_ACCENT_LIME_HOVER, pulse_mix)
             pygame.draw.rect(surface, COLOR_SURFACE, rect, border_radius=CONTROL_CORNER_RADIUS)
             pygame.draw.rect(surface, border, rect, width=1, border_radius=CONTROL_CORNER_RADIUS)
 
@@ -394,7 +470,7 @@ class ControlsBar:
             surface.blit(lbl_surf, lbl_rect)
             return
 
-        bg = COLOR_ACCENT_LIME_HOVER if is_hover else COLOR_ACCENT_LIME
+        bg = lerp_color(COLOR_ACCENT_LIME, COLOR_ACCENT_LIME_HOVER, hover_t)
         pygame.draw.rect(surface, bg, rect, border_radius=CONTROL_CORNER_RADIUS)
         pygame.draw.rect(
             surface,
