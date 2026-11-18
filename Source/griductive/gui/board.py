@@ -10,8 +10,26 @@ from __future__ import annotations
 
 import pygame
 
-from griductive.core.contracts import Cell, Clue, PublicState, Status
+from griductive.core.contracts import Cell, Clue, PublicState, Status, Verdict
 from griductive.gui.clue_view import format_clue_text, wrap_clue_lines
+from griductive.gui.fx import (
+    CLUE_BREATHE_PERIOD_S,
+    CLUE_SCAN_DURATION_S,
+    FLIP_DURATION_S,
+    PROOF_PULSE_DURATION_S,
+    REFUSAL_CARD_FLASH_DURATION_S,
+    REFUSAL_NOT_PROVABLE_DURATION_S,
+    RETICLE_SNAP_DURATION_S,
+    amber_pulse_alpha,
+    breathing_alpha,
+    ease_out_cubic,
+    ease_out_expo,
+    flip_scale,
+    is_flip_flash_frame,
+    lerp,
+    lerp_color,
+    lerp_rect,
+)
 from griductive.gui.primitives import draw_crosshair, draw_reticle
 from griductive.gui.theme import (
     CARD_CORNER_RADIUS,
@@ -25,6 +43,9 @@ from griductive.gui.theme import (
     COLOR_HIGHLIGHT_FILL,
     COLOR_HINT_BORDER,
     COLOR_INK_DARK,
+    COLOR_REFUSAL_CONTRADICTED,
+    COLOR_REFUSAL_NOT_PROVABLE,
+    COLOR_RETICLE,
     COLOR_STATUS_CRIMINAL,
     COLOR_STATUS_INNOCENT,
     COLOR_SURFACE_BORDER,
@@ -32,6 +53,7 @@ from griductive.gui.theme import (
     COLOR_TEXT_MUTED,
     COLOR_TEXT_PRIMARY,
     COLOR_TEXT_SECONDARY,
+    FPS,
     GRID_HEADER_SIZE,
     GRID_LEFT_MARGIN,
     GRID_TOP_MARGIN,
@@ -102,7 +124,22 @@ class BoardRenderer:
             600,
         )
         self._cell_rects: dict[Cell, pygame.Rect] = {}
+
+        # Mechanical-optical animation states (DESIGN.md §6)
         self._flip_animations: dict[Cell, float] = {}
+        self._proof_pulses: dict[Cell, float] = {}
+        self._cell_refusals: dict[Cell, tuple[Verdict, float]] = {}
+
+        # Reticle lock-on snap state (120 ms ease_out_expo + +6px -> +2px contraction)
+        self._reticle_cell: Cell | None = None
+        self._reticle_from_rect: pygame.Rect | None = None
+        self._reticle_to_rect: pygame.Rect | None = None
+        self._reticle_progress: float = 1.0
+
+        # Clue region scan-in (160 ms) + breathing loop (1.8 s)
+        self._active_highlight_key: frozenset[Cell] = frozenset()
+        self._clue_scan_progress: float = 1.0
+        self._clue_breathe_elapsed: float = 0.0
 
     def calculate_layout(self, n: int) -> None:
         """Calculates grid cell rectangles for an n x n board."""
@@ -142,28 +179,159 @@ class BoardRenderer:
         return self._cell_rects.get(cell)
 
     def trigger_card_flip(self, cell: Cell) -> None:
-        """Initiates a visual card flip animation for the specified cell (§4.1, Issue #48)."""
+        """Initiates a 260 ms card flip and synchronized 200 ms Signal Mint proof pulse."""
         self._flip_animations[cell] = 0.0
+        self._proof_pulses[cell] = 0.0
+
+    def trigger_proof_pulse(self, cell: Cell) -> None:
+        """Initiates an expanding 1px Signal Mint proof ring around ``cell`` (200 ms)."""
+        self._proof_pulses[cell] = 0.0
+
+    def trigger_cell_refusal(self, cell: Cell, verdict: Verdict) -> None:
+        """Initiates refusal border feedback on ``cell`` (amber pulse or crimson flash)."""
+        if verdict in ("NOT_PROVABLE", "CONTRADICTED"):
+            self._cell_refusals[cell] = (verdict, 0.0)
 
     def is_card_flipping(self, cell: Cell) -> bool:
         """Returns True if the card at cell is currently animating its flip."""
         return cell in self._flip_animations
 
-    def finish_animations(self) -> None:
-        """Immediately completes all active card flip animations."""
-        self._flip_animations.clear()
+    def is_proof_pulsing(self, cell: Cell) -> bool:
+        """Returns True if the expanding Signal Mint proof pulse is active for ``cell``."""
+        return cell in self._proof_pulses
 
-    def update_animations(self, step: float = 0.08) -> None:
-        """Advances active card flip animations by a progress step."""
-        completed: list[Cell] = []
+    def is_cell_refusal_animating(self, cell: Cell) -> bool:
+        """Returns True if a refusal border flash/pulse is active for ``cell``."""
+        return cell in self._cell_refusals
+
+    def is_reticle_snapping(self) -> bool:
+        """Returns True while the 4-corner reticle is interpolating between cells."""
+        return (
+            self._reticle_from_rect is not None
+            and self._reticle_to_rect is not None
+            and self._reticle_progress < 1.0
+        )
+
+    def get_reticle_state(self) -> tuple[pygame.Rect | None, int, float]:
+        """Returns ``(current_rect, padding_px, progress)`` for the active selection reticle."""
+        if self._reticle_to_rect is None:
+            return None, 2, 1.0
+        src = self._reticle_from_rect or self._reticle_to_rect
+        eased = ease_out_expo(self._reticle_progress)
+        rect = lerp_rect(src, self._reticle_to_rect, eased)
+        padding = int(round(lerp(6.0, 2.0, eased)))
+        return rect, padding, self._reticle_progress
+
+    @property
+    def clue_scan_progress(self) -> float:
+        """Normalized progress (``0.0 -> 1.0``) of the active clue-region scanline sweep."""
+        return self._clue_scan_progress
+
+    def is_clue_scanning(self) -> bool:
+        """Returns True while the 160 ms cyan scanline entry sweep is in progress."""
+        return bool(self._active_highlight_key) and self._clue_scan_progress < 1.0
+
+    def clue_border_alpha(self) -> int:
+        """Returns the current Electric Cyan border alpha (185..255 breathing in idle)."""
+        if not self._active_highlight_key:
+            return 255
+        if self._clue_scan_progress < 1.0:
+            return int(round(255 * ease_out_cubic(self._clue_scan_progress)))
+        return breathing_alpha(self._clue_breathe_elapsed, period_s=CLUE_BREATHE_PERIOD_S)
+
+    def finish_animations(self) -> None:
+        """Immediately completes all active board animations deterministically."""
+        self._flip_animations.clear()
+        self._proof_pulses.clear()
+        self._cell_refusals.clear()
+        self._reticle_progress = 1.0
+        if self._reticle_to_rect is not None:
+            self._reticle_from_rect = self._reticle_to_rect.copy()
+        self._clue_scan_progress = 1.0
+        self._clue_breathe_elapsed = 0.0
+
+    def update_animations(
+        self,
+        step: float | None = None,
+        dt: float | None = None,
+    ) -> None:
+        """Deterministically advances all active board animations.
+
+        Args:
+            step: Optional normalized card-flip progress increment (backward-compatible API).
+            dt: Optional elapsed time in seconds (defaults to ``1.0 / FPS`` at 60 FPS).
+        """
+        if dt is not None:
+            elapsed_dt = max(0.0, float(dt))
+            flip_step = elapsed_dt / FLIP_DURATION_S
+        elif step is not None:
+            flip_step = max(0.0, float(step))
+            elapsed_dt = flip_step * FLIP_DURATION_S
+        else:
+            elapsed_dt = 1.0 / FPS
+            flip_step = elapsed_dt / FLIP_DURATION_S
+
+        # 1. Card flip progress (260 ms)
+        completed_flips: list[Cell] = []
         for cell, progress in self._flip_animations.items():
-            new_prog = progress + step
+            new_prog = progress + flip_step
             if new_prog >= 1.0:
-                completed.append(cell)
+                completed_flips.append(cell)
             else:
                 self._flip_animations[cell] = new_prog
-        for cell in completed:
+        for cell in completed_flips:
             del self._flip_animations[cell]
+
+        # 2. Signal Mint proof pulse (200 ms)
+        if self._proof_pulses:
+            pulse_step = elapsed_dt / PROOF_PULSE_DURATION_S
+            completed_pulses: list[Cell] = []
+            for cell, progress in self._proof_pulses.items():
+                new_prog = progress + pulse_step
+                if new_prog >= 1.0:
+                    completed_pulses.append(cell)
+                else:
+                    self._proof_pulses[cell] = new_prog
+            for cell in completed_pulses:
+                del self._proof_pulses[cell]
+
+        # 3. Reticle lock-on snap (120 ms)
+        if self._reticle_progress < 1.0:
+            self._reticle_progress = min(
+                1.0,
+                self._reticle_progress + elapsed_dt / RETICLE_SNAP_DURATION_S,
+            )
+            if self._reticle_progress >= 1.0 and self._reticle_to_rect is not None:
+                self._reticle_from_rect = self._reticle_to_rect.copy()
+
+        # 4. Clue region scan-in (160 ms) + 1.8 s idle breathing loop
+        if self._active_highlight_key:
+            if self._clue_scan_progress < 1.0:
+                self._clue_scan_progress = min(
+                    1.0,
+                    self._clue_scan_progress + elapsed_dt / CLUE_SCAN_DURATION_S,
+                )
+            else:
+                self._clue_breathe_elapsed = (
+                    self._clue_breathe_elapsed + elapsed_dt
+                ) % CLUE_BREATHE_PERIOD_S
+
+        # 5. Cell refusal border flash/pulse (220 ms amber / 140 ms crimson)
+        if self._cell_refusals:
+            completed_refusals: list[Cell] = []
+            for cell, (verdict, progress) in self._cell_refusals.items():
+                dur = (
+                    REFUSAL_NOT_PROVABLE_DURATION_S
+                    if verdict == "NOT_PROVABLE"
+                    else REFUSAL_CARD_FLASH_DURATION_S
+                )
+                new_prog = progress + (elapsed_dt / dur)
+                if new_prog >= 1.0:
+                    completed_refusals.append(cell)
+                else:
+                    self._cell_refusals[cell] = (verdict, new_prog)
+            for cell in completed_refusals:
+                del self._cell_refusals[cell]
 
     @staticmethod
     def is_cell_revealed(cell: Cell, state: PublicState) -> bool:
@@ -186,6 +354,8 @@ class BoardRenderer:
         selected_cell: Cell | None = None,
         hint_cell: Cell | None = None,
         clue_source_cell: Cell | None = None,
+        advance_animations: bool = True,
+        dt: float | None = None,
     ) -> None:
         """Renders the full puzzle board from PublicState alone.
 
@@ -196,6 +366,8 @@ class BoardRenderer:
             selected_cell: Optional cell id currently focused/selected.
             hint_cell: Optional forced cell id highlighted by the Hint control.
             clue_source_cell: Optional revealed cell id whose clue region is actively highlighted.
+            advance_animations: Whether to advance deterministic animation ticks at end of render.
+            dt: Optional elapsed frame time in seconds when ``advance_animations`` is True.
         """
         n = state.n
         self.calculate_layout(n)
@@ -218,6 +390,24 @@ class BoardRenderer:
             and highlight_cells == {selected_cell}
         )
 
+        # Sync clue-region scan-in & breathing loop state
+        active_region_cells = (
+            frozenset(
+                c
+                for c in highlight_cells
+                if c in self._cell_rects and c != hint_cell and not plain_unsolved_selection
+            )
+            if highlight_cells
+            else frozenset()
+        )
+        if active_region_cells != self._active_highlight_key:
+            self._active_highlight_key = active_region_cells
+            self._clue_scan_progress = 0.0 if active_region_cells else 1.0
+            self._clue_breathe_elapsed = 0.0
+
+        # Sync reticle lock-on snap state (first selection locks immediately; cell changes snap)
+        self._sync_reticle_target(selected_cell)
+
         # 1. Draw tracked monospace coordinate axes with active column/row highlight
         self._render_headers(surface, n, selected_cell=selected_cell)
 
@@ -229,15 +419,11 @@ class BoardRenderer:
             is_revealed = cell_id in revealed_dict
             is_hinted = cell_id == hint_cell
             is_clue_source = cell_id == active_clue_source and is_revealed
-            is_region_highlight = (
-                cell_id in highlight_cells
-                and not is_hinted
-                and not plain_unsolved_selection
-            )
+            is_region_highlight = cell_id in active_region_cells
 
             if cell_id in self._flip_animations:
                 progress = self._flip_animations[cell_id]
-                scale = abs(1.0 - 2.0 * progress)
+                scale = flip_scale(progress)
                 showing_revealed = is_revealed if progress >= 0.5 else False
                 showing_clue = clue if progress >= 0.5 else None
                 showing_status = status if progress >= 0.5 else None
@@ -257,10 +443,14 @@ class BoardRenderer:
                     is_clue_source=is_clue_source and showing_revealed,
                     is_hinted=is_hinted,
                 )
-                scaled_w = max(2, int(rect.width * scale))
+                scaled_w = max(2, int(round(rect.width * scale)))
                 scaled_surf = pygame.transform.scale(card_surf, (scaled_w, rect.height))
                 dest_rect = scaled_surf.get_rect(center=rect.center)
                 surface.blit(scaled_surf, dest_rect)
+
+                # 2-frame vertical 3px stark white / Acid Lime optical flash seam at midpoint 0.5
+                if is_flip_flash_frame(progress):
+                    self._render_flip_flash_seam(surface, rect)
             else:
                 self._render_card(
                     surface,
@@ -276,15 +466,147 @@ class BoardRenderer:
                     is_hinted=is_hinted,
                 )
 
-        # 3. Draw stark white 4-corner selection reticle on top of cards & gutters
-        if selected_cell is not None:
-            sel_rect = self._cell_rects.get(selected_cell)
-            if sel_rect is not None:
-                arm = 8 if sel_rect.width < 150 else 10
-                draw_reticle(surface, sel_rect, arm=arm, thickness=2, padding=2)
+            # Cell-level refusal micro-feedback (amber pulse / crimson flash)
+            if cell_id in self._cell_refusals:
+                verdict, ref_prog = self._cell_refusals[cell_id]
+                self._render_cell_refusal_overlay(surface, rect, verdict, ref_prog)
 
-        # Advance deterministic flip animation ticks
-        self.update_animations()
+        # 3. Draw expanding 1px Signal Mint proof pulses (0 -> 6px outward) above cards & gutters
+        for cell_id, pulse_prog in self._proof_pulses.items():
+            cell_rect = self._cell_rects.get(cell_id)
+            if cell_rect is not None:
+                self._render_proof_pulse(surface, cell_rect, pulse_prog)
+
+        # 4. Draw stark white 4-corner selection reticle on top of cards & gutters
+        reticle_rect, reticle_padding, _ = self.get_reticle_state()
+        if reticle_rect is not None:
+            arm = 8 if reticle_rect.width < 150 else 10
+            draw_reticle(surface, reticle_rect, arm=arm, thickness=2, padding=reticle_padding)
+
+        # 5. Advance deterministic animation ticks
+        if advance_animations:
+            self.update_animations(dt=dt)
+
+    def _sync_reticle_target(self, selected_cell: Cell | None) -> None:
+        """Updates reticle interpolation endpoints when ``selected_cell`` changes."""
+        if selected_cell is None or selected_cell not in self._cell_rects:
+            self._reticle_cell = None
+            self._reticle_from_rect = None
+            self._reticle_to_rect = None
+            self._reticle_progress = 1.0
+            return
+
+        target_rect = self._cell_rects[selected_cell]
+        if self._reticle_cell is None or self._reticle_to_rect is None:
+            self._reticle_from_rect = target_rect.copy()
+            self._reticle_to_rect = target_rect.copy()
+            self._reticle_progress = 1.0
+        elif selected_cell != self._reticle_cell:
+            curr_rect, _, _ = self.get_reticle_state()
+            self._reticle_from_rect = (
+                curr_rect.copy() if curr_rect is not None else self._reticle_to_rect.copy()
+            )
+            self._reticle_to_rect = target_rect.copy()
+            self._reticle_progress = 0.0
+        else:
+            self._reticle_to_rect = target_rect.copy()
+        self._reticle_cell = selected_cell
+
+    @staticmethod
+    def _render_flip_flash_seam(surface: pygame.Surface, rect: pygame.Rect) -> None:
+        """Draws the 2-frame vertical 3px Acid Lime / stark white flash seam at flip midpoint."""
+        seam_h = rect.height + 4
+        seam_top = rect.top - 2
+        outer_seam = pygame.Rect(rect.centerx - 1, seam_top, 3, seam_h)
+        pygame.draw.rect(surface, COLOR_ACCENT_LIME, outer_seam)
+        pygame.draw.line(
+            surface,
+            COLOR_RETICLE,
+            (rect.centerx, seam_top),
+            (rect.centerx, seam_top + seam_h - 1),
+            width=1,
+        )
+
+    @staticmethod
+    def _render_proof_pulse(
+        surface: pygame.Surface,
+        rect: pygame.Rect,
+        progress: float,
+    ) -> None:
+        """Draws an expanding 1px Signal Mint perimeter ring (0 -> 6px, alpha 255 -> 0)."""
+        eased = ease_out_cubic(progress)
+        expand = int(round(6.0 * eased))
+        alpha = max(0, min(255, int(round(255.0 * (1.0 - eased)))))
+        if alpha <= 0:
+            return
+
+        ring_rect = rect.inflate(expand * 2, expand * 2)
+        ring_surf = pygame.Surface((ring_rect.width, ring_rect.height), pygame.SRCALPHA)
+        ring_color = (
+            COLOR_STATUS_INNOCENT[0],
+            COLOR_STATUS_INNOCENT[1],
+            COLOR_STATUS_INNOCENT[2],
+            alpha,
+        )
+        pygame.draw.rect(
+            ring_surf,
+            ring_color,
+            ring_surf.get_rect(),
+            width=1,
+            border_radius=CARD_CORNER_RADIUS,
+        )
+        surface.blit(ring_surf, ring_rect.topleft)
+
+    @staticmethod
+    def _render_cell_refusal_overlay(
+        surface: pygame.Surface,
+        rect: pygame.Rect,
+        verdict: Verdict,
+        progress: float,
+    ) -> None:
+        """Draws Hazard Amber border pulse (NOT_PROVABLE) or Signal Crimson flash (CONTRADICTED)."""
+        overlay = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
+        local_rect = overlay.get_rect()
+        if verdict == "NOT_PROVABLE":
+            alpha = amber_pulse_alpha(progress, min_alpha=140, max_alpha=255)
+            border_rgba = (
+                COLOR_REFUSAL_NOT_PROVABLE[0],
+                COLOR_REFUSAL_NOT_PROVABLE[1],
+                COLOR_REFUSAL_NOT_PROVABLE[2],
+                alpha,
+            )
+            pygame.draw.rect(
+                overlay,
+                border_rgba,
+                local_rect,
+                width=2,
+                border_radius=CARD_CORNER_RADIUS,
+            )
+        elif verdict == "CONTRADICTED":
+            alpha = max(0, min(255, int(round(255.0 * (1.0 - ease_out_cubic(progress))))))
+            if alpha <= 0:
+                return
+            wash_rgba = (
+                COLOR_REFUSAL_CONTRADICTED[0],
+                COLOR_REFUSAL_CONTRADICTED[1],
+                COLOR_REFUSAL_CONTRADICTED[2],
+                max(0, alpha // 6),
+            )
+            border_rgba = (
+                COLOR_REFUSAL_CONTRADICTED[0],
+                COLOR_REFUSAL_CONTRADICTED[1],
+                COLOR_REFUSAL_CONTRADICTED[2],
+                alpha,
+            )
+            overlay.fill(wash_rgba)
+            pygame.draw.rect(
+                overlay,
+                border_rgba,
+                local_rect,
+                width=2,
+                border_radius=CARD_CORNER_RADIUS,
+            )
+        surface.blit(overlay, rect.topleft)
 
     def _render_headers(
         self,
@@ -598,28 +920,9 @@ class BoardRenderer:
             border_radius=CARD_CORNER_RADIUS,
         )
 
-        # 6. Clue.region_cells Electric Cyan overlay (Boundary 4)
+        # 6. Clue.region_cells Electric Cyan overlay with 160 ms scan-in & 1.8 s breathing loop (B4)
         if is_region_highlight:
-            overlay = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
-            overlay.fill(COLOR_HIGHLIGHT_FILL)
-            surface.blit(overlay, rect.topleft)
-            pygame.draw.rect(
-                surface,
-                COLOR_HIGHLIGHT_BORDER,
-                rect,
-                width=2,
-                border_radius=CARD_CORNER_RADIUS,
-            )
-            # Crisp 3px Electric Cyan corner targeting dots hugging the inner border
-            dot = 3
-            inset = 2
-            for dx, dy in (
-                (rect.left + inset, rect.top + inset),
-                (rect.right - inset - dot, rect.top + inset),
-                (rect.left + inset, rect.bottom - inset - dot),
-                (rect.right - inset - dot, rect.bottom - inset - dot),
-            ):
-                pygame.draw.rect(surface, COLOR_ACCENT_CYAN, pygame.Rect(dx, dy, dot, dot))
+            self._render_clue_region_overlay(surface, rect)
 
         # Active clue source indicator: crisp 4x4 Acid Lime corner pip drawn above any region wash
         if is_clue_source and is_revealed and clue is not None:
@@ -653,3 +956,104 @@ class BoardRenderer:
                 border_radius=CARD_CORNER_RADIUS,
             )
             surface.blit(tag_surf, tag_surf.get_rect(center=tag_rect.center))
+
+    def _render_clue_region_overlay(
+        self,
+        surface: pygame.Surface,
+        rect: pygame.Rect,
+    ) -> None:
+        """Draws Electric Cyan Clue.region_cells overlay with 160 ms scan-in and 1.8 s breathing."""
+        overlay = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
+        base_wash_a = COLOR_HIGHLIGHT_FILL[3]
+
+        if self._clue_scan_progress < 1.0:
+            scan_eased = ease_out_cubic(self._clue_scan_progress)
+            scan_y = int(round(scan_eased * max(1, rect.height - 1)))
+
+            # Translucent cyan wash sweeps top-to-bottom behind the active scanline
+            wash_h = min(rect.height, scan_y + 1)
+            wash_a = max(10, int(round(base_wash_a * max(0.35, scan_eased))))
+            pygame.draw.rect(
+                overlay,
+                (
+                    COLOR_HIGHLIGHT_FILL[0],
+                    COLOR_HIGHLIGHT_FILL[1],
+                    COLOR_HIGHLIGHT_FILL[2],
+                    wash_a,
+                ),
+                pygame.Rect(0, 0, rect.width, wash_h),
+            )
+
+            # Soft 2px trail above the crisp 1px horizontal Electric Cyan scanline
+            if scan_y >= 2:
+                pygame.draw.rect(
+                    overlay,
+                    (COLOR_ACCENT_CYAN[0], COLOR_ACCENT_CYAN[1], COLOR_ACCENT_CYAN[2], 70),
+                    pygame.Rect(1, scan_y - 2, max(1, rect.width - 2), 2),
+                )
+            pygame.draw.line(
+                overlay,
+                (COLOR_ACCENT_CYAN[0], COLOR_ACCENT_CYAN[1], COLOR_ACCENT_CYAN[2], 235),
+                (1, scan_y),
+                (max(1, rect.width - 2), scan_y),
+                width=1,
+            )
+
+            # Inner 1px border fades 0 -> 255 during scan-in; outer 1px stays razor-sharp
+            inner_a = max(0, min(255, int(round(255.0 * scan_eased))))
+            if inner_a > 0 and rect.width > 2 and rect.height > 2:
+                pygame.draw.rect(
+                    overlay,
+                    (COLOR_ACCENT_CYAN[0], COLOR_ACCENT_CYAN[1], COLOR_ACCENT_CYAN[2], inner_a),
+                    pygame.Rect(1, 1, rect.width - 2, rect.height - 2),
+                    width=1,
+                    border_radius=CARD_CORNER_RADIUS,
+                )
+            surface.blit(overlay, rect.topleft)
+
+            pygame.draw.rect(
+                surface,
+                COLOR_HIGHLIGHT_BORDER,
+                rect,
+                width=1,
+                border_radius=CARD_CORNER_RADIUS,
+            )
+            dot_color = lerp_color(COLOR_CARD_BG, COLOR_ACCENT_CYAN, max(0.35, scan_eased))
+        else:
+            # Idle 1.8 s sinusoidal breathing loop (alpha 185..255)
+            breathe_a = breathing_alpha(
+                self._clue_breathe_elapsed,
+                period_s=CLUE_BREATHE_PERIOD_S,
+            )
+            factor = breathe_a / 255.0
+            wash_a = max(12, int(round(base_wash_a * factor)))
+            overlay.fill(
+                (
+                    COLOR_HIGHLIGHT_FILL[0],
+                    COLOR_HIGHLIGHT_FILL[1],
+                    COLOR_HIGHLIGHT_FILL[2],
+                    wash_a,
+                )
+            )
+            surface.blit(overlay, rect.topleft)
+
+            border_color = lerp_color(COLOR_CARD_BG, COLOR_HIGHLIGHT_BORDER, factor)
+            pygame.draw.rect(
+                surface,
+                border_color,
+                rect,
+                width=2,
+                border_radius=CARD_CORNER_RADIUS,
+            )
+            dot_color = border_color
+
+        # Crisp 3px Electric Cyan corner targeting dots hugging the inner border
+        dot = 3
+        inset = 2
+        for dx, dy in (
+            (rect.left + inset, rect.top + inset),
+            (rect.right - inset - dot, rect.top + inset),
+            (rect.left + inset, rect.bottom - inset - dot),
+            (rect.right - inset - dot, rect.bottom - inset - dot),
+        ):
+            pygame.draw.rect(surface, dot_color, pygame.Rect(dx, dy, dot, dot))
