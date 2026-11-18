@@ -19,7 +19,19 @@ from griductive.core.contracts import (  # noqa: E402
     RevealedCard,
 )
 from griductive.gui.board import BoardRenderer  # noqa: E402
-from griductive.gui.clue_view import format_clue_text  # noqa: E402
+from griductive.gui.clue_view import (  # noqa: E402
+    format_clue_text,
+    is_operator_line,
+    wrap_clue_lines,
+)
+from griductive.gui.theme import (  # noqa: E402
+    COLOR_ACCENT_LIME,
+    COLOR_HINT_BORDER,
+    COLOR_RETICLE,
+    COLOR_STATUS_CRIMINAL,
+    COLOR_STATUS_INNOCENT,
+    load_font,
+)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -103,6 +115,92 @@ def test_board_layout_4x4():
     assert len(renderer._cell_rects) == 16
     assert "A1" in renderer._cell_rects
     assert "D4" in renderer._cell_rects
+
+
+def test_board_layout_and_render_5x5():
+    """Calculates and renders a compact 5x5 board cleanly without errors."""
+    cells = tuple(
+        CellInfo(f"{chr(65 + c)}{r}", f"Char{r}{c}", "Engineer")
+        for r in range(1, 6)
+        for c in range(5)
+    )
+    revealed = (
+        RevealedCard("A1", "innocent", Clue("A1", "same", ("A1", "B2"))),
+        RevealedCard("E5", "criminal", Clue("E5", "at_least", ("D4", "E4", "D5", "E5"), k=2)),
+    )
+    state = PublicState(
+        n=5,
+        cells=cells,
+        revealed=revealed,
+        proved=(("A1", "innocent"), ("E5", "criminal")),
+        unsolved=tuple(c.id for c in cells if c.id not in {"A1", "E5"}),
+    )
+    surface = pygame.Surface((1100, 760))
+    renderer = BoardRenderer(pygame.Rect(40, 88, 740, 628))
+    renderer.render(
+        surface,
+        state,
+        highlight_cells={"A1", "B2"},
+        selected_cell="A1",
+        hint_cell="C3",
+        clue_source_cell="A1",
+    )
+    assert len(renderer._cell_rects) == 25
+    assert renderer.get_cell_rect("E5") is not None
+
+
+def test_board_semantic_bands_reticle_and_hint_overlay():
+    """Renders semantic header bands, stark white reticle, and Acid Lime hint marker."""
+    surface = pygame.Surface((1100, 760))
+    renderer = BoardRenderer(pygame.Rect(40, 88, 740, 628))
+    state = make_sample_3x3_state()
+
+    renderer.render(
+        surface,
+        state,
+        highlight_cells={"B2"},
+        selected_cell="A1",
+        hint_cell="B1",
+        clue_source_cell="A1",
+    )
+
+    a1 = renderer.get_cell_rect("A1")
+    b1 = renderer.get_cell_rect("B1")
+    c2 = renderer.get_cell_rect("C2")
+    assert a1 is not None and b1 is not None and c2 is not None
+
+    # A1 is proved innocent -> solid Signal Mint top header band
+    assert surface.get_at((a1.centerx, a1.top + 4))[:3] == COLOR_STATUS_INNOCENT
+    # C2 is proved criminal -> solid Signal Crimson top header band
+    assert surface.get_at((c2.centerx, c2.top + 4))[:3] == COLOR_STATUS_CRIMINAL
+    # Reticle bracket corner sits 2px outside selected cell A1
+    assert surface.get_at((a1.left - 2, a1.top - 2))[:3] == COLOR_RETICLE
+    # Hinted cell B1 has Acid Lime perimeter outline
+    assert surface.get_at((b1.centerx, b1.bottom - 1))[:3] == COLOR_HINT_BORDER
+    # Active column A tick highlights in Acid Lime
+    tick_pixels = [
+        surface.get_at((a1.centerx, y))[:3]
+        for y in range(renderer.bounds.y, a1.top)
+    ]
+    assert COLOR_ACCENT_LIME in tick_pixels
+
+
+def test_clue_wrapping_and_operator_emphasis():
+    """Wraps long clue strings cleanly and tags operator lines for Electric Cyan emphasis."""
+    font = load_font("mono", 10)
+    assert is_operator_line("FACT:", 0) is True
+    assert is_operator_line("EXACTLY 2", 0) is True
+    assert is_operator_line("in 4 cells", 1) is False
+
+    wrapped = wrap_clue_lines(
+        ["SAME STATUS:", "A1 & B2 and some extra long description text"],
+        font,
+        max_width=90,
+        max_lines=3,
+    )
+    assert len(wrapped) <= 3
+    assert wrapped[0] == ("SAME STATUS:", True)
+    assert all(not is_op for _, is_op in wrapped[1:])
 
 
 def test_board_render_success():

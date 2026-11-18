@@ -14,6 +14,7 @@ from griductive.core.contracts import (
 )
 from griductive.gui.app import GriductiveApp
 from griductive.gui.board import BoardRenderer
+from griductive.gui.theme import COLOR_ACCENT_CYAN, COLOR_ACCENT_LIME
 
 # Ensure headless video driver
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -180,7 +181,23 @@ def test_rendering_with_highlights_active():
         state,
         highlight_cells=app.highlight_cells,
         selected_cell=app.selected_cell,
+        clue_source_cell=app.selected_clue.id if app.selected_clue else None,
     )
+    # Referenced region cell A2 receives Electric Cyan perimeter highlight
+    a2_rect = app.board_renderer.get_cell_rect("A2")
+    assert a2_rect is not None
+    assert surface.get_at((a2_rect.left, a2_rect.centery))[:3] == COLOR_ACCENT_CYAN
+
+    # Active clue source card B2 displays an Acid Lime pip inside its clue box
+    b2_rect = app.board_renderer.get_cell_rect("B2")
+    assert b2_rect is not None
+    b2_has_lime_pip = any(
+        surface.get_at((x, y))[:3] == COLOR_ACCENT_LIME
+        for x in range(b2_rect.right - 22, b2_rect.right - 6)
+        for y in range(b2_rect.top + 45, b2_rect.bottom - 10)
+    )
+    assert b2_has_lime_pip
+
     app.render_frame()
 
 
