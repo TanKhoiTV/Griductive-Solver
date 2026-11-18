@@ -34,9 +34,6 @@ from griductive.gui.menu import (  # noqa: E402
     BOTTOM_TAGLINE_TEXT,
     EYEBROW_TEXT,
     StartMenu,
-    default_intro_state_path,
-    load_intro_seen,
-    save_intro_seen,
 )
 from griductive.gui.theme import (  # noqa: E402
     COLOR_ACCENT_LIME,
@@ -296,73 +293,45 @@ def test_start_menu_deterministic_animations_and_visual_rendering():
     assert menu.intro_progress == 0.0
 
 
-def test_start_menu_intro_persists_seen_state_across_launches(tmp_path):
-    """Intro animation plays strictly once and persists intro_seen across app launches."""
-    state_path = tmp_path / "config" / "menu_state.json"
-    assert not load_intro_seen(state_path)
-
-    # First launch: intro has not been seen yet -> starts at 0.0 and plays sequentially
-    state, engine, agent, options = main_entry.build_runtime(step_delay_s=0.0)
-    app1 = GriductiveApp(
-        state=state,
-        engine=engine,
-        agent=agent,
-        puzzles=options,
-        active_puzzle_id=options[0].puzzle_id,
-        show_start_menu=True,
-        intro_state_path=state_path,
-    )
+def test_start_menu_intro_plays_once_per_launch_and_replays_on_new_launch():
+    """Intro plays once per app launch: skipped on menu return, replayed on fresh launch."""
+    # Launch 1: intro has not played yet in this session -> starts at 0.0
+    app1 = _build_menu_app(show_start_menu=True)
     assert app1.start_menu.intro_seen is False
     assert app1.start_menu.intro_progress == 0.0
 
-    # Advancing through the full intro marks it seen and persists to JSON on disk
+    # Advancing through the full intro marks it seen for the rest of this launch
     app1.update_animations(dt=MENU_INTRO_DURATION_S, mouse_pos=(0, 0))
     assert app1.start_menu.intro_progress == 1.0
     assert app1.start_menu.intro_seen is True
-    assert state_path.exists()
-    assert load_intro_seen(state_path) is True
 
     # Returning to Start Menu in the same session does NOT replay the intro
+    app1.open_puzzle_selector(animate=False)
     app1.open_start_menu(animate=False)
     assert app1.start_menu.intro_progress == 1.0
     assert not app1.start_menu.is_animating()
 
-    # Second launch pointing to the same state file skips the intro immediately
-    app2 = GriductiveApp(
-        state=state,
-        engine=engine,
-        agent=agent,
-        puzzles=options,
-        active_puzzle_id=options[0].puzzle_id,
-        show_start_menu=True,
-        intro_state_path=state_path,
-    )
-    assert app2.start_menu.intro_seen is True
-    assert app2.start_menu.intro_progress == 1.0
-    assert not app2.start_menu.is_animating()
+    app1.open_puzzle_selector(animate=True)
+    app1.finish_animations()
+    app1.open_start_menu(animate=True)
+    app1.finish_animations()
+    assert app1.start_menu.intro_progress == 1.0
+    assert app1.start_menu.intro_seen is True
 
-    # Leaving Start Menu early (mid-intro) also persists intro_seen so it never replays
-    early_path = tmp_path / "early" / "menu_state.json"
-    app3 = GriductiveApp(
-        state=state,
-        engine=engine,
-        agent=agent,
-        puzzles=options,
-        active_puzzle_id=options[0].puzzle_id,
-        show_start_menu=True,
-        intro_state_path=early_path,
-    )
-    assert app3.start_menu.intro_progress == 0.0
-    app3.handle_click_event(app3.start_menu.btn_start_rect.center)
-    assert app3.start_menu.intro_seen is True
-    assert load_intro_seen(early_path) is True
+    # Leaving Start Menu early (mid-intro) also marks it seen for the rest of that launch
+    app_early = _build_menu_app(show_start_menu=True)
+    assert app_early.start_menu.intro_progress == 0.0
+    app_early.handle_click_event(app_early.start_menu.btn_start_rect.center)
+    app_early.finish_animations()
+    assert app_early.start_menu.intro_seen is True
+    app_early.open_start_menu(animate=False)
+    assert app_early.start_menu.intro_progress == 1.0
 
-    # Corrupt or malformed state files degrade safely to False without crashing
-    bad_path = tmp_path / "corrupt.json"
-    bad_path.write_text("{not-valid-json", encoding="utf-8")
-    assert load_intro_seen(bad_path) is False
-    assert save_intro_seen(False, state_path) is True
-    assert load_intro_seen(state_path) is False
+    # Launch 2 (fresh GriductiveApp instance): plays the intro cleanly once again
+    app2 = _build_menu_app(show_start_menu=True)
+    assert app2.start_menu.intro_seen is False
+    assert app2.start_menu.intro_progress == 0.0
+    assert app2.start_menu.is_animating()
 
 
 def test_app_start_menu_isolation_transitions_and_exit():
@@ -451,7 +420,6 @@ def test_start_menu_headless_smoke_loop_main_wiring_and_boundary_4(monkeypatch):
     monkeypatch.setattr(main_entry, "GriductiveApp", _StubApp)
     assert main_entry.main() == 0
     assert captured.get("show_start_menu") is True
-    assert captured.get("intro_state_path") == default_intro_state_path()
     assert captured.get("ran") is True
 
     # Boundary 4: StartMenu and menu audio must never import CNF encoder or DPLL solver

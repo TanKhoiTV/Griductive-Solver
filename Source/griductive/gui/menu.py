@@ -26,10 +26,6 @@ inspection of hidden puzzle state).
 
 from __future__ import annotations
 
-import json
-import os
-from collections.abc import Callable
-from pathlib import Path
 from typing import Literal
 
 import pygame
@@ -122,42 +118,6 @@ _SUBHEADING_WINDOW: tuple[float, float] = (0.33, 0.56)
 _BUTTONS_WINDOW: tuple[float, float] = (0.59, 0.83)
 _BTN_START_WINDOW: tuple[float, float] = (0.61, 0.72)
 _BTN_EXIT_WINDOW: tuple[float, float] = (0.72, 0.83)
-_INTRO_STATE_FILENAME: str = "menu_state.json"
-
-
-def default_intro_state_path() -> Path:
-    """Returns the per-user config path persisting whether the Start Menu intro was seen."""
-    if os.name == "nt":
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        if local_app_data:
-            return Path(local_app_data) / "GriductiveSolver" / _INTRO_STATE_FILENAME
-        return Path.home() / ".griductive_solver" / _INTRO_STATE_FILENAME
-
-    xdg_config = os.environ.get("XDG_CONFIG_HOME")
-    base = Path(xdg_config) if xdg_config else (Path.home() / ".config")
-    return base / "griductive-solver" / _INTRO_STATE_FILENAME
-
-
-def load_intro_seen(path: Path | None = None) -> bool:
-    """Reads persisted ``intro_seen`` state from disk, defaulting safely to ``False``."""
-    target = path if path is not None else default_intro_state_path()
-    try:
-        raw = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError):
-        return False
-    return isinstance(raw, dict) and bool(raw.get("intro_seen", False))
-
-
-def save_intro_seen(seen: bool = True, path: Path | None = None) -> bool:
-    """Persists ``intro_seen`` flag to disk cleanly, returning True on success."""
-    target = path if path is not None else default_intro_state_path()
-    try:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        payload = json.dumps({"intro_seen": bool(seen)}, indent=2)
-        target.write_text(payload, encoding="utf-8")
-    except OSError:
-        return False
-    return True
 
 
 def _blit_alpha(
@@ -225,21 +185,17 @@ class StartMenu:
         viewport: pygame.Rect,
         *,
         skip_intro: bool = False,
-        on_intro_seen: Callable[[], None] | None = None,
     ) -> None:
         """Initialises the start menu layout and deterministic animation state.
 
         Args:
             viewport: Full window rectangle.
-            skip_intro: When True (e.g. intro already seen in a prior launch), opens directly
-                in the settled state with ``intro_progress == 1.0``.
-            on_intro_seen: Optional callback invoked once when the opening intro is marked seen.
+            skip_intro: When True, opens directly in the settled state (``intro_progress == 1.0``).
         """
         self.viewport = viewport.copy()
         self._selected_index: int = 0
         self._intro_seen: bool = bool(skip_intro)
         self._intro_progress: float = 1.0 if skip_intro else 0.0
-        self._on_intro_seen: Callable[[], None] | None = on_intro_seen
         self._hover_progress: dict[MenuAction, float] = {"start": 0.0, "exit": 0.0}
         self._sheen_progress: dict[MenuAction, float] = {"start": 1.0, "exit": 1.0}
         self._prev_hovered: dict[MenuAction, bool] = {"start": False, "exit": False}
@@ -456,12 +412,8 @@ class StartMenu:
         return rect, padding, self._reticle_progress
 
     def mark_intro_seen(self) -> None:
-        """Marks the one-time opening intro as seen and notifies the persistence hook once."""
-        if self._intro_seen:
-            return
+        """Marks the opening intro as seen for the remainder of the current app session."""
         self._intro_seen = True
-        if self._on_intro_seen is not None:
-            self._on_intro_seen()
 
     def trigger_click_feedback(self, action: MenuAction) -> None:
         """Triggers the crisp 180 ms optical click/confirm pulse on ``action``."""
