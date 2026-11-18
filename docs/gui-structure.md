@@ -51,20 +51,23 @@ The application renders into a fixed `1100 × 760` window at `60 FPS` (`WINDOW_W
 
 ```text
 +-----------------------------------------------------------------------------+
-| Header Banner & ControlsBar                          Rect(0, 0, 1100, 70)   |
-|  Title + Subtitle (left) | [LOAD] [RESTART] [HINT] [AUTO SOLVE] (right)     |
+| Header Banner & ControlsBar                          Rect(0, 0, 1100, 74)   |
+|  GRIDUCTIVE // SOLVER [■] NxN | [LOAD L] [RESTART R] [HINT H] [AUTO SOLVE A]|
+|  > Telemetry / Hint Ticker Strip                     Rect(0, 52, 1100, 22)  |
 +---------------------------------------------------+-------------------------+
-|                                                   | Side Panel Container    |
-|  BoardRenderer                                    | Rect(800, 90, 260, 620) |
-|  Rect(60, 90, 720, 620)                           |  - Game Telemetry (top) |
-|                                                   |  - Divider (y = 178)    |
+| +  Workspace Frame (Rect(0, 74, 1100, 654))       | Side Panel Container  + |
+|  BoardRenderer                                    | Rect(800, 88, 270, 628) |
+|  Rect(40, 88, 740, 628)                           |  - Game Telemetry (top) |
+|                                                   |  - Divider (y = 176)    |
 |  - Column headers: A, B, C, ...                   |  - VerdictPanel         |
-|  - Row headers:    1, 2, 3, ...                   |    Rect(800,185,260,480)|
+|  - Row headers:    1, 2, 3, ...                   |    Rect(800,184,270,524)|
 |  - N x N Character Cards (name, profession,       |    * Selected card info |
 |    coord, status badge, clue / face-down box)     |    * INNOCENT/CRIMINAL  |
-|                                                   |    * Feedback box       |
-|                                                   |  - Footer badge (bottom)|
+| +                                                 |    * Feedback box     + |
 +---------------------------------------------------+-------------------------+
+| Bottom Utility Bar                                   Rect(0, 728, 1100, 32) |
+|  [LMB] Select [I] Innocent [C] Criminal [H] Hint [A] Auto [R] [Esc] | DPLL  |
++-----------------------------------------------------------------------------+
 ```
 
 ---
@@ -85,7 +88,7 @@ Re-exports the public GUI API:
 Main orchestrator owning the Pygame window, event loop, and sub-components.
 
 - **Class `GriductiveApp(state=None, engine=None, agent=None)`**
-  - **Sub-components:** `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`).
+  - **Sub-components & Layout Rects:** `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`), `workspace_rect`, `side_panel_rect`, `bottom_bar_rect`.
   - **State attributes:**
     - `state: PublicState | None`, `_initial_state: PublicState | None`
     - `selected_cell: Cell | None`, `selected_clue: Clue | None`, `highlight_cells: set[str]`
@@ -102,7 +105,7 @@ Main orchestrator owning the Pygame window, event loop, and sub-components.
     - `step_auto_solve() -> bool` — advances one solver step via `solver.step(...)`.
     - `start_auto_solve()` / `stop_auto_solve()` — spawns a daemon `threading.Thread` invoking `solver.solve(state, on_step=...)` (falls back to `step_auto_solve()` if only `step` exists).
   - **Rendering & Loop:**
-    - `render_frame()`, `_render_header()`, `_render_side_panel()`, `_render_empty_state()`
+    - `render_frame()`, `_build_board_meta()`, `_render_header()`, `_render_side_panel()`, `_render_bottom_bar()`, `_render_empty_state()`
     - `run(max_frames=None)` — processes `QUIT`, `KEYDOWN`, and left-click `MOUSEBUTTONDOWN` events, renders each frame, and ticks `FPS`.
 - **Helper `launch_gui(state=None, engine=None, agent=None)`** — instantiates `GriductiveApp` and calls `run()`.
 
@@ -143,13 +146,18 @@ Handles verdict accusation inputs and visually distinguishes the three engine ou
   - Private render helpers: `_render_selected_details`, `_render_action_buttons`, `_render_feedback_box`, `_render_wrapped_text`.
 
 ### 4.5 `Source/griductive/gui/controls.py`
-Renders and dispatches the four mandatory controls in the top header bar.
+Renders and dispatches the Graphic Realism top `74px` HUD header, four mandatory controls, and lower `22px` telemetry ticker strip.
 
 - **Class `ControlsBar(bounds)`**
-  - Button rects: `btn_load_rect` (`90px`), `btn_restart_rect` (`100px`), `btn_hint_rect` (`90px`), `btn_autosolve_rect` (`130px`), right-aligned with `10px` spacing.
+  - Regions: `main_bar_rect` (upper `52px` obsidian bar) and `ticker_rect` (lower `22px` monochrome ticker strip).
+  - Left identity cluster: `GRIDUCTIVE` (`Barlow Condensed ExtraBold`) + `// SOLVER` (`JetBrains Mono`), `6×6 px` Acid Lime status pip, and compact board/KB metadata pill.
+  - Right action button rects (`34px` height, `8px` spacing, `2px` radius, integrated keycap badges):
+    - `btn_load_rect` (`94px`) & `btn_restart_rect` (`116px`) — dark slate with chalk-white border & keycap inversion on hover.
+    - `btn_hint_rect` (`92px`) — Electric Cyan tactical outlined button inverting solid cyan on hover.
+    - `btn_autosolve_rect` (`152px`) — hero solid Acid Lime `#C8FF00` CTA with dark ink; flips to obsidian fill with pulsing Lime border, inline `7×7` `draw_pixel_loader()`, and `SOLVING...` when active.
   - `handle_click(pos) -> str | None` — returns `'load'`, `'restart'`, `'hint'`, `'auto_solve'`, or `None`.
   - `handle_key(key) -> str | None` — maps keyboard shortcuts to the same action strings.
-  - `render(surface, mouse_pos, is_solving=False, status_message=None)` — renders buttons with hover/active states (`SOLVING...` when active) and optional status/hint banner along the bottom of the header.
+  - `render(surface, mouse_pos, is_solving=False, status_message=None, board_meta=None, loader_phase=None)` — renders header, identity cluster, four controls, and ticker strip (`> ...`).
 
 ### 4.6 `Source/griductive/gui/clue_view.py`
 - **`format_clue_text(clue: Clue) -> list[str]`**
@@ -168,7 +176,7 @@ Defines all Graphic Realism visual tokens, geometry constants, and bundled typog
 - **Buttons:** `COLOR_BTN_INNOCENT*`, `COLOR_BTN_CRIMINAL*`, `COLOR_BTN_DISABLED*`, `COLOR_BTN_CONTROL*`.
 - **Highlights:** `COLOR_HIGHLIGHT_BORDER` (Electric Cyan `#38BDF8`), `COLOR_HIGHLIGHT_FILL` (semi-transparent RGBA cyan wash `(56, 189, 248, 34)`), `COLOR_HINT_BORDER` (Acid Lime `#C8FF00`).
 - **Layout:** `HEADER_HEIGHT=74`, `HEADER_TICKER_HEIGHT=22`, `BOTTOM_BAR_HEIGHT=32`, `INSPECTOR_PANEL_WIDTH=270`, `GRID_TOP_MARGIN=100`, `GRID_LEFT_MARGIN=60`, `GRID_HEADER_SIZE=32`, `CARD_PADDING=8`, `CARD_CORNER_RADIUS=2`, `CONTROL_CORNER_RADIUS=2`.
-- **Typography Loader:** `FONTS_DIR`, `FONT_FILES` (mapping 11 role keys: `wordmark`, `wordmark_bold`, `display`, `display_semibold`, `serif`, `serif_medium`, `ui`, `ui_bold`, `mono`, `mono_medium`, `mono_bold`), `load_font(role, size)` (cached by `(filename, size)` with automatic `pygame.font.SysFont` fallback), and `clear_font_cache()`.
+- **Typography Loader:** `FONTS_DIR`, `FONT_FILES` (mapping 11 role keys: `wordmark`, `wordmark_bold`, `display`, `display_semibold`, `serif`, `serif_medium`, `ui`, `ui_bold`, `mono`, `mono_medium`, `mono_bold`), `load_font(role, size)` (cached by `(filename, size)` with automatic `pygame.font.SysFont` fallback and `pygame.register_quit` handle cleanup), and `clear_font_cache()`.
 
 ### 4.8 `Source/griductive/gui/primitives.py`
 Procedural Graphic Realism Pygame drawing helpers (zero external bitmap sprites):
@@ -235,4 +243,4 @@ The GUI depends only on the frozen core data structures:
 | `tests/test_gui_verdict.py` | `VerdictFeedback` messaging/colors for all 3 verdicts, engine submission behavior, button hit-testing, `I`/`C` shortcuts, and Boundary 4 isolation. |
 | `tests/test_gui_card_reveal.py` | Single reveal path on manual play & Auto Solve, zero reveals on rejected verdicts, card-flip animation progression (`0.0 → 1.0`), no duplicate reveals, Boundary 4 check. |
 | `tests/test_gui_clue_highlight.py` | Region highlighting for binary, counting, and fact clues; `select_clue` direct API; unrevealed card protection; deselection; render with highlights; no grammar parsing in GUI. |
-| `tests/test_gui_controls.py` | Hit-testing & shortcuts for all 4 controls, clean restart with no residual trace, hint surfacing (forced & stalled/unknown), Auto Solve stepping, puzzle load reset, Boundary 4 check. |
+| `tests/test_gui_controls.py` | Hit-testing & shortcuts for all 4 controls, clean restart with no residual trace, hint surfacing (forced & stalled/unknown), Auto Solve stepping, puzzle load reset, 74px header/hover/loader/ticker rendering, 32px bottom bar & workspace geometry, Boundary 4 check. |

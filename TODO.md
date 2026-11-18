@@ -36,21 +36,21 @@ Build the reusable visual tokens, font loader, and procedural Pygame drawing hel
 
 Establish the Marathon-inspired outer HUD frame, header controls, telemetry ticker, and bottom shortcut bar.
 
-- [ ] **Restyle `Source/griductive/gui/controls.py` (`ControlsBar`)**
-  - [ ] Top `74px` obsidian bar (`#0F1115`) with `1px` bottom hairline (`#262A34`).
-  - [ ] Left identity cluster: `GRIDUCTIVE // SOLVER` (`Barlow Condensed` + `JetBrains Mono`), Acid Lime live status pip, and board/KB metadata readout.
-  - [ ] Right action controls (`34px` height, `2px` corner radius, integrated keycap badges):
-    - [ ] `LOAD [L]` & `RESTART [R]` — dark slate with stark chalk-white border inversion on hover.
-    - [ ] `HINT [H]` — Electric Cyan tactical outlined button inverting to solid cyan on hover.
-    - [ ] `AUTO SOLVE [A]` — hero solid **Acid Lime `#C8FF00`** CTA with dark ink; flips to dark obsidian with pulsing Lime border + `draw_pixel_loader()` + `SOLVING...` when active.
-  - [ ] Lower `22px` monochrome telemetry/hint ticker strip (`> HINT: ...` / solver step readout).
-- [ ] **Update shell layout in `Source/griductive/gui/app.py`**
-  - [ ] Paint root `#0B0C0E` canvas with viewport corner registration crosshairs.
-  - [ ] Add `32px` bottom utility bar (`[LMB] Select`, `[I] Innocent`, `[C] Criminal`, `[H] Hint`, `[A] Auto Solve`, `[R] Restart`, `[Esc] Quit` + right-aligned `DPLL // BOUNDARY-4` tag).
-  - [ ] Adjust `board_renderer` and `verdict_panel` bounding rects to fit cleanly between top header (`74px`) and bottom utility bar (`32px`).
-- [ ] **Phase 2 Verification**
-  - [ ] Verify `tests/test_gui_controls.py` passes (hit-testing, shortcuts, active state, hint strip).
-  - [ ] Run `python Source/main.py` for visual inspection.
+- [x] **Restyle `Source/griductive/gui/controls.py` (`ControlsBar`)**
+  - [x] Top `74px` obsidian bar (`#0F1115`) with `1px` bottom hairline (`#262A34`).
+  - [x] Left identity cluster: `GRIDUCTIVE // SOLVER` (`Barlow Condensed` + `JetBrains Mono`), Acid Lime live status pip, and board/KB metadata readout.
+  - [x] Right action controls (`34px` height, `2px` corner radius, integrated keycap badges):
+    - [x] `LOAD [L]` & `RESTART [R]` — dark slate with stark chalk-white border inversion on hover.
+    - [x] `HINT [H]` — Electric Cyan tactical outlined button inverting to solid cyan on hover.
+    - [x] `AUTO SOLVE [A]` — hero solid **Acid Lime `#C8FF00`** CTA with dark ink; flips to dark obsidian with pulsing Lime border + `draw_pixel_loader()` + `SOLVING...` when active.
+  - [x] Lower `22px` monochrome telemetry/hint ticker strip (`> HINT: ...` / solver step readout).
+- [x] **Update shell layout in `Source/griductive/gui/app.py`**
+  - [x] Paint root `#0B0C0E` canvas with viewport corner registration crosshairs.
+  - [x] Add `32px` bottom utility bar (`[LMB] Select`, `[I] Innocent`, `[C] Criminal`, `[H] Hint`, `[A] Auto Solve`, `[R] Restart`, `[Esc] Quit` + right-aligned `DPLL // BOUNDARY-4` tag).
+  - [x] Adjust `board_renderer` and `verdict_panel` bounding rects to fit cleanly between top header (`74px`) and bottom utility bar (`32px`).
+- [x] **Phase 2 Verification**
+  - [x] Verify `tests/test_gui_controls.py` passes (hit-testing, shortcuts, active state, hint strip).
+  - [x] Run `python Source/main.py` for visual inspection.
 
 ---
 
