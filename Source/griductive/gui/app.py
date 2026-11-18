@@ -18,6 +18,7 @@ from griductive.core.contracts import (
     Status,
     VerdictResult,
 )
+from griductive.gui.audio import MenuMusicController
 from griductive.gui.board import BoardRenderer
 from griductive.gui.controls import ControlsBar
 from griductive.gui.menu import (
@@ -80,6 +81,7 @@ class GriductiveApp:
         show_start_menu: bool = False,
         transition_config: TransitionConfig | None = None,
         intro_state_path: Path | None = None,
+        menu_music: MenuMusicController | None = None,
     ) -> None:
         """Initialises Pygame window, menus, board renderer, verdict panel, controls, and overlays.
 
@@ -94,6 +96,7 @@ class GriductiveApp:
             transition_config: Optional default ``TransitionConfig`` for scene transitions.
             intro_state_path: Optional JSON path persisting whether the one-time Start Menu
                 opening animation has already played across launches.
+            menu_music: Optional ``MenuMusicController`` driving looping Start Menu BGM.
         """
         pygame.init()
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -146,6 +149,10 @@ class GriductiveApp:
             transition_config if transition_config is not None else DEFAULT_TRANSITION_CONFIG
         )
         self.screen_mode: ScreenMode = "menu" if show_start_menu else "game"
+        self.menu_music: MenuMusicController = (
+            menu_music if menu_music is not None else MenuMusicController()
+        )
+        self.menu_music.sync_screen_mode(self.screen_mode)
 
         self.selected_cell: Cell | None = None
         self.selected_clue: Clue | None = None
@@ -228,11 +235,13 @@ class GriductiveApp:
         animate: bool = False,
     ) -> None:
         """Transitions into the active deduction board (optionally loading ``option``)."""
+        self.menu_music.stop(fade=True)
 
         def _apply() -> None:
             if option is not None:
                 self.select_puzzle_option(option)
             self.screen_mode = "game"
+            self.menu_music.sync_screen_mode(self.screen_mode)
             self._session_elapsed_s = 0.0
             self.start_menu.finish_animations()
             self.puzzle_selector.finish_animations()
@@ -242,6 +251,7 @@ class GriductiveApp:
     def open_puzzle_selector(self, *, animate: bool = False) -> None:
         """Transitions to the Puzzle Selector screen, pausing Auto Solve and closing overlays."""
         self.stop_auto_solve()
+        self.menu_music.stop(fade=True)
 
         def _apply() -> None:
             self.overlay.close()
@@ -253,6 +263,7 @@ class GriductiveApp:
             if animate:
                 self.puzzle_selector.finish_animations()
             self.screen_mode = "selector"
+            self.menu_music.sync_screen_mode(self.screen_mode)
 
         self._begin_scene_transition(_apply, animate=animate)
 
@@ -266,6 +277,7 @@ class GriductiveApp:
             if animate:
                 self.start_menu.finish_animations()
             self.screen_mode = "menu"
+            self.menu_music.sync_screen_mode(self.screen_mode)
 
         self._begin_scene_transition(_apply, animate=animate)
 
@@ -1080,6 +1092,7 @@ class GriductiveApp:
                 self.start_game(animate=True)
         elif action == "exit":
             self.start_menu.mark_intro_seen()
+            self.menu_music.shutdown()
             self.is_running = False
 
     def _dispatch_selector_action(self, action: SelectorAction | None) -> None:
@@ -1274,6 +1287,7 @@ class GriductiveApp:
             if max_frames is not None and frame_count >= max_frames:
                 break
 
+        self.menu_music.shutdown()
         pygame.quit()
 
 

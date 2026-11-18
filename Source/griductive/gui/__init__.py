@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from griductive.gui.app import GriductiveApp, ScreenMode, launch_gui
+from griductive.gui.audio import MENU_MUSIC_PATH, MenuMusicController
 from griductive.gui.avatar import (
     AvatarProfile,
     AvatarRenderer,
@@ -48,7 +49,9 @@ __all__ = [
     "Gender",
     "GenderPredictor",
     "GriductiveApp",
+    "MENU_MUSIC_PATH",
     "MenuAction",
+    "MenuMusicController",
     "ModalOverlay",
     "OverlayKind",
     "PuzzleOption",
