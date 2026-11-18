@@ -265,6 +265,7 @@ class GriductiveApp:
             self.state = self.engine.public_state()
 
         # Trigger card flip + proof pulse on newly revealed cards, or refusal border flash
+        newly_revealed: set[Cell] = set()
         if self.state is not None:
             newly_revealed = {rc.cell for rc in self.state.revealed} - previously_revealed
             for flipped_cell in newly_revealed:
@@ -274,6 +275,10 @@ class GriductiveApp:
 
         if result.verdict == "ACCEPTED":
             self._session_steps += 1
+            if self.selected_cell == cell or (
+                self.selected_cell is not None and self.selected_cell in newly_revealed
+            ):
+                self.select_cell(self.selected_cell)
         elif result.verdict in ("NOT_PROVABLE", "CONTRADICTED"):
             self.board_renderer.trigger_cell_refusal(cell, result.verdict)
 

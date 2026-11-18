@@ -201,6 +201,62 @@ def test_rendering_with_highlights_active():
     app.render_frame()
 
 
+def test_accepted_verdict_immediately_highlights_newly_revealed_clue_region():
+    """Proving the selected unsolved cell immediately highlights its newly revealed clue region."""
+    from griductive.core.contracts import VerdictResult
+
+    initial = make_test_state_with_clues()
+    b3_clue = Clue(id="B3", kind="same", region_cells=("A3", "B3"))
+
+    class _SingleRevealEngine:
+        def __init__(self, state: PublicState) -> None:
+            self.state = state
+
+        def public_state(self) -> PublicState:
+            return self.state
+
+        def submit_verdict(self, cell: str, status: str) -> VerdictResult:
+            if cell == "B3" and status == "innocent":
+                self.state = PublicState(
+                    n=self.state.n,
+                    cells=self.state.cells,
+                    revealed=self.state.revealed + (RevealedCard("B3", "innocent", b3_clue),),
+                    proved=self.state.proved + (("B3", "innocent"),),
+                    unsolved=tuple(c for c in self.state.unsolved if c != "B3"),
+                )
+                return VerdictResult(cell="B3", verdict="ACCEPTED", status="innocent")
+            return VerdictResult(cell=cell, verdict="NOT_PROVABLE")
+
+    app = GriductiveApp(engine=_SingleRevealEngine(initial))
+
+    # Select unsolved cell B3 before submitting verdict
+    app.select_cell("B3")
+    assert app.selected_clue is None
+    assert app.highlight_cells == {"B3"}
+
+    # Prove B3 innocent: highlight_cells & selected_clue must refresh without re-clicking B3
+    result = app.submit_verdict("B3", "innocent")
+    assert result is not None and result.verdict == "ACCEPTED"
+    assert app.selected_cell == "B3"
+    assert app.selected_clue == b3_clue
+    assert app.highlight_cells == {"A3", "B3"}
+
+    # Finish flip & scan animations and confirm A3 renders with Electric Cyan perimeter
+    app.finish_animations()
+    surface = pygame.Surface((1100, 760))
+    app.board_renderer.render(
+        surface,
+        app.state,
+        highlight_cells=app.highlight_cells,
+        selected_cell=app.selected_cell,
+        clue_source_cell=app.selected_clue.id if app.selected_clue else None,
+        advance_animations=False,
+    )
+    a3_rect = app.board_renderer.get_cell_rect("A3")
+    assert a3_rect is not None
+    assert surface.get_at((a3_rect.left, a3_rect.centery))[:3] == COLOR_ACCENT_CYAN
+
+
 def test_boundary_b4_no_grammar_parsing_in_view():
     """Boundary 4: GUI must never parse clue grammar or import solver logic."""
     import sys
