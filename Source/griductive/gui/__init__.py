@@ -18,7 +18,13 @@ from griductive.gui.avatar import (
 from griductive.gui.board import BoardRenderer
 from griductive.gui.clue_view import format_clue_text
 from griductive.gui.controls import ControlsBar
-from griductive.gui.menu import MenuAction, StartMenu
+from griductive.gui.menu import (
+    MenuAction,
+    StartMenu,
+    default_intro_state_path,
+    load_intro_seen,
+    save_intro_seen,
+)
 from griductive.gui.overlays import ModalOverlay, OverlayKind, PuzzleOption, SolvedStats
 from griductive.gui.puzzle_selector import PuzzleSelectorMenu, SelectorAction
 from griductive.gui.transitions import (
@@ -60,10 +66,13 @@ __all__ = [
     "VerdictFeedback",
     "VerdictPanel",
     "clear_avatar_cache",
+    "default_intro_state_path",
     "draw_avatar",
     "format_clue_text",
     "generate_avatar_profile",
     "launch_gui",
+    "load_intro_seen",
     "predict_gender",
     "render_avatar_surface",
+    "save_intro_seen",
 ]

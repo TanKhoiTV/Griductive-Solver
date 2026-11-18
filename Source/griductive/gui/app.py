@@ -5,6 +5,7 @@ from __future__ import annotations
 import sys
 import threading
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from typing import Any, Literal
 
 import pygame
@@ -19,7 +20,13 @@ from griductive.core.contracts import (
 )
 from griductive.gui.board import BoardRenderer
 from griductive.gui.controls import ControlsBar
-from griductive.gui.menu import MenuAction, StartMenu
+from griductive.gui.menu import (
+    MenuAction,
+    StartMenu,
+    default_intro_state_path,
+    load_intro_seen,
+    save_intro_seen,
+)
 from griductive.gui.overlays import ModalOverlay, PuzzleOption, SolvedStats
 from griductive.gui.primitives import draw_crosshairs, draw_keycap
 from griductive.gui.puzzle_selector import PuzzleSelectorMenu, SelectorAction
@@ -72,6 +79,7 @@ class GriductiveApp:
         on_select_puzzle: Callable[[PuzzleOption], None] | None = None,
         show_start_menu: bool = False,
         transition_config: TransitionConfig | None = None,
+        intro_state_path: Path | None = None,
     ) -> None:
         """Initialises Pygame window, menus, board renderer, verdict panel, controls, and overlays.
 
@@ -84,6 +92,8 @@ class GriductiveApp:
             on_select_puzzle: Optional callback invoked when the user picks a puzzle option.
             show_start_menu: When True, opens on the Graphic Realism Start Menu before gameplay.
             transition_config: Optional default ``TransitionConfig`` for scene transitions.
+            intro_state_path: Optional JSON path persisting whether the one-time Start Menu
+                opening animation has already played across launches.
         """
         pygame.init()
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -123,7 +133,15 @@ class GriductiveApp:
         viewport_rect = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
         self.controls_bar = ControlsBar(pygame.Rect(0, 0, WINDOW_WIDTH, HEADER_HEIGHT))
         self.overlay = ModalOverlay(viewport_rect)
-        self.start_menu = StartMenu(viewport_rect)
+        self._intro_state_path: Path | None = intro_state_path
+        intro_already_seen = (
+            load_intro_seen(intro_state_path) if intro_state_path is not None else False
+        )
+        self.start_menu = StartMenu(
+            viewport_rect,
+            skip_intro=intro_already_seen,
+            on_intro_seen=self._persist_intro_seen,
+        )
         self.scene_transition = SceneTransition(
             transition_config if transition_config is not None else DEFAULT_TRANSITION_CONFIG
         )
@@ -1047,14 +1065,21 @@ class GriductiveApp:
         rect = msg.get_rect(center=self.workspace_rect.center)
         surface.blit(msg, rect)
 
+    def _persist_intro_seen(self) -> None:
+        """Persists the one-time Start Menu intro-seen flag when a state path is configured."""
+        if self._intro_state_path is not None:
+            save_intro_seen(True, self._intro_state_path)
+
     def _dispatch_menu_action(self, action: MenuAction | None) -> None:
         """Executes an action returned by ``StartMenu.handle_key`` or ``handle_click``."""
         if action == "start":
+            self.start_menu.mark_intro_seen()
             if self._puzzle_options:
                 self.open_puzzle_selector(animate=True)
             else:
                 self.start_game(animate=True)
         elif action == "exit":
+            self.start_menu.mark_intro_seen()
             self.is_running = False
 
     def _dispatch_selector_action(self, action: SelectorAction | None) -> None:
@@ -1261,8 +1286,12 @@ def launch_gui(
     on_select_puzzle: Callable[[PuzzleOption], None] | None = None,
     show_start_menu: bool = True,
     transition_config: TransitionConfig | None = None,
+    intro_state_path: Path | None = None,
 ) -> None:
     """Helper entry point to launch the GUI."""
+    resolved_intro_path = (
+        intro_state_path if intro_state_path is not None else default_intro_state_path()
+    )
     app = GriductiveApp(
         state=state,
         engine=engine,
@@ -1272,6 +1301,7 @@ def launch_gui(
         on_select_puzzle=on_select_puzzle,
         show_start_menu=show_start_menu,
         transition_config=transition_config,
+        intro_state_path=resolved_intro_path,
     )
     app.run()
 

@@ -28,6 +28,7 @@ from griductive.core.contracts import (
     row_major_order,
 )
 from griductive.gui.app import GriductiveApp
+from griductive.gui.menu import default_intro_state_path
 from griductive.gui.overlays import PuzzleOption
 
 PUZZLES_DIR: Path = Path(__file__).resolve().parent / "griductive" / "core" / "puzzles"
@@ -620,6 +621,7 @@ def main() -> int:
         puzzles=options,
         active_puzzle_id=options[0].puzzle_id if options else None,
         show_start_menu=True,
+        intro_state_path=default_intro_state_path(),
     )
     app.run()
     return 0
