@@ -3,6 +3,7 @@
 Provides deterministic, 60 FPS-animated modal overlays:
 - ``puzzle_solved``: Victory band with completion stats and ``LOAD NEXT`` / ``RESTART`` actions.
 - ``load_picker``: Tactical puzzle archive selector for built-in and file-based puzzles.
+- ``pause_menu``: In-game pause band with ``CONTINUE``, ``PUZZLE SELECTOR``, and ``MAIN MENU``.
 - ``confirm_exit``: Full-width ``CONFIRM EXIT`` banner triggered via ``Esc``.
 - ``confirm_restart``: Full-width ``CONFIRM RESTART`` guard when in-progress deductions exist.
 
@@ -59,13 +60,21 @@ from griductive.gui.theme import (
     load_font,
 )
 
-OverlayKind = Literal["puzzle_solved", "load_picker", "confirm_exit", "confirm_restart"]
+OverlayKind = Literal[
+    "puzzle_solved",
+    "load_picker",
+    "pause_menu",
+    "confirm_exit",
+    "confirm_restart",
+]
 
 _MODAL_BACKDROP_RGBA = (8, 9, 12, 200)
 _MODAL_HAIRLINE: ColorRGB = (42, 47, 61)  # #2A2F3D (DESIGN.md §5.4)
 _BAND_HEIGHT_STANDARD = 220
+_BAND_HEIGHT_PAUSE = 276
 _BAND_HEIGHT_PICKER = 292
 _MAX_VISIBLE_OPTIONS = 4
+_PAUSE_ACTIONS: tuple[str, ...] = ("continue", "puzzle_selector", "main_menu")
 
 
 @dataclass(frozen=True)
@@ -115,6 +124,7 @@ class ModalOverlay:
         self._selected_index: int = 0
         self._scroll_offset: int = 0
         self._active_puzzle_id: str | None = None
+        self._pause_index: int = 0
 
         # Hit-testable layout rectangles updated whenever an overlay opens
         self.band_rect = pygame.Rect(0, 0, viewport.width, _BAND_HEIGHT_STANDARD)
@@ -122,6 +132,10 @@ class ModalOverlay:
         self.btn_primary_rect = pygame.Rect(0, 0, 0, 0)
         self.btn_secondary_rect = pygame.Rect(0, 0, 0, 0)
         self.option_rects: list[pygame.Rect] = []
+        self.pause_rects: list[pygame.Rect] = []
+        self.btn_pause_continue_rect = pygame.Rect(0, 0, 0, 0)
+        self.btn_pause_selector_rect = pygame.Rect(0, 0, 0, 0)
+        self.btn_pause_menu_rect = pygame.Rect(0, 0, 0, 0)
 
     @property
     def active_kind(self) -> OverlayKind | None:
@@ -159,6 +173,16 @@ class ModalOverlay:
         if 0 <= self._selected_index < len(self._options):
             return self._options[self._selected_index]
         return None
+
+    @property
+    def pause_selected_index(self) -> int:
+        """Index of the currently focused item in ``pause_menu`` (0..2)."""
+        return self._pause_index
+
+    @property
+    def pause_selected_action(self) -> str:
+        """Action string of the currently focused item in ``pause_menu``."""
+        return _PAUSE_ACTIONS[self._pause_index]
 
     def is_animating(self) -> bool:
         """Returns True while the 180 ms modal banner wipe is still unfolding."""
@@ -204,6 +228,11 @@ class ModalOverlay:
         self._clamp_scroll()
         self._open("load_picker")
 
+    def open_pause_menu(self) -> None:
+        """Opens the full-width ``GAME PAUSED`` overlay with Continue, Selector, and Main Menu."""
+        self._pause_index = 0
+        self._open("pause_menu")
+
     def open_confirm_exit(self) -> None:
         """Opens the full-width ``CONFIRM EXIT`` banner."""
         self._open("confirm_exit")
@@ -219,6 +248,7 @@ class ModalOverlay:
         self._hover_progress = {"primary": 0.0, "secondary": 0.0}
         self._hover_driven = False
         self.option_rects.clear()
+        self.pause_rects.clear()
 
     def _open(self, kind: OverlayKind) -> None:
         self._kind = kind
@@ -229,7 +259,12 @@ class ModalOverlay:
 
     def _recalculate_layout(self) -> None:
         """Calculates full-width band, diagonal stripe wing, option rows, and action buttons."""
-        band_h = _BAND_HEIGHT_PICKER if self._kind == "load_picker" else _BAND_HEIGHT_STANDARD
+        if self._kind == "load_picker":
+            band_h = _BAND_HEIGHT_PICKER
+        elif self._kind == "pause_menu":
+            band_h = _BAND_HEIGHT_PAUSE
+        else:
+            band_h = _BAND_HEIGHT_STANDARD
         band_y = self.viewport.centery - band_h // 2
         self.band_rect = pygame.Rect(self.viewport.x, band_y, self.viewport.width, band_h)
 
@@ -257,6 +292,7 @@ class ModalOverlay:
         )
 
         self.option_rects = []
+        self.pause_rects = []
         if self._kind == "load_picker":
             list_x = content_x
             list_y = self.band_rect.y + 88
@@ -267,6 +303,19 @@ class ModalOverlay:
             for idx in range(visible_count):
                 ry = list_y + idx * (row_h + row_gap)
                 self.option_rects.append(pygame.Rect(list_x, ry, max(240, list_w), row_h))
+        elif self._kind == "pause_menu":
+            p_w = min(380, self.stripe_wing_rect.left - content_x - 36)
+            p_h = 42
+            p_gap = 8
+            p_y = self.band_rect.y + 94
+            for idx in range(len(_PAUSE_ACTIONS)):
+                ry = p_y + idx * (p_h + p_gap)
+                self.pause_rects.append(pygame.Rect(content_x, ry, max(240, p_w), p_h))
+            self.btn_pause_continue_rect = self.pause_rects[0]
+            self.btn_pause_selector_rect = self.pause_rects[1]
+            self.btn_pause_menu_rect = self.pause_rects[2]
+            self.btn_primary_rect = self.btn_pause_continue_rect.copy()
+            self.btn_secondary_rect = self.btn_pause_selector_rect.copy()
 
     def _clamp_scroll(self) -> None:
         if not self._options:
@@ -320,10 +369,20 @@ class ModalOverlay:
 
         Returns:
             Action string (``'load_next'``, ``'restart'``, ``'load_selected'``,
+            ``'continue'``, ``'puzzle_selector'``, ``'main_menu'``,
             ``'confirm_exit'``, ``'confirm_restart'``, ``'cancel'``, ``'select_option'``)
             or ``None`` if click was unhandled.
         """
         if self._kind is None:
+            return None
+
+        if self._kind == "pause_menu":
+            for idx, rect in enumerate(self.pause_rects):
+                if rect.collidepoint(pos):
+                    self._pause_index = idx
+                    return _PAUSE_ACTIONS[idx]
+            if not self.band_rect.collidepoint(pos):
+                return "continue"
             return None
 
         if self._kind == "load_picker":
@@ -349,6 +408,25 @@ class ModalOverlay:
     def handle_key(self, key: int) -> str | None:
         """Processes keyboard events while a modal overlay is open."""
         if self._kind is None:
+            return None
+
+        if self._kind == "pause_menu":
+            if key == pygame.K_ESCAPE:
+                return "continue"
+            if key in (pygame.K_UP, pygame.K_w):
+                self._pause_index = (self._pause_index - 1) % len(_PAUSE_ACTIONS)
+                return "select_option"
+            if key in (pygame.K_DOWN, pygame.K_s):
+                self._pause_index = (self._pause_index + 1) % len(_PAUSE_ACTIONS)
+                return "select_option"
+            if key in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                return _PAUSE_ACTIONS[self._pause_index]
+            if key in (pygame.K_c, ord("c"), ord("C")):
+                return "continue"
+            if key in (pygame.K_p, ord("p"), ord("P")):
+                return "puzzle_selector"
+            if key in (pygame.K_m, ord("m"), ord("M")):
+                return "main_menu"
             return None
 
         if key == pygame.K_ESCAPE:
@@ -409,6 +487,8 @@ class ModalOverlay:
             return COLOR_STATUS_INNOCENT
         if self._kind == "load_picker":
             return COLOR_ACCENT_CYAN
+        if self._kind == "pause_menu":
+            return COLOR_ACCENT_LIME
         if self._kind == "confirm_restart":
             return COLOR_REFUSAL_NOT_PROVABLE
         return COLOR_STATUS_CRIMINAL
@@ -476,6 +556,8 @@ class ModalOverlay:
                 self._render_solved_body(surface)
             elif self._kind == "load_picker":
                 self._render_load_picker_body(surface, mouse_pos)
+            elif self._kind == "pause_menu":
+                self._render_pause_menu_body(surface, mouse_pos)
             elif self._kind == "confirm_exit":
                 self._render_confirm_body(
                     surface,
@@ -499,8 +581,9 @@ class ModalOverlay:
                     accent=accent,
                 )
 
-            # Dual inverted action buttons
-            self._render_action_buttons(surface, mouse_pos)
+            # Dual inverted action buttons (Pause Menu renders its own 3-option stack)
+            if self._kind != "pause_menu":
+                self._render_action_buttons(surface, mouse_pos)
 
             # Right wing technical serial stamp
             self._render_wing_badge(surface, accent)
@@ -678,6 +761,119 @@ class ModalOverlay:
 
             if is_selected:
                 draw_reticle(surface, row_rect, arm=6, thickness=2, padding=1)
+
+    def _render_pause_menu_body(
+        self,
+        surface: pygame.Surface,
+        mouse_pos: tuple[int, int],
+    ) -> None:
+        """Draws the GAME PAUSED header and Continue / Puzzle Selector / Main Menu stack."""
+        x = self.band_rect.x + 56
+        y = self.band_rect.y + 22
+
+        font_eyebrow = load_font("mono_bold", 11)
+        font_headline = load_font("display", 32)
+        font_idx = load_font("mono_bold", 11)
+        font_lbl = load_font("ui_bold", 14)
+
+        surface.blit(
+            font_eyebrow.render("SYSTEM // SESSION PAUSED", True, COLOR_ACCENT_LIME),
+            (x, y),
+        )
+        surface.blit(
+            font_headline.render("GAME PAUSED", True, COLOR_TEXT_PRIMARY),
+            (x, y + 18),
+        )
+
+        items: tuple[tuple[str, str, str, str], ...] = (
+            ("01", "CONTINUE", "Esc", "continue"),
+            ("02", "PUZZLE SELECTOR", "P", "puzzle_selector"),
+            ("03", "MAIN MENU", "M", "main_menu"),
+        )
+
+        for idx, (num, label, key_lbl, action) in enumerate(items):
+            if idx >= len(self.pause_rects):
+                break
+            rect = self.pause_rects[idx]
+            is_hovered = rect.collidepoint(mouse_pos)
+            is_focused = idx == self._pause_index
+
+            if action == "continue":
+                if is_focused or is_hovered:
+                    bg = COLOR_ACCENT_LIME
+                    border = COLOR_ACCENT_LIME
+                    rail = COLOR_ACCENT_LIME
+                else:
+                    bg = COLOR_INVERT_BG
+                    border = COLOR_INVERT_BG
+                    rail = COLOR_ACCENT_LIME
+                text_color = COLOR_INK_DARK
+                idx_color = COLOR_INK_DARK
+                key_bg = COLOR_INK_DARK
+                key_fg = bg
+            elif action == "puzzle_selector":
+                if is_focused or is_hovered:
+                    bg = COLOR_SURFACE_ELEVATED
+                    border = COLOR_ACCENT_CYAN
+                    rail = COLOR_ACCENT_CYAN
+                    key_bg = COLOR_ACCENT_CYAN
+                    key_fg = COLOR_INK_DARK
+                else:
+                    bg = COLOR_SURFACE_INSPECTOR
+                    border = COLOR_SURFACE_BORDER
+                    rail = COLOR_SURFACE_BORDER
+                    key_bg = COLOR_SURFACE_BORDER
+                    key_fg = COLOR_TEXT_PRIMARY
+                text_color = COLOR_TEXT_PRIMARY
+                idx_color = COLOR_ACCENT_CYAN if (is_focused or is_hovered) else COLOR_TEXT_MUTED
+            else:
+                if is_focused or is_hovered:
+                    bg = COLOR_BTN_CONTROL_HOVER
+                    border = COLOR_TEXT_PRIMARY
+                    rail = COLOR_TEXT_PRIMARY
+                    key_bg = COLOR_INVERT_BG
+                    key_fg = COLOR_INK_DARK
+                else:
+                    bg = COLOR_SURFACE_INSPECTOR
+                    border = COLOR_SURFACE_BORDER
+                    rail = COLOR_SURFACE_BORDER
+                    key_bg = COLOR_SURFACE_BORDER
+                    key_fg = COLOR_TEXT_PRIMARY
+                text_color = COLOR_TEXT_PRIMARY
+                idx_color = COLOR_TEXT_PRIMARY if (is_focused or is_hovered) else COLOR_TEXT_MUTED
+
+            pygame.draw.rect(surface, bg, rect, border_radius=CONTROL_CORNER_RADIUS)
+            pygame.draw.rect(surface, border, rect, width=1, border_radius=CONTROL_CORNER_RADIUS)
+            pygame.draw.rect(
+                surface,
+                rail,
+                pygame.Rect(rect.left, rect.top, 4, rect.height),
+                border_top_left_radius=CONTROL_CORNER_RADIUS,
+                border_bottom_left_radius=CONTROL_CORNER_RADIUS,
+            )
+
+            num_surf = font_idx.render(num, True, idx_color)
+            surface.blit(num_surf, num_surf.get_rect(center=(rect.left + 26, rect.centery)))
+
+            lbl_surf = font_lbl.render(label, True, text_color)
+            surface.blit(lbl_surf, lbl_surf.get_rect(midleft=(rect.left + 50, rect.centery)))
+
+            font_key = load_font("mono_bold", 10)
+            key_w = max(20, font_key.size(key_lbl)[0] + 10)
+            draw_keycap(
+                surface,
+                (rect.right - 12 - key_w, rect.centery - 9),
+                key_lbl,
+                bg_color=key_bg,
+                text_color=key_fg,
+                height=18,
+                min_width=key_w,
+                padding_x=5,
+                font_size=10,
+            )
+
+            if is_focused:
+                draw_reticle(surface, rect, arm=7, thickness=2, padding=1)
 
     def _render_confirm_body(
         self,
@@ -859,6 +1055,7 @@ class ModalOverlay:
         code_map: dict[OverlayKind, tuple[str, str]] = {
             "puzzle_solved": ("STATUS // VERIFIED", "KB CONSISTENCY: 100%"),
             "load_picker": ("ARCHIVE // SELECT", "USE [UP/DOWN] + [ENTER]"),
+            "pause_menu": ("STATUS // PAUSED", "SESSION SUSPENDED"),
             "confirm_exit": ("SIGNAL // HALT", "CONFIRM TERMINATION"),
             "confirm_restart": ("SIGNAL // FLUSH", "RESTORE INITIAL KB"),
         }

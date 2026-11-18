@@ -22,6 +22,7 @@ from griductive.gui.controls import ControlsBar
 from griductive.gui.menu import MenuAction, StartMenu
 from griductive.gui.overlays import ModalOverlay, PuzzleOption, SolvedStats
 from griductive.gui.primitives import draw_crosshairs, draw_keycap
+from griductive.gui.puzzle_selector import PuzzleSelectorMenu, SelectorAction
 from griductive.gui.theme import (
     BOTTOM_BAR_HEIGHT,
     CARD_CORNER_RADIUS,
@@ -45,11 +46,17 @@ from griductive.gui.theme import (
     WINDOW_HEIGHT,
     WINDOW_TITLE,
     WINDOW_WIDTH,
+    ColorRGB,
     load_font,
+)
+from griductive.gui.transitions import (
+    DEFAULT_TRANSITION_CONFIG,
+    SceneTransition,
+    TransitionConfig,
 )
 from griductive.gui.verdict_panel import VerdictPanel
 
-ScreenMode = Literal["menu", "game"]
+ScreenMode = Literal["menu", "selector", "game"]
 
 
 class GriductiveApp:
@@ -64,17 +71,19 @@ class GriductiveApp:
         active_puzzle_id: str | None = None,
         on_select_puzzle: Callable[[PuzzleOption], None] | None = None,
         show_start_menu: bool = False,
+        transition_config: TransitionConfig | None = None,
     ) -> None:
-        """Initialises Pygame window, start menu, board renderer, verdict panel, controls, overlays.
+        """Initialises Pygame window, menus, board renderer, verdict panel, controls, and overlays.
 
         Args:
             state: Initial PublicState to render.
             engine: Optional game engine instance providing coarse API (Boundary 4).
             agent: Optional deductive logic agent providing hint and solve API (Boundary 4).
-            puzzles: Optional catalog of selectable puzzles for the Load Picker overlay.
+            puzzles: Optional catalog of selectable puzzles for the Selector & Load Picker.
             active_puzzle_id: Identifier of the initially loaded puzzle in ``puzzles``.
             on_select_puzzle: Optional callback invoked when the user picks a puzzle option.
             show_start_menu: When True, opens on the Graphic Realism Start Menu before gameplay.
+            transition_config: Optional default ``TransitionConfig`` for scene transitions.
         """
         pygame.init()
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -111,9 +120,13 @@ class GriductiveApp:
         self.board_renderer = BoardRenderer(pygame.Rect(40, 88, 740, 628))
         self.telemetry_row_rects = self._build_telemetry_row_rects()
         self.verdict_panel = VerdictPanel(pygame.Rect(800, 212, INSPECTOR_PANEL_WIDTH, 496))
+        viewport_rect = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
         self.controls_bar = ControlsBar(pygame.Rect(0, 0, WINDOW_WIDTH, HEADER_HEIGHT))
-        self.overlay = ModalOverlay(pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT))
-        self.start_menu = StartMenu(pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT))
+        self.overlay = ModalOverlay(viewport_rect)
+        self.start_menu = StartMenu(viewport_rect)
+        self.scene_transition = SceneTransition(
+            transition_config if transition_config is not None else DEFAULT_TRANSITION_CONFIG
+        )
         self.screen_mode: ScreenMode = "menu" if show_start_menu else "game"
 
         self.selected_cell: Cell | None = None
@@ -131,6 +144,11 @@ class GriductiveApp:
             if active_puzzle_id is not None
             else (self._puzzle_options[0].puzzle_id if self._puzzle_options else None)
         )
+        self.puzzle_selector = PuzzleSelectorMenu(
+            viewport_rect,
+            options=self._puzzle_options,
+            active_puzzle_id=self.active_puzzle_id,
+        )
         self._on_select_puzzle: Callable[[PuzzleOption], None] | None = on_select_puzzle
         self._session_steps: int = 0
         self._session_elapsed_s: float = 0.0
@@ -141,25 +159,96 @@ class GriductiveApp:
 
     @property
     def is_in_menu(self) -> bool:
-        """Returns True while the application is displaying the Start Menu."""
+        """Returns True while the application is displaying the Main Start Menu."""
         return self.screen_mode == "menu"
 
-    def start_game(self) -> None:
-        """Transitions from the Start Menu into the active deduction board."""
-        self.screen_mode = "game"
-        self._session_elapsed_s = 0.0
-        self.start_menu.finish_animations()
+    @property
+    def is_in_selector(self) -> bool:
+        """Returns True while the application is displaying the Puzzle Selector screen."""
+        return self.screen_mode == "selector"
 
-    def open_start_menu(self) -> None:
-        """Returns to the Start Menu, pausing Auto Solve and dismissing active overlays."""
+    @property
+    def is_transitioning(self) -> bool:
+        """Returns True while a scene transition animation is playing."""
+        return self.scene_transition.is_active
+
+    def _begin_scene_transition(
+        self,
+        apply_target: Callable[[], None],
+        *,
+        accent_color: ColorRGB = COLOR_ACCENT_LIME,
+        animate: bool = True,
+    ) -> None:
+        """Runs ``apply_target`` via ``scene_transition`` (or immediately if ``animate=False``)."""
+        if not animate:
+            self.scene_transition.finish()
+            apply_target()
+            return
+
+        # Render current scene cleanly into a snapshot before starting transition
+        snapshot = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
+        self._render_active_scene(snapshot, mouse_pos=pygame.mouse.get_pos())
+        base = self.scene_transition.default_config
+        cfg = TransitionConfig(
+            style=base.style,
+            duration_s=base.duration_s,
+            accent_color=accent_color,
+            show_stripes=base.show_stripes,
+        )
+        self.scene_transition.start(snapshot, apply_target, config=cfg)
+
+    def start_game(
+        self,
+        option: PuzzleOption | None = None,
+        *,
+        animate: bool = False,
+    ) -> None:
+        """Transitions into the active deduction board (optionally loading ``option``)."""
+
+        def _apply() -> None:
+            if option is not None:
+                self.select_puzzle_option(option)
+            self.screen_mode = "game"
+            self._session_elapsed_s = 0.0
+            self.start_menu.finish_animations()
+            self.puzzle_selector.finish_animations()
+
+        self._begin_scene_transition(_apply, accent_color=COLOR_ACCENT_LIME, animate=animate)
+
+    def open_puzzle_selector(self, *, animate: bool = False) -> None:
+        """Transitions to the Puzzle Selector screen, pausing Auto Solve and closing overlays."""
         self.stop_auto_solve()
-        self.overlay.close()
-        self.start_menu.reset()
-        self.screen_mode = "menu"
+
+        def _apply() -> None:
+            self.overlay.close()
+            self.puzzle_selector.set_options(
+                self._puzzle_options,
+                active_puzzle_id=self.active_puzzle_id,
+            )
+            self.puzzle_selector.reset(active_puzzle_id=self.active_puzzle_id)
+            self.screen_mode = "selector"
+
+        self._begin_scene_transition(_apply, accent_color=COLOR_ACCENT_CYAN, animate=animate)
+
+    def open_start_menu(self, *, animate: bool = False) -> None:
+        """Returns to the Main Start Menu, pausing Auto Solve and dismissing active overlays."""
+        self.stop_auto_solve()
+
+        def _apply() -> None:
+            self.overlay.close()
+            self.start_menu.reset()
+            self.screen_mode = "menu"
+
+        self._begin_scene_transition(_apply, accent_color=COLOR_ACCENT_CYAN, animate=animate)
+
+    def open_pause_menu(self) -> None:
+        """Opens the in-game Pause Menu overlay (Continue / Puzzle Selector / Main Menu)."""
+        self.stop_auto_solve()
+        self.overlay.open_pause_menu()
 
     @property
     def puzzle_options(self) -> tuple[PuzzleOption, ...]:
-        """Returns the registered puzzle archive options shown in the Load Picker."""
+        """Returns the registered puzzle archive options shown in the Selector and Load Picker."""
         return self._puzzle_options
 
     def set_puzzles(
@@ -167,12 +256,16 @@ class GriductiveApp:
         puzzles: Sequence[PuzzleOption],
         active_puzzle_id: str | None = None,
     ) -> None:
-        """Registers selectable puzzle options for the Load Picker overlay."""
+        """Registers selectable puzzle options for the Puzzle Selector and Load Picker."""
         self._puzzle_options = tuple(puzzles)
         if active_puzzle_id is not None:
             self.active_puzzle_id = active_puzzle_id
         elif self._puzzle_options and self.active_puzzle_id is None:
             self.active_puzzle_id = self._puzzle_options[0].puzzle_id
+        self.puzzle_selector.set_options(
+            self._puzzle_options,
+            active_puzzle_id=self.active_puzzle_id,
+        )
 
     def move_selection(self, d_row: int, d_col: int) -> Cell | None:
         """Moves the selected cell by ``(d_row, d_col)`` across the N x N grid.
@@ -619,8 +712,16 @@ class GriductiveApp:
         elapsed = max(0.0, float(dt))
         cursor = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
 
+        if self.scene_transition.is_active:
+            self.scene_transition.update(elapsed)
+            return
+
         if self.is_in_menu:
             self.start_menu.update_animations(dt=elapsed, mouse_pos=cursor)
+            return
+
+        if self.is_in_selector:
+            self.puzzle_selector.update_animations(dt=elapsed, mouse_pos=cursor)
             return
 
         # When a modal overlay is open, suppress hover states behind the backdrop
@@ -651,36 +752,40 @@ class GriductiveApp:
             self.overlay.update_animations(dt=elapsed, mouse_pos=cursor)
 
     def finish_animations(self) -> None:
-        """Immediately completes/clears active animations across menu, board, panel, and modal."""
+        """Immediately completes/clears active animations across transitions, menus, and board."""
+        self.scene_transition.finish()
         self.start_menu.finish_animations()
+        self.puzzle_selector.finish_animations()
         self.board_renderer.finish_animations()
         self.verdict_panel.finish_animations()
         self.controls_bar.finish_animations()
         self.overlay.finish_animations()
 
-    def render_frame(self, dt: float | None = None) -> None:
-        """Draws a single frame to the screen surface and advances deterministic animations."""
-        frame_dt = (1.0 / FPS) if dt is None else max(0.0, float(dt))
-        mouse_pos = pygame.mouse.get_pos()
-
+    def _render_active_scene(
+        self,
+        surface: pygame.Surface,
+        mouse_pos: tuple[int, int],
+    ) -> None:
+        """Draws the currently active screen (menu, selector, or gameplay) onto ``surface``."""
         if self.is_in_menu:
             self.start_menu.render(
-                self.screen,
+                surface,
                 mouse_pos=mouse_pos,
                 puzzle_count=len(self._puzzle_options),
                 active_grid_size=self.state.n if self.state is not None else None,
             )
-            pygame.display.flip()
-            self.update_animations(dt=frame_dt, mouse_pos=mouse_pos)
+            return
+
+        if self.is_in_selector:
+            self.puzzle_selector.render(surface, mouse_pos=mouse_pos)
             return
 
         bg_mouse_pos = (-1, -1) if self.overlay.is_open else mouse_pos
-
-        self.screen.fill(COLOR_BG)
+        surface.fill(COLOR_BG)
 
         # Viewport corner registration crosshairs on the obsidian workspace frame
         draw_crosshairs(
-            self.screen,
+            surface,
             self.workspace_rect,
             inset=14,
             size=12,
@@ -688,12 +793,12 @@ class GriductiveApp:
         )
 
         # 1. Top 74px Obsidian Header & ControlsBar
-        self._render_header(mouse_pos=bg_mouse_pos)
+        self._render_header(mouse_pos=bg_mouse_pos, target=surface)
 
         # 2. Main Board Grid & Right Side Inspector
         if self.state is not None:
             self.board_renderer.render(
-                self.screen,
+                surface,
                 self.state,
                 highlight_cells=self.highlight_cells,
                 selected_cell=self.selected_cell,
@@ -701,16 +806,26 @@ class GriductiveApp:
                 clue_source_cell=self.selected_clue.id if self.selected_clue else None,
                 advance_animations=False,
             )
-            self._render_side_panel(mouse_pos=bg_mouse_pos)
+            self._render_side_panel(mouse_pos=bg_mouse_pos, target=surface)
         else:
-            self._render_empty_state()
+            self._render_empty_state(target=surface)
 
         # 3. Bottom 32px Shortcut Utility Bar
-        self._render_bottom_bar()
+        self._render_bottom_bar(target=surface)
 
-        # 4. Active Full-Width Modal Overlay (Puzzle Solved / Load Picker / Confirm)
+        # 4. Active Full-Width Modal Overlay (Puzzle Solved / Load Picker / Pause / Confirm)
         if self.overlay.is_open:
-            self.overlay.render(self.screen, mouse_pos=mouse_pos)
+            self.overlay.render(surface, mouse_pos=mouse_pos)
+
+    def render_frame(self, dt: float | None = None) -> None:
+        """Draws a single frame to the screen surface and advances deterministic animations."""
+        frame_dt = (1.0 / FPS) if dt is None else max(0.0, float(dt))
+        mouse_pos = pygame.mouse.get_pos()
+        scene_cursor = (-1, -1) if self.scene_transition.is_active else mouse_pos
+
+        self._render_active_scene(self.screen, mouse_pos=scene_cursor)
+        if self.scene_transition.is_active:
+            self.scene_transition.render(self.screen)
 
         pygame.display.flip()
         self.update_animations(dt=frame_dt, mouse_pos=mouse_pos)
@@ -723,23 +838,29 @@ class GriductiveApp:
         revealed = len(self.state.revealed)
         return f"{self.state.n}x{self.state.n} GRID // KB {revealed:02d}/{total:02d}"
 
-    def _render_header(self, mouse_pos: tuple[int, int] | None = None) -> None:
+    def _render_header(
+        self,
+        mouse_pos: tuple[int, int] | None = None,
+        target: pygame.Surface | None = None,
+    ) -> None:
         """Draws the 74px Graphic Realism header bar, controls, and ticker strip."""
+        surface = target if target is not None else self.screen
         cursor = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
         self.controls_bar.render(
-            self.screen,
+            surface,
             mouse_pos=cursor,
             is_solving=self.is_auto_solving,
             status_message=self.hint_message,
             board_meta=self._build_board_meta(),
         )
 
-    def _render_bottom_bar(self) -> None:
+    def _render_bottom_bar(self, target: pygame.Surface | None = None) -> None:
         """Draws the 32px bottom shortcut utility bar and Boundary-4 engine tag."""
+        surface = target if target is not None else self.screen
         bar = self.bottom_bar_rect
-        pygame.draw.rect(self.screen, COLOR_FOOTER_BG, bar)
+        pygame.draw.rect(surface, COLOR_FOOTER_BG, bar)
         pygame.draw.line(
-            self.screen,
+            surface,
             COLOR_SURFACE_BORDER,
             (bar.left, bar.top),
             (bar.right, bar.top),
@@ -754,7 +875,7 @@ class GriductiveApp:
             ("H", "Hint"),
             ("A", "Auto Solve"),
             ("R", "Restart"),
-            ("Esc", "Exit"),
+            ("Esc", "Pause"),
         )
 
         font_lbl = load_font("mono", 11)
@@ -763,7 +884,7 @@ class GriductiveApp:
 
         for key_text, desc in shortcuts:
             cap_rect = draw_keycap(
-                self.screen,
+                surface,
                 (x, cy - 8),
                 key_text,
                 bg_color=COLOR_INVERT_BG,
@@ -775,39 +896,44 @@ class GriductiveApp:
             )
             lbl_surf = font_lbl.render(desc, True, COLOR_TEXT_SECONDARY)
             lbl_rect = lbl_surf.get_rect(midleft=(cap_rect.right + 5, cy))
-            self.screen.blit(lbl_surf, lbl_rect)
+            surface.blit(lbl_surf, lbl_rect)
             x = lbl_rect.right + 12
 
         # Right-aligned DPLL // BOUNDARY-4 engine mode tag
         font_tag = load_font("mono_bold", 11)
         tag_surf = font_tag.render("DPLL // BOUNDARY-4", True, COLOR_TEXT_MUTED)
         tag_rect = tag_surf.get_rect(midright=(bar.right - 28, cy))
-        self.screen.blit(tag_surf, tag_rect)
+        surface.blit(tag_surf, tag_rect)
 
         pip_rect = pygame.Rect(tag_rect.left - 10, cy - 2, 4, 4)
-        pygame.draw.rect(self.screen, COLOR_ACCENT_CYAN, pip_rect)
+        pygame.draw.rect(surface, COLOR_ACCENT_CYAN, pip_rect)
 
-    def _render_side_panel(self, mouse_pos: tuple[int, int] | None = None) -> None:
+    def _render_side_panel(
+        self,
+        mouse_pos: tuple[int, int] | None = None,
+        target: pygame.Surface | None = None,
+    ) -> None:
         """Draws the floating Obsidian Inspector card, telemetry split-rows, and verdict panel."""
         assert self.state is not None
+        surface = target if target is not None else self.screen
         panel_rect = self.side_panel_rect
 
         # Floating Obsidian Inspector container (#101218, 1px hairline, corner registration ticks)
         pygame.draw.rect(
-            self.screen,
+            surface,
             COLOR_SURFACE_INSPECTOR,
             panel_rect,
             border_radius=CARD_CORNER_RADIUS,
         )
         pygame.draw.rect(
-            self.screen,
+            surface,
             COLOR_SURFACE_BORDER,
             panel_rect,
             width=1,
             border_radius=CARD_CORNER_RADIUS,
         )
         draw_crosshairs(
-            self.screen,
+            surface,
             panel_rect,
             inset=7,
             size=6,
@@ -821,17 +947,17 @@ class GriductiveApp:
         # Top inspector header line: live Acid Lime pip + DOSSIER // INSPECTOR + grid size
         header_cy = panel_rect.y + 17
         pygame.draw.rect(
-            self.screen,
+            surface,
             COLOR_ACCENT_LIME,
             pygame.Rect(panel_rect.x + 12, header_cy - 2, 4, 4),
         )
         title_surf = font_eyebrow.render("DOSSIER // INSPECTOR", True, COLOR_TEXT_SECONDARY)
-        self.screen.blit(
+        surface.blit(
             title_surf,
             title_surf.get_rect(midleft=(panel_rect.x + 21, header_cy)),
         )
         grid_surf = font_eyebrow.render(f"{self.state.n}x{self.state.n}", True, COLOR_TEXT_MUTED)
-        self.screen.blit(
+        surface.blit(
             grid_surf,
             grid_surf.get_rect(midright=(panel_rect.right - 12, header_cy)),
         )
@@ -853,21 +979,21 @@ class GriductiveApp:
             full_row = left_rect.union(right_rect)
 
             pygame.draw.rect(
-                self.screen,
+                surface,
                 COLOR_SURFACE_ELEVATED,
                 left_rect,
                 border_top_left_radius=CONTROL_CORNER_RADIUS,
                 border_bottom_left_radius=CONTROL_CORNER_RADIUS,
             )
             pygame.draw.rect(
-                self.screen,
+                surface,
                 COLOR_VALUE_CHIP_BG,
                 right_rect,
                 border_top_right_radius=CONTROL_CORNER_RADIUS,
                 border_bottom_right_radius=CONTROL_CORNER_RADIUS,
             )
             pygame.draw.rect(
-                self.screen,
+                surface,
                 COLOR_SURFACE_BORDER,
                 full_row,
                 width=1,
@@ -875,17 +1001,17 @@ class GriductiveApp:
             )
 
             lbl_surf = font_row_lbl.render(label, True, COLOR_TEXT_SECONDARY)
-            self.screen.blit(
+            surface.blit(
                 lbl_surf,
                 lbl_surf.get_rect(midleft=(left_rect.x + 8, left_rect.centery)),
             )
             val_surf = font_row_val.render(value, True, COLOR_INK_DARK)
-            self.screen.blit(val_surf, val_surf.get_rect(center=right_rect.center))
+            surface.blit(val_surf, val_surf.get_rect(center=right_rect.center))
 
         # Structural 1px divider between telemetry rows and Selected Dossier / VerdictPanel
         divider_y = panel_rect.y + 120
         pygame.draw.line(
-            self.screen,
+            surface,
             COLOR_SURFACE_BORDER,
             (panel_rect.x + 12, divider_y),
             (panel_rect.right - 12, divider_y),
@@ -894,27 +1020,48 @@ class GriductiveApp:
 
         # Render Selected Dossier Inspector, adjacent verdict bar & terminal feedback log
         cursor = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
-        self.verdict_panel.render(self.screen, self.state, cursor)
+        self.verdict_panel.render(surface, self.state, cursor)
 
-    def _render_empty_state(self) -> None:
+    def _render_empty_state(self, target: pygame.Surface | None = None) -> None:
         """Draws placeholder when no puzzle is loaded."""
+        surface = target if target is not None else self.screen
         msg = self._font_title.render("NO PUZZLE LOADED", True, COLOR_TEXT_MUTED)
         rect = msg.get_rect(center=self.workspace_rect.center)
-        self.screen.blit(msg, rect)
+        surface.blit(msg, rect)
 
     def _dispatch_menu_action(self, action: MenuAction | None) -> None:
         """Executes an action returned by ``StartMenu.handle_key`` or ``handle_click``."""
         if action == "start":
-            self.start_game()
+            if self._puzzle_options:
+                self.open_puzzle_selector(animate=True)
+            else:
+                self.start_game(animate=True)
         elif action == "exit":
             self.is_running = False
+
+    def _dispatch_selector_action(self, action: SelectorAction | None) -> None:
+        """Executes an action returned by ``PuzzleSelectorMenu.handle_key`` or ``handle_click``."""
+        if action is None or action == "select_option":
+            return
+        if action == "back":
+            self.open_start_menu(animate=True)
+        elif action == "deploy":
+            option = self.puzzle_selector.selected_option
+            if option is not None:
+                self.start_game(option, animate=True)
+            else:
+                self.start_game(animate=True)
 
     def _dispatch_overlay_action(self, action: str | None) -> None:
         """Executes an action returned by ``ModalOverlay.handle_key`` or ``handle_click``."""
         if action is None or action == "select_option":
             return
-        if action == "cancel":
+        if action in ("cancel", "continue"):
             self.dismiss_overlay()
+        elif action == "puzzle_selector":
+            self.open_puzzle_selector(animate=True)
+        elif action == "main_menu":
+            self.open_start_menu(animate=True)
         elif action == "confirm_exit":
             self.dismiss_overlay()
             self.is_running = False
@@ -951,9 +1098,16 @@ class GriductiveApp:
                 self.start_auto_solve()
 
     def handle_key_event(self, key: int, mod: int = 0) -> None:
-        """Routes a single keyboard press across start menu, overlays, grid nav, and shortcuts."""
+        """Routes a single keyboard press across menus, overlays, grid nav, and shortcuts."""
+        if self.scene_transition.is_active:
+            return
+
         if self.is_in_menu:
             self._dispatch_menu_action(self.start_menu.handle_key(key))
+            return
+
+        if self.is_in_selector:
+            self._dispatch_selector_action(self.puzzle_selector.handle_key(key))
             return
 
         if self.overlay.is_open:
@@ -961,7 +1115,7 @@ class GriductiveApp:
             return
 
         if key == pygame.K_ESCAPE:
-            self.open_confirm_exit()
+            self.open_pause_menu()
             return
 
         # Arrow-key and WASD board navigation synced with the animated selection reticle
@@ -1003,9 +1157,16 @@ class GriductiveApp:
                 self.submit_verdict(self.selected_cell, action)
 
     def handle_click_event(self, pos: tuple[int, int]) -> None:
-        """Routes a left-mouse click across start menu, overlays, toolbar, board, and panel."""
+        """Routes a left-mouse click across menus, overlays, toolbar, board, and panel."""
+        if self.scene_transition.is_active:
+            return
+
         if self.is_in_menu:
             self._dispatch_menu_action(self.start_menu.handle_click(pos))
+            return
+
+        if self.is_in_selector:
+            self._dispatch_selector_action(self.puzzle_selector.handle_click(pos))
             return
 
         if self.overlay.is_open:
@@ -1075,6 +1236,7 @@ def launch_gui(
     active_puzzle_id: str | None = None,
     on_select_puzzle: Callable[[PuzzleOption], None] | None = None,
     show_start_menu: bool = True,
+    transition_config: TransitionConfig | None = None,
 ) -> None:
     """Helper entry point to launch the GUI."""
     app = GriductiveApp(
@@ -1085,6 +1247,7 @@ def launch_gui(
         active_puzzle_id=active_puzzle_id,
         on_select_puzzle=on_select_puzzle,
         show_start_menu=show_start_menu,
+        transition_config=transition_config,
     )
     app.run()
 

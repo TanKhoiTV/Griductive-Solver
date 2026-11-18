@@ -20,6 +20,13 @@ from griductive.gui.clue_view import format_clue_text
 from griductive.gui.controls import ControlsBar
 from griductive.gui.menu import MenuAction, StartMenu
 from griductive.gui.overlays import ModalOverlay, OverlayKind, PuzzleOption, SolvedStats
+from griductive.gui.puzzle_selector import PuzzleSelectorMenu, SelectorAction
+from griductive.gui.transitions import (
+    DEFAULT_TRANSITION_CONFIG,
+    SceneTransition,
+    TransitionConfig,
+    TransitionStyle,
+)
 from griductive.gui.verdict_panel import VerdictFeedback, VerdictPanel
 
 __all__ = [
@@ -27,6 +34,7 @@ __all__ = [
     "AvatarRenderer",
     "BoardRenderer",
     "ControlsBar",
+    "DEFAULT_TRANSITION_CONFIG",
     "FallbackStrategy",
     "Gender",
     "GenderPredictor",
@@ -35,9 +43,14 @@ __all__ = [
     "ModalOverlay",
     "OverlayKind",
     "PuzzleOption",
+    "PuzzleSelectorMenu",
+    "SceneTransition",
     "ScreenMode",
+    "SelectorAction",
     "SolvedStats",
     "StartMenu",
+    "TransitionConfig",
+    "TransitionStyle",
     "VerdictFeedback",
     "VerdictPanel",
     "clear_avatar_cache",
