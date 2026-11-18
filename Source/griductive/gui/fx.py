@@ -25,6 +25,10 @@ REFUSAL_CARD_FLASH_DURATION_S: float = 0.140  # 140 ms (~8 frames, crimson card 
 AUTO_SOLVE_TICK_S: float = 0.120  # 120 ms quantized pixel-matrix step clock
 HOVER_DURATION_S: float = 0.070  # 70 ms (~4 frames, crisp hover inversion)
 MODAL_WIPE_DURATION_S: float = 0.180  # 180 ms (~11 frames, full-width banner wipe)
+MENU_INTRO_DURATION_S: float = 0.420  # 420 ms (~25 frames, staggered Start Menu boot reveal)
+BUTTON_PRESS_PULSE_DURATION_S: float = 0.140  # 140 ms (~8 frames, optical click/confirm pulse)
+BUTTON_SHEEN_DURATION_S: float = 0.180  # 180 ms (~11 frames, crisp button hover light-sweep)
+MENU_MATRIX_CYCLE_S: float = 1.800  # 1.8 s calm ambient schematic patrol cadence
 TRANSITION_ENTER_DURATION_S: float = 0.180  # 180 ms (~11 frames, full-screen slide in)
 TRANSITION_HOLD_DURATION_S: float = 0.090  # 90 ms (~5-6 frames, covered load hold)
 TRANSITION_EXIT_DURATION_S: float = 0.180  # 180 ms (~11 frames, full-screen slide out)
@@ -37,6 +41,13 @@ def clamp01(t: float) -> float:
     if t >= 1.0:
         return 1.0
     return float(t)
+
+
+def sub_progress(t: float, start: float, end: float) -> float:
+    """Maps global normalized progress ``t`` into a local ``[0.0, 1.0]`` staggered window."""
+    if end <= start:
+        return 1.0 if t >= end else 0.0
+    return clamp01((t - start) / (end - start))
 
 
 def ease_out_expo(t: float) -> float:

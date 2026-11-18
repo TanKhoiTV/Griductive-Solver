@@ -1233,7 +1233,13 @@ class GriductiveApp:
                 elif event.type == pygame.KEYDOWN:
                     self.handle_key_event(event.key, getattr(event, "mod", 0))
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    self.handle_click_event(event.pos)
+                    if self.is_in_menu and not self.scene_transition.is_active:
+                        self.start_menu.handle_mouse_down(event.pos)
+                    else:
+                        self.handle_click_event(event.pos)
+                elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                    if self.is_in_menu and not self.scene_transition.is_active:
+                        self._dispatch_menu_action(self.start_menu.handle_mouse_up(event.pos))
 
             self.render_frame(dt=frame_dt)
             elapsed_ms = self.clock.tick(FPS)
