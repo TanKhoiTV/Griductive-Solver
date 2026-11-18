@@ -18,17 +18,29 @@ from griductive.core.contracts import (
 )
 from griductive.gui.board import BoardRenderer
 from griductive.gui.controls import ControlsBar
+from griductive.gui.primitives import draw_crosshairs, draw_keycap
 from griductive.gui.theme import (
+    BOTTOM_BAR_HEIGHT,
+    CARD_CORNER_RADIUS,
+    COLOR_ACCENT_CYAN,
     COLOR_BG,
+    COLOR_FOOTER_BG,
+    COLOR_GRID_CROSSHAIR,
+    COLOR_INK_DARK,
+    COLOR_INVERT_BG,
     COLOR_SURFACE,
     COLOR_SURFACE_BORDER,
     COLOR_TEXT_ACCENT,
     COLOR_TEXT_MUTED,
     COLOR_TEXT_PRIMARY,
+    COLOR_TEXT_SECONDARY,
     FPS,
+    HEADER_HEIGHT,
+    INSPECTOR_PANEL_WIDTH,
     WINDOW_HEIGHT,
     WINDOW_TITLE,
     WINDOW_WIDTH,
+    load_font,
 )
 from griductive.gui.verdict_panel import VerdictPanel
 
@@ -66,9 +78,24 @@ class GriductiveApp:
 
         self._initial_state: PublicState | None = self.state
 
-        self.board_renderer = BoardRenderer(pygame.Rect(60, 90, 720, 620))
-        self.verdict_panel = VerdictPanel(pygame.Rect(800, 185, 260, 480))
-        self.controls_bar = ControlsBar(pygame.Rect(0, 0, WINDOW_WIDTH, 70))
+        # Viewport layout regions framed between 74px top header and 32px bottom bar
+        self.workspace_rect = pygame.Rect(
+            0,
+            HEADER_HEIGHT,
+            WINDOW_WIDTH,
+            WINDOW_HEIGHT - HEADER_HEIGHT - BOTTOM_BAR_HEIGHT,
+        )
+        self.side_panel_rect = pygame.Rect(800, 88, INSPECTOR_PANEL_WIDTH, 628)
+        self.bottom_bar_rect = pygame.Rect(
+            0,
+            WINDOW_HEIGHT - BOTTOM_BAR_HEIGHT,
+            WINDOW_WIDTH,
+            BOTTOM_BAR_HEIGHT,
+        )
+
+        self.board_renderer = BoardRenderer(pygame.Rect(40, 88, 740, 628))
+        self.verdict_panel = VerdictPanel(pygame.Rect(800, 184, INSPECTOR_PANEL_WIDTH, 524))
+        self.controls_bar = ControlsBar(pygame.Rect(0, 0, WINDOW_WIDTH, HEADER_HEIGHT))
 
         self.selected_cell: Cell | None = None
         self.selected_clue: Clue | None = None
@@ -77,10 +104,10 @@ class GriductiveApp:
         self.hint_message: str | None = None
         self.is_auto_solving: bool = False
 
-        # Fonts for HUD & Title
-        self._font_title = pygame.font.SysFont("dejavusans,arial,helvetica", 22, bold=True)
-        self._font_subtitle = pygame.font.SysFont("dejavusans,arial,helvetica", 12)
-        self._font_stats = pygame.font.SysFont("dejavusans,arial,helvetica", 13, bold=True)
+        # Bundled Graphic Realism typography (with SysFont fallback)
+        self._font_title = load_font("display", 22)
+        self._font_subtitle = load_font("mono", 11)
+        self._font_stats = load_font("mono_bold", 12)
 
     def set_state(self, state: PublicState) -> None:
         """Updates the displayed PublicState."""
@@ -364,10 +391,19 @@ class GriductiveApp:
         """Draws a single frame to the screen surface."""
         self.screen.fill(COLOR_BG)
 
-        # 1. Header Banner & Toolbar
+        # Viewport corner registration crosshairs on the obsidian workspace frame
+        draw_crosshairs(
+            self.screen,
+            self.workspace_rect,
+            inset=14,
+            size=12,
+            color=COLOR_GRID_CROSSHAIR,
+        )
+
+        # 1. Top 74px Obsidian Header & ControlsBar
         self._render_header()
 
-        # 2. Main Board Grid
+        # 2. Main Board Grid & Right Side Inspector
         if self.state is not None:
             self.board_renderer.render(
                 self.screen,
@@ -379,45 +415,94 @@ class GriductiveApp:
         else:
             self._render_empty_state()
 
+        # 3. Bottom 32px Shortcut Utility Bar
+        self._render_bottom_bar()
+
         pygame.display.flip()
 
+    def _build_board_meta(self) -> str | None:
+        """Formats compact board/KB telemetry metadata for the top header pill."""
+        if self.state is None:
+            return None
+        total = self.state.n * self.state.n
+        revealed = len(self.state.revealed)
+        return f"{self.state.n}x{self.state.n} GRID // KB {revealed:02d}/{total:02d}"
+
     def _render_header(self) -> None:
-        """Draws top title bar, course metadata, and action controls toolbar."""
-        header_rect = pygame.Rect(0, 0, WINDOW_WIDTH, 70)
-        pygame.draw.rect(self.screen, COLOR_SURFACE, header_rect)
-        pygame.draw.line(
-            self.screen,
-            COLOR_SURFACE_BORDER,
-            (0, 70),
-            (WINDOW_WIDTH, 70),
-            width=1,
-        )
-
-        title_surf = self._font_title.render("GRIDUCTIVE SOLVER", True, COLOR_TEXT_PRIMARY)
-        self.screen.blit(title_surf, (60, 14))
-
-        sub_surf = self._font_subtitle.render(
-            "CSC14003 Project 2 · Hand-Written DPLL & Deductive Logic Agent · Role B GUI",
-            True,
-            COLOR_TEXT_MUTED,
-        )
-        self.screen.blit(sub_surf, (60, 44))
-
-        # Four Controls Action Toolbar (§4.1, Issue #50)
+        """Draws the 74px Graphic Realism header bar, controls, and ticker strip."""
         mouse_pos = pygame.mouse.get_pos()
         self.controls_bar.render(
             self.screen,
             mouse_pos=mouse_pos,
             is_solving=self.is_auto_solving,
             status_message=self.hint_message,
+            board_meta=self._build_board_meta(),
         )
+
+    def _render_bottom_bar(self) -> None:
+        """Draws the 32px bottom shortcut utility bar and Boundary-4 engine tag."""
+        bar = self.bottom_bar_rect
+        pygame.draw.rect(self.screen, COLOR_FOOTER_BG, bar)
+        pygame.draw.line(
+            self.screen,
+            COLOR_SURFACE_BORDER,
+            (bar.left, bar.top),
+            (bar.right, bar.top),
+            width=1,
+        )
+
+        shortcuts = (
+            ("LMB", "Select"),
+            ("I", "Innocent"),
+            ("C", "Criminal"),
+            ("H", "Hint"),
+            ("A", "Auto Solve"),
+            ("R", "Restart"),
+            ("Esc", "Quit"),
+        )
+
+        font_lbl = load_font("mono", 11)
+        x = bar.x + 28
+        cy = bar.centery
+
+        for key_text, desc in shortcuts:
+            cap_rect = draw_keycap(
+                self.screen,
+                (x, cy - 8),
+                key_text,
+                bg_color=COLOR_INVERT_BG,
+                text_color=COLOR_INK_DARK,
+                height=16,
+                min_width=16,
+                padding_x=4,
+                font_size=10,
+            )
+            lbl_surf = font_lbl.render(desc, True, COLOR_TEXT_SECONDARY)
+            lbl_rect = lbl_surf.get_rect(midleft=(cap_rect.right + 6, cy))
+            self.screen.blit(lbl_surf, lbl_rect)
+            x = lbl_rect.right + 16
+
+        # Right-aligned DPLL // BOUNDARY-4 engine mode tag
+        font_tag = load_font("mono_bold", 11)
+        tag_surf = font_tag.render("DPLL // BOUNDARY-4", True, COLOR_TEXT_MUTED)
+        tag_rect = tag_surf.get_rect(midright=(bar.right - 28, cy))
+        self.screen.blit(tag_surf, tag_rect)
+
+        pip_rect = pygame.Rect(tag_rect.left - 10, cy - 2, 4, 4)
+        pygame.draw.rect(self.screen, COLOR_ACCENT_CYAN, pip_rect)
 
     def _render_side_panel(self) -> None:
         """Draws right-hand informational status telemetry and verdict panel."""
         assert self.state is not None
-        panel_rect = pygame.Rect(800, 90, 260, 620)
-        pygame.draw.rect(self.screen, COLOR_SURFACE, panel_rect, border_radius=8)
-        pygame.draw.rect(self.screen, COLOR_SURFACE_BORDER, panel_rect, width=1, border_radius=8)
+        panel_rect = self.side_panel_rect
+        pygame.draw.rect(self.screen, COLOR_SURFACE, panel_rect, border_radius=CARD_CORNER_RADIUS)
+        pygame.draw.rect(
+            self.screen,
+            COLOR_SURFACE_BORDER,
+            panel_rect,
+            width=1,
+            border_radius=CARD_CORNER_RADIUS,
+        )
 
         # Telemetry title
         panel_title = self._font_stats.render("GAME TELEMETRY", True, COLOR_TEXT_ACCENT)
@@ -432,22 +517,22 @@ class GriductiveApp:
         m1_lbl = self._font_subtitle.render("Grid:", True, COLOR_TEXT_MUTED)
         m1_val = self._font_stats.render(f"{self.state.n}x{self.state.n}", True, COLOR_TEXT_PRIMARY)
         self.screen.blit(m1_lbl, (panel_rect.x + 14, panel_rect.y + 36))
-        self.screen.blit(m1_val, (panel_rect.x + 52, panel_rect.y + 34))
+        self.screen.blit(m1_val, (panel_rect.x + 56, panel_rect.y + 35))
 
         m2_lbl = self._font_subtitle.render("Proved:", True, COLOR_TEXT_MUTED)
         m2_val = self._font_stats.render(f"{proved_cnt}/{total_cells}", True, COLOR_TEXT_PRIMARY)
-        self.screen.blit(m2_lbl, (panel_rect.x + 126, panel_rect.y + 36))
-        self.screen.blit(m2_val, (panel_rect.x + 184, panel_rect.y + 34))
+        self.screen.blit(m2_lbl, (panel_rect.x + 128, panel_rect.y + 36))
+        self.screen.blit(m2_val, (panel_rect.x + 188, panel_rect.y + 35))
 
         m3_lbl = self._font_subtitle.render("Clues:", True, COLOR_TEXT_MUTED)
         m3_val = self._font_stats.render(str(revealed_cnt), True, COLOR_TEXT_PRIMARY)
         self.screen.blit(m3_lbl, (panel_rect.x + 14, panel_rect.y + 60))
-        self.screen.blit(m3_val, (panel_rect.x + 60, panel_rect.y + 58))
+        self.screen.blit(m3_val, (panel_rect.x + 64, panel_rect.y + 59))
 
         m4_lbl = self._font_subtitle.render("Unsolved:", True, COLOR_TEXT_MUTED)
         m4_val = self._font_stats.render(str(unsolved_cnt), True, COLOR_TEXT_PRIMARY)
-        self.screen.blit(m4_lbl, (panel_rect.x + 126, panel_rect.y + 60))
-        self.screen.blit(m4_val, (panel_rect.x + 196, panel_rect.y + 58))
+        self.screen.blit(m4_lbl, (panel_rect.x + 128, panel_rect.y + 60))
+        self.screen.blit(m4_val, (panel_rect.x + 204, panel_rect.y + 59))
 
         # Divider line
         pygame.draw.line(
@@ -462,28 +547,10 @@ class GriductiveApp:
         mouse_pos = pygame.mouse.get_pos()
         self.verdict_panel.render(self.screen, self.state, mouse_pos)
 
-        # Footer hint
-        hint_rect = pygame.Rect(
-            panel_rect.x + 10,
-            panel_rect.bottom - 44,
-            panel_rect.width - 20,
-            34,
-        )
-        pygame.draw.rect(self.screen, COLOR_BG, hint_rect, border_radius=4)
-        hint_surf = self._font_subtitle.render(
-            "B4: Coarse Engine Calls Only",
-            True,
-            COLOR_TEXT_MUTED,
-        )
-        hint_txt_rect = hint_surf.get_rect(center=hint_rect.center)
-        self.screen.blit(hint_surf, hint_txt_rect)
-
     def _render_empty_state(self) -> None:
         """Draws placeholder when no puzzle is loaded."""
-        center_x = WINDOW_WIDTH // 2
-        center_y = WINDOW_HEIGHT // 2
-        msg = self._font_title.render("No Puzzle Loaded", True, COLOR_TEXT_MUTED)
-        rect = msg.get_rect(center=(center_x, center_y))
+        msg = self._font_title.render("NO PUZZLE LOADED", True, COLOR_TEXT_MUTED)
+        rect = msg.get_rect(center=self.workspace_rect.center)
         self.screen.blit(msg, rect)
 
     def run(self, max_frames: int | None = None) -> None:
