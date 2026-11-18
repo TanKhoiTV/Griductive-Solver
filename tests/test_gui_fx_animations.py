@@ -36,6 +36,7 @@ from griductive.gui.fx import (  # noqa: E402
     amber_pulse_alpha,
     breathing_alpha,
     damped_shake_offset,
+    ease_in_out_cubic,
     ease_out_cubic,
     ease_out_expo,
     flip_scale,
@@ -141,6 +142,15 @@ def test_fx_easing_curves_and_quantization():
     assert ease_out_cubic(0.5) == pytest.approx(0.875)
     assert ease_out_cubic(1.0) == 1.0
     assert ease_out_cubic(2.0) == 1.0
+
+    # ease_in_out_cubic: smooth departure from rest and clean exit without bounce
+    assert ease_in_out_cubic(-1.0) == 0.0
+    assert ease_in_out_cubic(0.0) == 0.0
+    assert ease_in_out_cubic(0.25) == pytest.approx(0.0625)
+    assert ease_in_out_cubic(0.5) == pytest.approx(0.5)
+    assert ease_in_out_cubic(0.75) == pytest.approx(0.9375)
+    assert ease_in_out_cubic(1.0) == 1.0
+    assert ease_in_out_cubic(2.0) == 1.0
 
     # quantized_step: discrete industrial levels
     assert quantized_step(0.0, 4) == 0.0

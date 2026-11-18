@@ -147,75 +147,206 @@ def test_puzzle_selector_layout_navigation_animations_and_render():
     assert COLOR_STRIPE_ALT in wing_pixels
 
 
-@pytest.mark.parametrize("style", ("shutter_wipe", "fade", "slide_left", "scanline_wipe", "none"))
-def test_scene_transition_all_pluggable_styles(style):
-    """Every registered transition style executes midpoint once and renders cleanly."""
-    assert style in TRANSITION_RENDERERS
-    cfg = TransitionConfig(style=style, duration_s=0.20, accent_color=COLOR_ACCENT_CYAN)
+@pytest.mark.parametrize("direction", ("left_to_right", "right_to_left"))
+def test_scene_transition_three_phase_slide_curtain_and_async_hold(direction):
+    """Unified slide_curtain executes Enter -> Hold (Load) -> Exit continuously without jumps."""
+    assert "slide_curtain" in TRANSITION_RENDERERS
+    assert "none" in TRANSITION_RENDERERS
+
+    cfg = TransitionConfig(
+        style="slide_curtain",
+        enter_duration_s=0.20,
+        hold_duration_s=0.10,
+        exit_duration_s=0.20,
+        direction=direction,
+        accent_color=COLOR_ACCENT_CYAN,
+    )
+    assert cfg.duration_s == pytest.approx(0.50)
     transition = SceneTransition(cfg)
 
+    old_color = (20, 30, 40)
+    new_color = (60, 70, 80)
     old_surf = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
-    old_surf.fill((20, 30, 40))
+    old_surf.fill(old_color)
     live_surf = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
-    live_surf.fill(COLOR_BG)
+    live_surf.fill(new_color)
 
-    midpoint_calls = 0
+    load_calls = 0
+    is_ready = False
 
-    def _on_mid() -> None:
-        nonlocal midpoint_calls
-        midpoint_calls += 1
+    def _on_load() -> None:
+        nonlocal load_calls
+        load_calls += 1
 
-    transition.start(old_surf, _on_mid)
-    if style == "none":
-        assert not transition.is_active
-        assert midpoint_calls == 1
-        return
-
+    transition.start(old_surf, _on_load, is_ready=lambda: is_ready)
     assert transition.is_active
-    transition.update(0.05)  # 25%
-    transition.render(live_surf)
-    if style in ("shutter_wipe", "fade"):
-        assert midpoint_calls == 0
+    assert transition.phase == "enter"
+    assert load_calls == 0
+
+    # Phase 1 (Enter): curtain slides from off-screen toward x = 0 while old scene remains visible
+    start_offset = -WINDOW_WIDTH if direction == "left_to_right" else WINDOW_WIDTH
+    assert transition.curtain_offset_x(WINDOW_WIDTH) == start_offset
+
+    transition.update(0.05)  # 25% of enter
+    assert transition.phase == "enter"
+    assert load_calls == 0
+    mid_enter_offset = transition.curtain_offset_x(WINDOW_WIDTH)
+    if direction == "left_to_right":
+        assert -WINDOW_WIDTH < mid_enter_offset < 0
     else:
-        assert midpoint_calls == 1
+        assert 0 < mid_enter_offset < WINDOW_WIDTH
 
-    transition.update(0.06)  # 55% -> crosses midpoint
-    assert midpoint_calls == 1
+    live_surf.fill(new_color)
     transition.render(live_surf)
+    # Uncovered far side during Enter must still show the frozen old snapshot
+    uncovered_x = WINDOW_WIDTH - 10 if direction == "left_to_right" else 10
+    assert live_surf.get_at((uncovered_x, 120))[:3] == old_color
 
-    transition.update(0.15)  # 100% -> finished
+    # Finish Enter -> enters Hold at exact offset_x == 0 (100% full-screen coverage)
+    transition.update(0.15)
+    assert transition.phase == "hold"
+    assert transition.curtain_offset_x(WINDOW_WIDTH) == 0
+    assert load_calls == 0
+
+    # Phase 2 (Hold): executes on_load once fully covered and holds until hold_duration_s & ready
+    transition.update(0.05)
+    assert transition.phase == "hold"
+    assert transition.curtain_offset_x(WINDOW_WIDTH) == 0
+    assert transition.load_completed
+    assert load_calls == 1
+
+    live_surf.fill(new_color)
+    transition.render(live_surf)
+    # Both left and right regions are completely covered by the obsidian curtain during Hold
+    assert live_surf.get_at((10, 120))[:3] == COLOR_BG
+    assert live_surf.get_at((WINDOW_WIDTH - 10, 120))[:3] == COLOR_BG
+
+    # Even after hold_duration_s passes, curtain stays locked at 0 while is_ready() is False
+    transition.update(0.10)
+    assert transition.phase == "hold"
+    assert transition.curtain_offset_x(WINDOW_WIDTH) == 0
+    assert load_calls == 1
+
+    # Once background load finishes (is_ready -> True), Phase 3 (Exit) begins smoothly
+    is_ready = True
+    transition.update(0.10)  # 50% of exit
+    assert transition.phase == "exit"
+    mid_exit_offset = transition.curtain_offset_x(WINDOW_WIDTH)
+    if direction == "left_to_right":
+        assert 0 < mid_exit_offset < WINDOW_WIDTH
+    else:
+        assert -WINDOW_WIDTH < mid_exit_offset < 0
+
+    live_surf.fill(new_color)
+    transition.render(live_surf)
+    # Uncovered trailing side during Exit must reveal the newly loaded live scene
+    revealed_x = 10 if direction == "left_to_right" else WINDOW_WIDTH - 10
+    assert live_surf.get_at((revealed_x, 120))[:3] == new_color
+
+    # Finish Exit -> idle, on_load still called strictly once
+    transition.update(0.12)
     assert not transition.is_active
-    assert midpoint_calls == 1
+    assert transition.phase == "idle"
+    assert load_calls == 1
+
+
+def test_scene_transition_none_style_executes_immediately():
+    """The 'none' transition style runs on_load synchronously and never activates animation."""
+    cfg = TransitionConfig(style="none")
+    assert cfg.duration_s == 0.0
+    transition = SceneTransition(cfg)
+    calls = 0
+
+    def _on_load() -> None:
+        nonlocal calls
+        calls += 1
+
+    transition.start(None, _on_load)
+    assert not transition.is_active
+    assert transition.phase == "idle"
+    assert calls == 1
+
+
+def _assert_unified_three_phase_transition(
+    app: GriductiveApp,
+    expected_from: str,
+    expected_to: str,
+) -> None:
+    """Asserts that an active app transition completes Enter -> Hold -> Exit cleanly."""
+    cfg = app.scene_transition.config
+    assert cfg.style == "slide_curtain"
+    assert app.is_transitioning
+    assert app.scene_transition.phase == "enter"
+    assert app.screen_mode == expected_from
+
+    # Step 1: Enter (slide in until fully covered) — target scene has not swapped yet
+    app.update_animations(dt=cfg.enter_duration_s * 0.5)
+    assert app.is_transitioning
+    assert app.scene_transition.phase == "enter"
+    assert app.screen_mode == expected_from
+    app.render_frame(dt=0.0)
+
+    # Complete Enter -> enter Hold at exact full-screen cover (offset_x == 0)
+    app.update_animations(dt=cfg.enter_duration_s * 0.5)
+    assert app.is_transitioning
+    assert app.scene_transition.phase == "hold"
+    assert app.scene_transition.curtain_offset_x(WINDOW_WIDTH) == 0
+    app.render_frame(dt=0.0)
+
+    # Step 2: Hold — scene data loads underneath while curtain stays 100% covering viewport
+    app.update_animations(dt=cfg.hold_duration_s * 0.5)
+    assert app.is_transitioning
+    assert app.scene_transition.phase == "hold"
+    assert app.scene_transition.curtain_offset_x(WINDOW_WIDTH) == 0
+    assert app.screen_mode == expected_to
+    app.render_frame(dt=0.0)
+
+    # Finish Hold -> enter Exit (curtain MUST remain active and slide out smoothly!)
+    app.update_animations(dt=cfg.hold_duration_s * 0.5)
+    assert app.is_transitioning
+    assert app.scene_transition.phase == "exit"
+
+    # Step 3: Exit (slide out revealing new scene)
+    app.update_animations(dt=cfg.exit_duration_s * 0.5)
+    assert app.is_transitioning
+    assert app.scene_transition.phase == "exit"
+    assert app.scene_transition.curtain_offset_x(WINDOW_WIDTH) > 0
+    app.render_frame(dt=0.0)
+
+    # Complete Exit -> idle with new scene active
+    app.update_animations(dt=cfg.exit_duration_s * 0.6)
+    assert not app.is_transitioning
+    assert app.scene_transition.phase == "idle"
+    assert app.screen_mode == expected_to
 
 
 def test_full_navigation_flow_transitions_and_pause_menu():
-    """Tests Main Menu -> Selector -> Game -> Pause Menu (Continue / Selector / Main Menu)."""
+    """Tests unified 3-phase transitions across Menu <-> Selector <-> Game & Pause Menu."""
     app = _build_app(show_start_menu=True, transition_config=DEFAULT_TRANSITION_CONFIG)
     app.is_running = True
 
-    # 1. Start Menu -> START -> smooth transition -> Puzzle Selector
+    # 1. Start Menu -> START -> unified Enter/Hold/Exit -> Puzzle Selector
     assert app.screen_mode == "menu"
     app.handle_key_event(pygame.K_RETURN)
     assert app.is_transitioning
     # Inputs are safely ignored mid-transition
     app.handle_key_event(pygame.K_ESCAPE)
     assert app.is_running is True
+    _assert_unified_three_phase_transition(app, "menu", "selector")
 
-    # Halfway through 280 ms transition switches scene cleanly at midpoint
-    app.update_animations(dt=DEFAULT_TRANSITION_CONFIG.duration_s * 0.55)
-    assert app.screen_mode == "selector"
-    assert app.is_transitioning
-    app.update_animations(dt=DEFAULT_TRANSITION_CONFIG.duration_s * 0.55)
-    assert not app.is_transitioning
+    # 1b. Puzzle Selector -> BACK -> unified Enter/Hold/Exit -> Main Menu -> back to Selector
+    app.handle_key_event(pygame.K_ESCAPE)
+    _assert_unified_three_phase_transition(app, "selector", "menu")
+    app.handle_key_event(pygame.K_RETURN)
+    _assert_unified_three_phase_transition(app, "menu", "selector")
 
-    # 2. In Puzzle Selector: pick 4x4 puzzle (index 2) and click DEPLOY -> Game
+    # 2. Puzzle Selector -> DEPLOY 4x4 puzzle -> unified Enter/Hold/Exit -> Gameplay
+    # Regression guard: loading a puzzle inside Hold must NOT abort the Exit slide-out!
     app.handle_key_event(pygame.K_DOWN)
     app.handle_key_event(pygame.K_DOWN)
     assert app.puzzle_selector.selected_index == 2
     app.handle_click_event(app.puzzle_selector.btn_deploy_rect.center)
-    assert app.is_transitioning
-    app.finish_animations()
-    assert app.screen_mode == "game"
+    _assert_unified_three_phase_transition(app, "selector", "game")
     assert app.state is not None and app.state.n == 4
     assert app.active_puzzle_id == "sector_gamma_4x4"
 
@@ -244,33 +375,29 @@ def test_full_navigation_flow_transitions_and_pause_menu():
     assert not app.overlay.is_open
     assert app.screen_mode == "game"
 
-    # 3b. Pause -> PUZZLE SELECTOR transitions cleanly back to selector
+    # 3b. Gameplay (Pause) -> PUZZLE SELECTOR uses the same unified Enter/Hold/Exit transition
     app.handle_key_event(pygame.K_ESCAPE)
     assert app.overlay.active_kind == "pause_menu"
     app.handle_key_event(pygame.K_DOWN)
     assert app.overlay.pause_selected_action == "puzzle_selector"
     app.handle_key_event(pygame.K_RETURN)
-    assert app.is_transitioning
-    app.finish_animations()
-    assert app.screen_mode == "selector"
+    _assert_unified_three_phase_transition(app, "game", "selector")
     assert not app.overlay.is_open
 
-    # 3c. Selector -> DEPLOY -> Pause -> MAIN MENU transitions cleanly back to Main Menu
+    # 3c. Selector -> DEPLOY -> Pause -> MAIN MENU uses the same unified transition
     app.handle_key_event(pygame.K_RETURN)
     app.finish_animations()
     assert app.screen_mode == "game"
 
     app.handle_key_event(pygame.K_ESCAPE)
     app.handle_key_event(pygame.K_m)
-    assert app.is_transitioning
-    app.finish_animations()
-    assert app.screen_mode == "menu"
+    _assert_unified_three_phase_transition(app, "game", "menu")
     assert not app.overlay.is_open
 
-    # 4. Run multi-frame 60 FPS headless loop across an active transition
+    # 4. Run multi-frame 60 FPS headless loop across an active 3-phase transition
     app.handle_key_event(pygame.K_RETURN)
     assert app.is_transitioning
-    app.run(max_frames=25)
+    app.run(max_frames=35)
     assert not app.is_transitioning
     assert app.screen_mode == "selector"
 

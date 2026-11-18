@@ -283,7 +283,8 @@ Marathon's motion language is **digital-optical and mechanical**: fast ease-out 
 ### 6.1 Easing Primitives
 
 - **`ease_out_expo(t)`:** `1.0 if t >= 1.0 else 1.0 - 2 ** (-10 * t)` — crisp lock-on snaps (reticle movement, modal slide-in).
-- **`ease_out_cubic(t)`:** `1.0 - (1.0 - t) ** 3` — smooth controlled deceleration (card flip scale, highlight fade).
+- **`ease_out_cubic(t)`:** `1.0 - (1.0 - t) ** 3` — smooth controlled deceleration (card flip scale, highlight fade, transition curtain Enter slide-in).
+- **`ease_in_out_cubic(t)`:** `4 * t ** 3` (`t < 0.5`) / `1 - (-2 * t + 2) ** 3 / 2` (`t >= 0.5`) — smooth departure from stationary Hold and clean Exit slide-out without bounce.
 - **`quantized_step(t, steps)`:** `int(t * steps) / steps` — intentional retro-industrial stepped cadence (pixel-matrix loader, status blink).
 
 ### 6.2 Animation Catalog & Timing Budgets
@@ -299,7 +300,7 @@ Marathon's motion language is **digital-optical and mechanical**: fast ease-out 
 | **7. Auto Solve Pixel Matrix** | `is_auto_solving == True` | Continuous (`120 ms` tick) | Procedural `7×7` pixel-matrix emblem in the header updates on a quantized `120 ms` step clock, shifting 3 Acid Lime `#C8FF00` pixels through a deterministic geometric pattern (resembling a tactical processor heartbeat). |
 | **8. Button Hover / Active** | Mouse enter / click | `70 ms` (~4 frames) | Near-instant crisp fill & border inversion (no sluggish fade) to preserve responsive tactical HUD feel. |
 | **9. Modal Banner Wipe** | Puzzle Solved / Load / Pause / Confirm | `180 ms` (~11 frames) | Horizontal obsidian band unfolds vertically from center (`height 0 → target` via `ease_out_expo`) while diagonal stripes slide in `16px`. |
-| **10. Scene Transitions** | Menu ↔ Selector ↔ Gameplay | `280 ms` (~17 frames, configurable) | Modular strategy engine (`transitions.py`, `DEFAULT_TRANSITION_CONFIG`). Default `shutter_wipe` sweeps a diagonal-striped tactical shutter with a `2px` Acid Lime / Cyan optical leading edge (`ease_out_cubic`), swapping the scene cleanly at midpoint `t = 0.5`. Also ships pluggable `fade`, `slide_left`, `scanline_wipe`, and `none` styles for easy customization. |
+| **10. Scene Transitions** | Menu ↔ Selector ↔ Gameplay | `450 ms` (`180 ms` Enter + `90 ms` Hold + `180 ms` Exit, configurable) | Unified 3-phase full-screen `slide_curtain` engine (`transitions.py`, `DEFAULT_TRANSITION_CONFIG`, plus `none` instant mode): (1) **Enter:** rigid full-screen matte obsidian `#0B0C0E` panel with `3px` Acid Lime edge rails, corner `+` crosshairs, and centered `GRIDUCTIVE // TRANSFER` + `7×7` pixel-matrix emblem slides in (`ease_out_cubic`, `-W → 0`) until covering 100% of the viewport; (2) **Hold:** stays locked at `offset_x = 0` while the target scene / puzzle loads and initializes underneath (optionally waiting on `is_ready`); (3) **Exit:** once loading completes, the same full-screen panel continues sliding out in the same direction (`ease_in_out_cubic`, `0 → +W`) to reveal the newly settled live scene. |
 
 ### 6.3 Determinism & Test Compatibility
 
@@ -322,7 +323,7 @@ All six phases of this design system are implemented and verified in `Source/gri
 3. **Component Architecture (`menu.py`, `puzzle_selector.py`, `transitions.py`, `controls.py`, `board.py`, `verdict_panel.py`, `overlays.py`, `app.py`):**
    - `menu.py`: Full-viewport Graphic Realism Start Menu with Swiss-poster `GRIDUCTIVE // SOLVER` identity, Editorial Serif tagline, `START` (Acid Lime CTA) & `EXIT` (crimson-accented control) with `120 ms` reticle lock-on snap, `180 ms` intro wipe & stripe slide, decorative `3×3` blueprint schematic, and readiness telemetry.
    - `puzzle_selector.py`: Full-viewport Puzzle Archive Selector browsing ADR-003 JSON puzzles from `Source/griductive/core/puzzles/` with `DEPLOY`/`BACK` controls, `120 ms` reticle snap, and dynamic `N×N` wireframe dossier preview.
-   - `transitions.py`: Modular pluggable scene transition engine (`shutter_wipe`, `fade`, `slide_left`, `scanline_wipe`, `none`) driving smooth transitions across `menu ↔ selector ↔ game`.
+   - `transitions.py`: Unified 3-phase full-screen `slide_curtain` (`Enter → Hold → Exit`) scene transition engine (plus `none`) driving identical transitions across `menu ↔ selector ↔ game` and Pause navigation.
    - `controls.py`: Acid Lime `AUTO SOLVE` CTA, tactical `HINT`, inverted keycaps, quantized `120 ms` pixel-matrix loader, bottom header ticker.
    - `board.py`: Top semantic color bands on revealed cards, face-down `+` crosshair slots, `120 ms` reticle lock-on snap, `160 ms` cyan scan-in for `Clue.region_cells`, `260 ms` card flip with midpoint optical flash seam and `200 ms` proof pulse.
    - `verdict_panel.py` & `app.py`: Split silver telemetry rows, Editorial Serif character title, adjacent dual verdict buttons, distinct `NOT_PROVABLE` vs `CONTRADICTED` feedback animations, Arrow/`Shift+WASD` grid navigation, and bottom utility bar.
