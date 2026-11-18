@@ -23,17 +23,19 @@ from griductive.gui.theme import (
     BOTTOM_BAR_HEIGHT,
     CARD_CORNER_RADIUS,
     COLOR_ACCENT_CYAN,
+    COLOR_ACCENT_LIME,
     COLOR_BG,
     COLOR_FOOTER_BG,
     COLOR_GRID_CROSSHAIR,
     COLOR_INK_DARK,
     COLOR_INVERT_BG,
-    COLOR_SURFACE,
     COLOR_SURFACE_BORDER,
-    COLOR_TEXT_ACCENT,
+    COLOR_SURFACE_ELEVATED,
+    COLOR_SURFACE_INSPECTOR,
     COLOR_TEXT_MUTED,
-    COLOR_TEXT_PRIMARY,
     COLOR_TEXT_SECONDARY,
+    COLOR_VALUE_CHIP_BG,
+    CONTROL_CORNER_RADIUS,
     FPS,
     HEADER_HEIGHT,
     INSPECTOR_PANEL_WIDTH,
@@ -94,7 +96,8 @@ class GriductiveApp:
         )
 
         self.board_renderer = BoardRenderer(pygame.Rect(40, 88, 740, 628))
-        self.verdict_panel = VerdictPanel(pygame.Rect(800, 184, INSPECTOR_PANEL_WIDTH, 524))
+        self.telemetry_row_rects = self._build_telemetry_row_rects()
+        self.verdict_panel = VerdictPanel(pygame.Rect(800, 212, INSPECTOR_PANEL_WIDTH, 496))
         self.controls_bar = ControlsBar(pygame.Rect(0, 0, WINDOW_WIDTH, HEADER_HEIGHT))
 
         self.selected_cell: Cell | None = None
@@ -105,10 +108,27 @@ class GriductiveApp:
         self.hint_message: str | None = None
         self.is_auto_solving: bool = False
 
-        # Bundled Graphic Realism typography (with SysFont fallback)
+        # Bundled Graphic Realism display font for empty-state placeholder
         self._font_title = load_font("display", 22)
-        self._font_subtitle = load_font("mono", 11)
-        self._font_stats = load_font("mono_bold", 12)
+
+    def _build_telemetry_row_rects(self) -> dict[str, tuple[pygame.Rect, pygame.Rect]]:
+        """Computes left (65% label) and right (35% silver value chip) rects for telemetry rows."""
+        panel = self.side_panel_rect
+        pad_x = 12
+        row_w = panel.width - pad_x * 2
+        left_w = int(row_w * 0.65)
+        right_w = row_w - left_w
+        row_h = 24
+        row_gap = 4
+        start_y = panel.y + 30
+
+        rows: dict[str, tuple[pygame.Rect, pygame.Rect]] = {}
+        for idx, key in enumerate(("SOLVED", "UNSOLVED", "CLUES")):
+            y = start_y + idx * (row_h + row_gap)
+            left_rect = pygame.Rect(panel.x + pad_x, y, left_w, row_h)
+            right_rect = pygame.Rect(left_rect.right, y, right_w, row_h)
+            rows[key] = (left_rect, right_rect)
+        return rows
 
     def set_state(self, state: PublicState) -> None:
         """Updates the displayed PublicState."""
@@ -506,10 +526,17 @@ class GriductiveApp:
         pygame.draw.rect(self.screen, COLOR_ACCENT_CYAN, pip_rect)
 
     def _render_side_panel(self) -> None:
-        """Draws right-hand informational status telemetry and verdict panel."""
+        """Draws the floating Obsidian Inspector card, telemetry split-rows, and verdict panel."""
         assert self.state is not None
         panel_rect = self.side_panel_rect
-        pygame.draw.rect(self.screen, COLOR_SURFACE, panel_rect, border_radius=CARD_CORNER_RADIUS)
+
+        # Floating Obsidian Inspector container (#101218, 1px hairline, corner registration ticks)
+        pygame.draw.rect(
+            self.screen,
+            COLOR_SURFACE_INSPECTOR,
+            panel_rect,
+            border_radius=CARD_CORNER_RADIUS,
+        )
         pygame.draw.rect(
             self.screen,
             COLOR_SURFACE_BORDER,
@@ -517,47 +544,93 @@ class GriductiveApp:
             width=1,
             border_radius=CARD_CORNER_RADIUS,
         )
+        draw_crosshairs(
+            self.screen,
+            panel_rect,
+            inset=7,
+            size=6,
+            color=COLOR_GRID_CROSSHAIR,
+        )
 
-        # Telemetry title
-        panel_title = self._font_stats.render("GAME TELEMETRY", True, COLOR_TEXT_ACCENT)
-        self.screen.blit(panel_title, (panel_rect.x + 14, panel_rect.y + 12))
+        font_eyebrow = load_font("mono_bold", 10)
+        font_row_lbl = load_font("mono_bold", 10)
+        font_row_val = load_font("mono_bold", 11)
 
-        # Metrics from PublicState
+        # Top inspector header line: live Acid Lime pip + DOSSIER // INSPECTOR + grid size
+        header_cy = panel_rect.y + 17
+        pygame.draw.rect(
+            self.screen,
+            COLOR_ACCENT_LIME,
+            pygame.Rect(panel_rect.x + 12, header_cy - 2, 4, 4),
+        )
+        title_surf = font_eyebrow.render("DOSSIER // INSPECTOR", True, COLOR_TEXT_SECONDARY)
+        self.screen.blit(
+            title_surf,
+            title_surf.get_rect(midleft=(panel_rect.x + 21, header_cy)),
+        )
+        grid_surf = font_eyebrow.render(f"{self.state.n}x{self.state.n}", True, COLOR_TEXT_MUTED)
+        self.screen.blit(
+            grid_surf,
+            grid_surf.get_rect(midright=(panel_rect.right - 12, header_cy)),
+        )
+
+        # PublicState metrics rendered as two-tone split rows (#1A1D25 left | #B8BDC7 silver right)
         total_cells = self.state.n * self.state.n
         proved_cnt = len(self.state.proved)
         unsolved_cnt = len(self.state.unsolved)
         revealed_cnt = len(self.state.revealed)
 
-        m1_lbl = self._font_subtitle.render("Grid:", True, COLOR_TEXT_MUTED)
-        m1_val = self._font_stats.render(f"{self.state.n}x{self.state.n}", True, COLOR_TEXT_PRIMARY)
-        self.screen.blit(m1_lbl, (panel_rect.x + 14, panel_rect.y + 36))
-        self.screen.blit(m1_val, (panel_rect.x + 56, panel_rect.y + 35))
+        telemetry_values = (
+            ("SOLVED", f"{proved_cnt:02d} / {total_cells:02d}"),
+            ("UNSOLVED", f"{unsolved_cnt:02d}"),
+            ("CLUES", f"{revealed_cnt:02d}"),
+        )
 
-        m2_lbl = self._font_subtitle.render("Proved:", True, COLOR_TEXT_MUTED)
-        m2_val = self._font_stats.render(f"{proved_cnt}/{total_cells}", True, COLOR_TEXT_PRIMARY)
-        self.screen.blit(m2_lbl, (panel_rect.x + 128, panel_rect.y + 36))
-        self.screen.blit(m2_val, (panel_rect.x + 188, panel_rect.y + 35))
+        for label, value in telemetry_values:
+            left_rect, right_rect = self.telemetry_row_rects[label]
+            full_row = left_rect.union(right_rect)
 
-        m3_lbl = self._font_subtitle.render("Clues:", True, COLOR_TEXT_MUTED)
-        m3_val = self._font_stats.render(str(revealed_cnt), True, COLOR_TEXT_PRIMARY)
-        self.screen.blit(m3_lbl, (panel_rect.x + 14, panel_rect.y + 60))
-        self.screen.blit(m3_val, (panel_rect.x + 64, panel_rect.y + 59))
+            pygame.draw.rect(
+                self.screen,
+                COLOR_SURFACE_ELEVATED,
+                left_rect,
+                border_top_left_radius=CONTROL_CORNER_RADIUS,
+                border_bottom_left_radius=CONTROL_CORNER_RADIUS,
+            )
+            pygame.draw.rect(
+                self.screen,
+                COLOR_VALUE_CHIP_BG,
+                right_rect,
+                border_top_right_radius=CONTROL_CORNER_RADIUS,
+                border_bottom_right_radius=CONTROL_CORNER_RADIUS,
+            )
+            pygame.draw.rect(
+                self.screen,
+                COLOR_SURFACE_BORDER,
+                full_row,
+                width=1,
+                border_radius=CONTROL_CORNER_RADIUS,
+            )
 
-        m4_lbl = self._font_subtitle.render("Unsolved:", True, COLOR_TEXT_MUTED)
-        m4_val = self._font_stats.render(str(unsolved_cnt), True, COLOR_TEXT_PRIMARY)
-        self.screen.blit(m4_lbl, (panel_rect.x + 128, panel_rect.y + 60))
-        self.screen.blit(m4_val, (panel_rect.x + 204, panel_rect.y + 59))
+            lbl_surf = font_row_lbl.render(label, True, COLOR_TEXT_SECONDARY)
+            self.screen.blit(
+                lbl_surf,
+                lbl_surf.get_rect(midleft=(left_rect.x + 8, left_rect.centery)),
+            )
+            val_surf = font_row_val.render(value, True, COLOR_INK_DARK)
+            self.screen.blit(val_surf, val_surf.get_rect(center=right_rect.center))
 
-        # Divider line
+        # Structural 1px divider between telemetry rows and Selected Dossier / VerdictPanel
+        divider_y = panel_rect.y + 120
         pygame.draw.line(
             self.screen,
             COLOR_SURFACE_BORDER,
-            (panel_rect.x + 10, panel_rect.y + 88),
-            (panel_rect.right - 10, panel_rect.y + 88),
+            (panel_rect.x + 12, divider_y),
+            (panel_rect.right - 12, divider_y),
             width=1,
         )
 
-        # Render verdict submission controls & refusal feedback
+        # Render Selected Dossier Inspector, adjacent verdict bar & terminal feedback log
         mouse_pos = pygame.mouse.get_pos()
         self.verdict_panel.render(self.screen, self.state, mouse_pos)
 
