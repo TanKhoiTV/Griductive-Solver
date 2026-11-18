@@ -252,9 +252,9 @@ Marathon's motion language is **digital-optical and mechanical**: fast ease-out 
 
 | Animation | Trigger | Duration (60 FPS) | Visual Mechanics in Pygame |
 | :--- | :--- | :--- | :--- |
-| **1. Card Reveal Flip** | `ACCEPTED` verdict or `Auto Solve` step diffs `state.revealed` | `260 ms` (~16 frames) | Horizontal scale squeeze `abs(1.0 - 2.0 * ease_out_cubic(t))` around card center. At `t = 0.5`, swap from face-down to face-up and render a **2-frame vertical `3px` stark white / Acid Lime optical flash seam** at the card centerline. |
-| **2. Reticle Lock-On Snap** | Clicking a new board cell or pressing arrow keys | `120 ms` (~7 frames) | The 4-corner bracket reticle `(x, y, w, h)` interpolates via `ease_out_expo` from the previous cell rect to the new cell rect while contracting inward from `+6px` overshoot padding to `+2px` locked snugness. |
-| **3. Clue Region Scan-In** | Selecting a revealed card with `Clue.region_cells` | `160 ms` entry + `1.8 s` loop | Cyan perimeter outline fades `0 → 255` while a crisp `1px` horizontal cyan scanline sweeps top-to-bottom once across each highlighted cell. Idle state gently breathes border alpha between `185` and `255` (`sin` wave). |
+| **1. Card Reveal Flip** | `ACCEPTED` verdict or `Auto Solve` step diffs `state.revealed` | `260 ms` (~16 frames) | Horizontal scale squeeze (`flip_scale(t)`: smooth quadratic compression `1.0 → 0.0` over `0.0..0.5`, then `ease_out_cubic` unfold `0.0 → 1.0` over `0.5..1.0`) around card center. At `t = 0.5`, swap from face-down to face-up and render a **2-frame vertical `3px` stark white / Acid Lime optical flash seam** at the card centerline. |
+| **2. Reticle Lock-On Snap** | Clicking a new board cell or pressing arrow keys | `120 ms` (~7 frames) | The 4-corner bracket reticle `(x, y, w, h)` interpolates via `ease_out_expo` from the previous cell rect to the new cell rect while contracting inward from `+6px` overshoot padding to `+2px` locked snugness (initial selection from `None` locks immediately at `+2px`). |
+| **3. Clue Region Scan-In** | Selecting a revealed card with `Clue.region_cells` | `160 ms` entry + `1.8 s` loop | Crisp `1px` outer cyan frame appears immediately while a `1px` horizontal cyan scanline sweeps top-to-bottom across each highlighted cell, painting the translucent cyan wash and inner border fade `0 → 255` behind it. Idle state gently breathes border alpha between `185` and `255` (`sin` wave). |
 | **4. Accepted Proof Pulse** | `Verdict.ACCEPTED` | `200 ms` (~12 frames) | `1px` Signal Mint perimeter ring expands `0 → 6px` outward from the proved card while fading `255 → 0`, synchronized with the start of the Card Reveal Flip. |
 | **5. Refusal — `NOT_PROVABLE`** | `Verdict.NOT_PROVABLE` | `220 ms` (~13 frames) | Subtle Hazard Amber border flash (`255 → 140 → 255`) on the feedback card and selected cell — **no shake**, visually distinguishing "insufficient proof" from a hard logical error. |
 | **6. Refusal — `CONTRADICTED`** | `Verdict.CONTRADICTED` | `240 ms` (~14 frames) | Damped horizontal micro-shake (`dx = sin(t * 6π) * 5 * (1 - t)`) applied to the `VerdictFeedback` card + a brief `140 ms` Signal Crimson flash on the selected card border. |
@@ -264,7 +264,7 @@ Marathon's motion language is **digital-optical and mechanical**: fast ease-out 
 
 ### 6.3 Determinism & Test Compatibility
 
-- All animations advance via explicit `update_animations(dt_or_step)` calls and respect `finish_animations()` so existing unit tests (`tests/test_gui_card_reveal.py`, `tests/test_gui_board.py`) remain 100% deterministic and fast.
+- All easing curves, timing budgets, and effect curves live in `Source/griductive/gui/fx.py` with zero wall-clock dependencies; every component advances via explicit `update_animations(dt)` calls and respects `finish_animations()` so existing unit tests (`tests/test_gui_card_reveal.py`, `tests/test_gui_board.py`, `tests/test_gui_fx_animations.py`) remain 100% deterministic and fast.
 - Card flips continue to use the **single reveal path** (ADR-009): animations trigger strictly by diffing `PublicState.revealed`.
 
 ---

@@ -32,6 +32,7 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | `Source/griductive/gui/clue_view.py` | Multi-line text formatter for revealed `Clue` objects (`format_clue_text()`). |
 | `Source/griductive/gui/theme.py` | Centralized window config, Graphic Realism color tokens, layout constants, and cached `load_font()` loader with `SysFont` fallback. |
 | `Source/griductive/gui/primitives.py` | Procedural Pygame drawing helpers (`draw_crosshair`, `draw_crosshairs`, `draw_reticle`, `draw_keycap`, `draw_diagonal_stripes`, `draw_pixel_loader`). |
+| `Source/griductive/gui/fx.py` | Deterministic 60 FPS mechanical-optical animation helpers: easing (`ease_out_expo`, `ease_out_cubic`, `quantized_step`), interpolation, card-flip/flash seam, shake, amber pulse, and breathing math. |
 | `Source/griductive/gui/assets/fonts/` | Bundled static Google Font `.ttf` files (5 families, 11 weights) wired into `theme.load_font()`. |
 | `Source/main.py` | Playable application entry point; currently wires `GriductiveApp` with `build_demo_puzzle()`, `DemoEngine`, and `DemoAgent`. |
 | `DESIGN.md` | Visual design system (Graphic Realism theme, color tokens, bundled fonts, UI specs, and 60 FPS animations). |
@@ -42,6 +43,7 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | `tests/test_gui_card_reveal.py` | Tests single reveal path, flip animation progression, and zero reveals on rejected verdicts. |
 | `tests/test_gui_clue_highlight.py` | Tests `Clue.region_cells` highlighting across binary/counting/fact clues and Boundary 4 grammar isolation. |
 | `tests/test_gui_controls.py` | Tests Load, Restart, Hint, and Auto Solve buttons, keyboard shortcuts, and state resets. |
+| `tests/test_gui_fx_animations.py` | Tests Phase 5 `fx.py` easing/math, midpoint flash seam & proof pulse, 120 ms reticle lock-on snap, 160 ms clue scan-in & 1.8 s breathing, refusal micro-feedback, 120 ms pixel-matrix clock, and 70 ms hover transitions. |
 
 ---
 
@@ -99,16 +101,17 @@ Main orchestrator owning the Pygame window, event loop, and sub-components.
     - `set_state(state)` — updates displayed `PublicState` and captures initial baseline if unset.
     - `select_cell(cell)` — selects a card, syncs `verdict_panel`, and sets `highlight_cells` to `set(clue.region_cells)` if revealed or `{cell}` otherwise.
     - `select_clue(clue)` — directly selects a revealed `Clue` and highlights `clue.region_cells`.
-    - `submit_verdict(cell, status) -> VerdictResult | None` — calls `engine.submit_verdict(cell, status)`, refreshes `PublicState`, triggers `board_renderer.trigger_card_flip()` for newly revealed cells, and updates `verdict_panel` feedback.
+    - `submit_verdict(cell, status) -> VerdictResult | None` — calls `engine.submit_verdict(cell, status)`, refreshes `PublicState`, triggers `board_renderer.trigger_card_flip()` for newly revealed cells (plus synchronized proof pulse) or `board_renderer.trigger_cell_refusal()` on `NOT_PROVABLE` / `CONTRADICTED`, and updates `verdict_panel` feedback.
     - `on_auto_solve_step(step, new_state)` — callback handler for Auto Solve; diffs `new_state.revealed` to trigger flip animations and focuses the proved cell.
-    - `load_puzzle(puzzle_source=None)` — stops Auto Solve, loads a new `PublicState` (or delegates to `engine.load_puzzle` / `engine.load`), and clears selections, highlights, feedback, and animations.
-    - `restart()` — stops Auto Solve, resets engine or restores `_initial_state`, and clears all UI traces.
+    - `load_puzzle(puzzle_source=None)` — stops Auto Solve, loads a new `PublicState` (or delegates to `engine.load_puzzle` / `engine.load`), and clears selections, highlights, feedback, and all active animations via `finish_animations()`.
+    - `restart()` — stops Auto Solve, resets engine or restores `_initial_state`, and clears all UI traces and animations via `finish_animations()`.
     - `request_hint()` — queries `agent.hint(state)` (supports tuple, dataclass with `outcome`/`cell`/`forced_cell`, or dict), highlights the forced cell without modifying game state, and sets `hint_message`.
     - `step_auto_solve() -> bool` — advances one solver step via `solver.step(...)`.
     - `start_auto_solve()` / `stop_auto_solve()` — spawns a daemon `threading.Thread` invoking `solver.solve(state, on_step=...)` (falls back to `step_auto_solve()` if only `step` exists).
+    - `update_animations(dt=1/FPS, mouse_pos=None)` / `finish_animations()` — deterministically advances or completes active animations across `controls_bar`, `verdict_panel`, and `board_renderer`.
   - **Rendering & Loop:**
-    - `render_frame()`, `_build_board_meta()`, `_build_telemetry_row_rects()`, `_render_header()`, `_render_side_panel()`, `_render_bottom_bar()`, `_render_empty_state()`
-    - `run(max_frames=None)` — processes `QUIT`, `KEYDOWN`, and left-click `MOUSEBUTTONDOWN` events, renders each frame, and ticks `FPS`.
+    - `render_frame(dt=None)`, `_build_board_meta()`, `_build_telemetry_row_rects()`, `_render_header(mouse_pos=None)`, `_render_side_panel(mouse_pos=None)`, `_render_bottom_bar()`, `_render_empty_state()`
+    - `run(max_frames=None)` — processes `QUIT`, `KEYDOWN`, and left-click `MOUSEBUTTONDOWN` events, passes clamped frame `dt` to `render_frame(dt=...)`, and ticks `FPS`.
 - **Helper `launch_gui(state=None, engine=None, agent=None)`** — instantiates `GriductiveApp` and calls `run()`.
 
 ### 4.3 `Source/griductive/gui/board.py`
@@ -119,16 +122,20 @@ Renders the $N \times N$ board, axes, cards, highlights, and flip animations pur
     - `calculate_layout(n)` — computes `pygame.Rect` for every cell (`A1`..`<Col><Row>`) within `self.bounds`, accounting for `GRID_HEADER_SIZE` and `CARD_PADDING`.
     - `cell_at(pos) -> Cell | None` — returns the cell under screen coordinates `pos`.
     - `get_cell_rect(cell) -> pygame.Rect | None` — returns the cached rect for a cell.
-  - **Flip Animations:**
-    - `trigger_card_flip(cell)` — registers cell animation at progress `0.0`.
+  - **60 FPS Mechanical-Optical Animations (`DESIGN.md` §6):**
+    - `trigger_card_flip(cell)` — initiates the `260 ms` card flip (`flip_scale` horizontal squeeze + 2-frame `3px` Acid Lime / stark white optical flash seam at midpoint `0.5`) and synchronized `200 ms` expanding `1px` Signal Mint proof pulse (`0 → 6px`).
+    - `trigger_proof_pulse(cell)` / `is_proof_pulsing(cell) -> bool` — triggers or queries the `200 ms` Signal Mint proof pulse ring.
+    - `trigger_cell_refusal(cell, verdict)` / `is_cell_refusal_animating(cell) -> bool` — triggers `220 ms` Hazard Amber border pulse (`NOT_PROVABLE`, no shake) or `140 ms` Signal Crimson card border flash (`CONTRADICTED`).
     - `is_card_flipping(cell) -> bool` — checks whether a cell is currently flipping.
-    - `update_animations(step=0.08)` — advances animation progress (`0.0 → 1.0`); switches from face-down to face-up at midpoint `0.5` with horizontal scale squeeze `abs(1.0 - 2.0 * progress)`.
-    - `finish_animations()` — immediately clears active animations.
+    - `is_reticle_snapping() -> bool` / `get_reticle_state() -> tuple[Rect | None, int, float]` — tracks `120 ms` `ease_out_expo` reticle lock-on snap with `+6px → +2px` inward padding contraction (locks immediately on initial selection from `None`).
+    - `clue_scan_progress` / `is_clue_scanning() -> bool` / `clue_border_alpha() -> int` — tracks `160 ms` top-to-bottom Electric Cyan scanline sweep on `Clue.region_cells` entry followed by a `1.8 s` sinusoidal border breathing loop (`185..255`).
+    - `update_animations(step=None, dt=None)` — deterministically advances all active board animations (supports legacy normalized flip `step` or `dt` in seconds, defaulting to `1.0 / FPS`).
+    - `finish_animations()` — immediately completes/clears all active board animations.
   - **Static Inspection Helpers:**
     - `is_cell_revealed(cell, state) -> bool`
     - `get_revealed_clue(cell, state) -> Clue | None`
   - **Rendering:**
-    - `render(surface, state, highlight_cells=None, selected_cell=None, hint_cell=None, clue_source_cell=None)` — recalculates layout, draws tracked axes and cards, renders stark white `draw_reticle()` around `selected_cell` on top of cards/gutters, then ticks `update_animations()`.
+    - `render(surface, state, highlight_cells=None, selected_cell=None, hint_cell=None, clue_source_cell=None, advance_animations=True, dt=None)` — recalculates layout, draws tracked axes, cards, refusal overlays, expanding proof pulses, and the animated stark white `draw_reticle()`, then optionally ticks `update_animations(dt=dt)`.
     - `_render_headers(surface, n, selected_cell=None)` — draws tracked `JetBrains Mono` column letters (`A..`) and row numbers (`1..N`) with centered `4px` axis ticks; highlights the active column/row matching `selected_cell` in chalk white with an Acid Lime tick.
     - `_render_card(...)` — responsive typography across 3×3, 4×4, and 5×5 grids:
       - *Face-Down (`UNSOLVED`):* matte `#151820` body, coordinate + `[?]` top strip, character name & uppercase profession, recessed `#101218` `[ CLASSIFIED ]` slot with centered subtle `+` crosshair watermark (zero hidden-status leaks).
@@ -151,7 +158,8 @@ Renders the Selected Dossier Inspector, adjacent dual verdict action bar, and st
     - *Selected Dossier Inspector:* Electric Cyan `TARGET // CELL <COORD>` eyebrow, `Playfair Display` `24px` editorial serif character name, tracked uppercase `JetBrains Mono` profession, and public status pill (`UNSOLVED`, `INNOCENT`, `CRIMINAL` — Boundary 4).
     - *Adjacent Dual Verdict Action Bar:* `[I] INNOCENT` (Signal Mint) and `[C] CRIMINAL` (Signal Crimson) buttons with embedded inverted keycaps, dark-tinted rest fills, solid color inversion on hover, and muted disabled styling for proved/unselected states.
     - *Structured `VerdictFeedback` Terminal Card:* Solid `22px` colored status header (with diagonal amber hatch accent & `5px` hazard stripe rail for `NOT_PROVABLE`), pitch-black `#0D0E12` monospace explanation body, and tinted semantic badge footer.
-  - Methods: `set_selected_cell(cell)`, `set_feedback(feedback)`, `create_feedback(cell, character_name, status, result)`, `handle_click(pos, is_unsolved)`, `handle_key(key, is_unsolved)`, `render(surface, state, mouse_pos)`.
+  - Methods: `set_selected_cell(cell)`, `set_feedback(feedback)`, `create_feedback(cell, character_name, status, result)`, `handle_click(pos, is_unsolved)`, `handle_key(key, is_unsolved)`, `update_animations(dt=1/FPS, mouse_pos=None, can_submit=None)`, `finish_animations()`, `is_feedback_animating()`, `feedback_shake_offset()`, `feedback_border_alpha()`, `hover_progress(key)`, `render(surface, state, mouse_pos)`.
+  - Micro-animations (`DESIGN.md` §6): `220 ms` Hazard Amber border pulse (`255 → 140 → 255`, zero shake) on `NOT_PROVABLE`; `240 ms` damped horizontal micro-shake (`sin(t * 6π) * 5 * (1 - t)`) on `CONTRADICTED`; `70 ms` crisp hover transitions on `[I] INNOCENT` and `[C] CRIMINAL` (instant snap when rendered without `update_animations()`).
   - Private render helpers: `_render_selected_details`, `_render_status_row`, `_render_action_buttons`, `_draw_verdict_button`, `_render_feedback_box`, `_render_feedback_header_label`, `_render_wrapped_text`.
 
 ### 4.5 `Source/griductive/gui/controls.py`
@@ -161,9 +169,10 @@ Renders and dispatches the Graphic Realism top `74px` HUD header, four mandatory
   - Regions: `main_bar_rect` (upper `52px` obsidian bar) and `ticker_rect` (lower `22px` monochrome ticker strip).
   - Left identity cluster: `GRIDUCTIVE` (`Barlow Condensed ExtraBold`) + `// SOLVER` (`JetBrains Mono`), `6×6 px` Acid Lime status pip, and compact board/KB metadata pill.
   - Right action button rects (`34px` height, `8px` spacing, `2px` radius, integrated keycap badges):
-    - `btn_load_rect` (`94px`) & `btn_restart_rect` (`116px`) — dark slate with chalk-white border & keycap inversion on hover.
-    - `btn_hint_rect` (`92px`) — Electric Cyan tactical outlined button inverting solid cyan on hover.
-    - `btn_autosolve_rect` (`152px`) — hero solid Acid Lime `#C8FF00` CTA with dark ink; flips to obsidian fill with pulsing Lime border, inline `7×7` `draw_pixel_loader()`, and `SOLVING...` when active.
+    - `btn_load_rect` (`94px`) & `btn_restart_rect` (`116px`) — dark slate with chalk-white border & keycap inversion on hover (`70 ms` transition when driven).
+    - `btn_hint_rect` (`92px`) — Electric Cyan tactical outlined button inverting solid cyan on hover (`70 ms` transition when driven).
+    - `btn_autosolve_rect` (`152px`) — hero solid Acid Lime `#C8FF00` CTA with dark ink; flips to obsidian fill with quantized pulsing Lime border, inline `7×7` `draw_pixel_loader()`, and `SOLVING...` driven by a deterministic `120 ms` step clock when active.
+  - Animation API: `loader_phase` property, `hover_progress(key)`, `update_animations(dt=1/FPS, mouse_pos=None, is_solving=False)`, `finish_animations()`.
   - `handle_click(pos) -> str | None` — returns `'load'`, `'restart'`, `'hint'`, `'auto_solve'`, or `None`.
   - `handle_key(key) -> str | None` — maps keyboard shortcuts to the same action strings.
   - `render(surface, mouse_pos, is_solving=False, status_message=None, board_meta=None, loader_phase=None)` — renders header, identity cluster, four controls, and ticker strip (`> ...`).
@@ -198,7 +207,14 @@ Procedural Graphic Realism Pygame drawing helpers (zero external bitmap sprites)
 - `draw_diagonal_stripes(surface, rect, stripe_color=..., bg_color=..., stride=16, stripe_width=6, offset=0)` — clipped `45°` matte diagonal stripes preserving the surface's previous clip rect.
 - `draw_pixel_loader(surface, pos, phase=0, grid_size=7, pixel_size=3, gap=1, ...)` — procedural `7×7` pixel-matrix activity emblem with deterministic Acid Lime orbital heartbeat.
 
-### 4.9 `Source/griductive/gui/assets/fonts/`
+### 4.9 `Source/griductive/gui/fx.py`
+Deterministic 60 FPS mechanical-optical animation math and timing budgets (`DESIGN.md` §6):
+- **Timing Constants (seconds):** `FLIP_DURATION_S=0.260`, `PROOF_PULSE_DURATION_S=0.200`, `RETICLE_SNAP_DURATION_S=0.120`, `CLUE_SCAN_DURATION_S=0.160`, `CLUE_BREATHE_PERIOD_S=1.800`, `REFUSAL_NOT_PROVABLE_DURATION_S=0.220`, `REFUSAL_CONTRADICTED_DURATION_S=0.240`, `REFUSAL_CARD_FLASH_DURATION_S=0.140`, `AUTO_SOLVE_TICK_S=0.120`, `HOVER_DURATION_S=0.070`, `MODAL_WIPE_DURATION_S=0.180`.
+- **Easing & Quantization:** `clamp01(t)`, `ease_out_expo(t)`, `ease_out_cubic(t)`, `quantized_step(t, steps)`.
+- **Interpolation & Motion:** `lerp(a, b, t)`, `lerp_color(c1, c2, t)`, `lerp_rect(r1, r2, t)`, `step_towards(current, target, max_delta)`.
+- **Effect Curves:** `flip_scale(t)`, `is_flip_flash_frame(t)`, `damped_shake_offset(t)`, `amber_pulse_alpha(t)`, `breathing_alpha(elapsed_s)`.
+
+### 4.10 `Source/griductive/gui/assets/fonts/`
 Static `.ttf` font assets bundled for the Graphic Realism visual design system (`DESIGN.md`, Section 3.2) and loaded through `theme.load_font()`:
 - **Tech Display:** `Oxanium-SemiBold.ttf`, `Oxanium-Bold.ttf`
 - **Condensed Wordmark:** `BarlowCondensed-Bold.ttf`, `BarlowCondensed-ExtraBold.ttf`
@@ -255,3 +271,4 @@ The GUI depends only on the frozen core data structures:
 | `tests/test_gui_card_reveal.py` | Single reveal path on manual play & Auto Solve, zero reveals on rejected verdicts, card-flip animation progression (`0.0 → 1.0`), no duplicate reveals, Boundary 4 check. |
 | `tests/test_gui_clue_highlight.py` | Region highlighting for binary, counting, and fact clues; `select_clue` direct API; unrevealed card protection; deselection; Electric Cyan region & Acid Lime clue-source pip render verification; no grammar parsing in GUI. |
 | `tests/test_gui_controls.py` | Hit-testing & shortcuts for all 4 controls, clean restart with no residual trace, hint surfacing (forced & stalled/unknown), Auto Solve stepping, puzzle load reset, 74px header/hover/loader/ticker rendering, 32px bottom bar & workspace geometry, Boundary 4 check. |
+| `tests/test_gui_fx_animations.py` | `fx.py` easing/quantization/interpolation/effect curves, 260 ms card flip midpoint flash seam & 200 ms Signal Mint proof pulse, 120 ms reticle lock-on snap & padding contraction, 160 ms clue scan-in & 1.8 s breathing loop, `NOT_PROVABLE` amber pulse vs `CONTRADICTED` damped shake & card flash, 120 ms pixel-matrix step clock, 70 ms hover transitions, `app.restart()` animation reset, and Boundary 4 isolation. |

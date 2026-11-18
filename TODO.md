@@ -104,17 +104,17 @@ Upgrade the right sidebar into a high-contrast tactical dossier inspector with u
 
 Add snappy, deterministic, digital-optical animations (zero cartoony bounce) while keeping tests fast and deterministic.
 
-- [ ] **Create `Source/griductive/gui/fx.py` *(or helper module)***
-  - [ ] Implement `ease_out_expo(t)`, `ease_out_cubic(t)`, and `quantized_step(t, steps)`.
-- [ ] **Implement Animation Catalog (`DESIGN.md` Section 6)**
-  - [ ] **Card Reveal Flip (`260 ms`):** `ease_out_cubic` horizontal squeeze + 2-frame vertical white/Acid Lime flash seam at midpoint `0.5` + expanding Signal Mint proof pulse (`200 ms`).
-  - [ ] **Reticle Lock-On Snap (`120 ms`):** Smooth `ease_out_expo` interpolation of the 4-corner reticle `(x, y, w, h)` with inward lock-on contraction (`+6px → +2px`).
-  - [ ] **Clue Region Scan-In (`160 ms` + `1.8 s` loop):** Top-to-bottom cyan scanline sweep on entry + subtle breathing border alpha pulse.
-  - [ ] **Refusal Micro-Feedback:** Subtle Hazard Amber border pulse (`220 ms`, no shake) for `NOT_PROVABLE`; damped horizontal micro-shake (`240 ms`) + Crimson border flash for `CONTRADICTED`.
-  - [ ] **Auto Solve Pixel-Matrix (`120 ms` step):** Quantized Acid Lime pixel heartbeat while `is_auto_solving` is active.
-  - [ ] **Crisp Hover Transitions (`70 ms`):** Fast button state inversion.
-- [ ] **Determinism & Test Safety**
-  - [ ] Ensure `update_animations()` and `finish_animations()` stay deterministic; verify `tests/test_gui_card_reveal.py` passes without flaky timing.
+- [x] **Create `Source/griductive/gui/fx.py` *(or helper module)***
+  - [x] Implement `ease_out_expo(t)`, `ease_out_cubic(t)`, and `quantized_step(t, steps)`.
+- [x] **Implement Animation Catalog (`DESIGN.md` Section 6)**
+  - [x] **Card Reveal Flip (`260 ms`):** `ease_out_cubic` horizontal squeeze + 2-frame vertical white/Acid Lime flash seam at midpoint `0.5` + expanding Signal Mint proof pulse (`200 ms`).
+  - [x] **Reticle Lock-On Snap (`120 ms`):** Smooth `ease_out_expo` interpolation of the 4-corner reticle `(x, y, w, h)` with inward lock-on contraction (`+6px → +2px`).
+  - [x] **Clue Region Scan-In (`160 ms` + `1.8 s` loop):** Top-to-bottom cyan scanline sweep on entry + subtle breathing border alpha pulse.
+  - [x] **Refusal Micro-Feedback:** Subtle Hazard Amber border pulse (`220 ms`, no shake) for `NOT_PROVABLE`; damped horizontal micro-shake (`240 ms`) + Crimson border flash for `CONTRADICTED`.
+  - [x] **Auto Solve Pixel-Matrix (`120 ms` step):** Quantized Acid Lime pixel heartbeat while `is_auto_solving` is active.
+  - [x] **Crisp Hover Transitions (`70 ms`):** Fast button state inversion.
+- [x] **Determinism & Test Safety**
+  - [x] Ensure `update_animations()` and `finish_animations()` stay deterministic; verify `tests/test_gui_card_reveal.py` passes without flaky timing.
 
 ---
 
