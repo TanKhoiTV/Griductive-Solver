@@ -1,0 +1,136 @@
+# GUI Revamp Roadmap & Checklist (`TODO.md`)
+
+Tracking the end-to-end visual and interactive overhaul of the **Griductive Solver** GUI (`Source/griductive/gui/`) following the *Graphic Realism / Tactical Deduction Terminal* specification in [`DESIGN.md`](DESIGN.md) and structural contracts in [`docs/gui-structure.md`](docs/gui-structure.md).
+
+> **Guardrails (apply to every phase):**
+> - Preserve Boundary 4 isolation (render strictly from `PublicState`, no hidden-status leaks, highlight strictly from `Clue.region_cells`, keep ADR-009 single reveal path).
+> - Keep all UI copy strictly in concise technical **English**.
+> - Keep existing public APIs backward-compatible so the GUI test suite remains green after every phase.
+> - Update `docs/gui-structure.md` (and `DESIGN.md` if any design token/behavior changes) in the same branch/PR per `AGENTS.md`.
+> - Run `pytest -q`, `ruff check .`, and `python tools/verify_submission.py .` before committing each phase.
+
+---
+
+## Phase 1 — Design System Foundation (`theme.py` + `primitives.py`)
+
+Build the reusable visual tokens, font loader, and procedural Pygame drawing helpers first so all downstream components share one consistent language.
+
+- [ ] **Update `Source/griductive/gui/theme.py`**
+  - [ ] Replace legacy slate palette with the *Graphic Realism* tokens from `DESIGN.md` (Obsidian `#0B0C0E`, Graphite `#12141A`, Chalk White `#ECEEF2`, Silver `#B8BDC7`, Acid Lime `#C8FF00`, Signal Mint `#00E676`, Signal Crimson `#FF2A42`, Hazard Amber `#FFB800`, Electric Cyan `#38BDF8`).
+  - [ ] Preserve any legacy constant aliases imported by existing tests until all components migrate.
+  - [ ] Update geometry constants (`CARD_CORNER_RADIUS = 2`, header height `74px`, bottom utility bar height `32px`, inspector panel width `270px`).
+  - [ ] Implement cached `load_font(role, size)` loading the 11 bundled static `.ttf` files in `Source/griductive/gui/assets/fonts/` (`Oxanium`, `Barlow Condensed`, `Playfair Display`, `Space Grotesk`, `JetBrains Mono`) with graceful `pygame.font.SysFont` fallback for headless/CI environments.
+- [ ] **Create `Source/griductive/gui/primitives.py`**
+  - [ ] `draw_crosshairs(...)` — subtle `+` registration crosshairs for viewport corners, panels, and unsolved card watermarks.
+  - [ ] `draw_reticle(...)` — signature stark white 4-corner bracket reticle (`┌ ┐ / └ ┘`) with `1px` dark outer halo.
+  - [ ] `draw_keycap(...)` — compact inverted keycap hint pills (`[L]`, `[R]`, `[H]`, `[A]`, `[I]`, `[C]`).
+  - [ ] `draw_diagonal_stripes(...)` — clipped `45°` matte diagonal stripe fills for overlays and refusal accents.
+  - [ ] `draw_pixel_loader(...)` — procedural `7×7` pixel-matrix activity emblem with quantized Acid Lime pixels.
+- [ ] **Phase 1 Verification**
+  - [ ] Add unit tests covering `load_font()` (including fallback behavior) and procedural primitive rendering without crashes on headless `SDL_VIDEODRIVER=dummy`.
+  - [ ] Confirm all existing tests pass (`pytest -q`, `ruff check .`, `verify_submission.py`).
+
+---
+
+## Phase 2 — Viewport Frame, Header & `ControlsBar` (`controls.py` + `app.py`)
+
+Establish the Marathon-inspired outer HUD frame, header controls, telemetry ticker, and bottom shortcut bar.
+
+- [ ] **Restyle `Source/griductive/gui/controls.py` (`ControlsBar`)**
+  - [ ] Top `74px` obsidian bar (`#0F1115`) with `1px` bottom hairline (`#262A34`).
+  - [ ] Left identity cluster: `GRIDUCTIVE // SOLVER` (`Barlow Condensed` + `JetBrains Mono`), Acid Lime live status pip, and board/KB metadata readout.
+  - [ ] Right action controls (`34px` height, `2px` corner radius, integrated keycap badges):
+    - [ ] `LOAD [L]` & `RESTART [R]` — dark slate with stark chalk-white border inversion on hover.
+    - [ ] `HINT [H]` — Electric Cyan tactical outlined button inverting to solid cyan on hover.
+    - [ ] `AUTO SOLVE [A]` — hero solid **Acid Lime `#C8FF00`** CTA with dark ink; flips to dark obsidian with pulsing Lime border + `draw_pixel_loader()` + `SOLVING...` when active.
+  - [ ] Lower `22px` monochrome telemetry/hint ticker strip (`> HINT: ...` / solver step readout).
+- [ ] **Update shell layout in `Source/griductive/gui/app.py`**
+  - [ ] Paint root `#0B0C0E` canvas with viewport corner registration crosshairs.
+  - [ ] Add `32px` bottom utility bar (`[LMB] Select`, `[I] Innocent`, `[C] Criminal`, `[H] Hint`, `[A] Auto Solve`, `[R] Restart`, `[Esc] Quit` + right-aligned `DPLL // BOUNDARY-4` tag).
+  - [ ] Adjust `board_renderer` and `verdict_panel` bounding rects to fit cleanly between top header (`74px`) and bottom utility bar (`32px`).
+- [ ] **Phase 2 Verification**
+  - [ ] Verify `tests/test_gui_controls.py` passes (hit-testing, shortcuts, active state, hint strip).
+  - [ ] Run `python Source/main.py` for visual inspection.
+
+---
+
+## Phase 3 — Tactical Board & Character Cards (`board.py` + `clue_view.py`)
+
+Overhaul the $N \times N$ board and cards for razor-sharp scanability across 3×3, 4×4, and 5×5 puzzles.
+
+- [ ] **Axis headers (`A..`, `1..`)**
+  - [ ] Render tracked `JetBrains Mono` labels with centered `4px` axis ticks.
+  - [ ] Highlight active column/row header matching `selected_cell`.
+- [ ] **Face-Down (`UNSOLVED`) cards**
+  - [ ] `#151820` matte surface, `1px #262A34` border, centered subtle `+` crosshair watermark.
+  - [ ] Coordinate (`A1`) + `[?]` top header, character name (`Space Grotesk`), uppercase profession (`JetBrains Mono`), recessed `[ CLASSIFIED ]` slot.
+  - [ ] Verify zero hidden-status leakage (Boundary 4).
+- [ ] **Face-Up (`REVEALED`) cards**
+  - [ ] Solid `22px` top semantic header band: Signal Mint `#00E676` (`✓ INNOCENT`) or Signal Crimson `#FF2A42` (`✕ CRIMINAL`).
+  - [ ] Compact name & profession header separated by `1px` hairline.
+  - [ ] Recessed `#101218` terminal clue box rendering `format_clue_text()` with Electric Cyan operator emphasis (`FACT:`, `EXACTLY k`, `SAME STATUS:`, `DIFFERENT:`).
+  - [ ] Verify clean typography scaling/wrapping on both `3×3` and `4×4` (and `5×5`) boards.
+- [ ] **Selection, Clue Region & Hint Overlays**
+  - [ ] Draw `draw_reticle()` around `selected_cell`.
+  - [ ] Highlight `Clue.region_cells` with `2px` Electric Cyan perimeter, translucent wash `(56, 189, 248, 32)`, and corner targeting dots; mark active clue source card with an Acid Lime corner pip.
+  - [ ] Highlight hinted forced cell with an Acid Lime outline + `FORCED` micro-tag.
+- [ ] **Phase 3 Verification**
+  - [ ] Verify `tests/test_gui_board.py` and `tests/test_gui_clue_highlight.py` pass.
+
+---
+
+## Phase 4 — Obsidian Side Inspector & `VerdictPanel` (`verdict_panel.py` + `app.py`)
+
+Upgrade the right sidebar into a high-contrast tactical dossier inspector with unmistakable verdict feedback.
+
+- [ ] **Top Telemetry Split-Rows (`app.py`)**
+  - [ ] Render two-tone split rows (`#1A1D25` label left | `#B8BDC7` silver value chip with dark ink right) for `SOLVED`, `UNSOLVED`, and `CLUES`.
+- [ ] **Selected Dossier Inspector (`verdict_panel.py`)**
+  - [ ] Eyebrow `TARGET // CELL <COORD>` in Electric Cyan.
+  - [ ] Character display name in **Editorial Serif (`Playfair Display`)** paired with tracked uppercase `JetBrains Mono` profession and public status pill.
+- [ ] **Adjacent Dual Verdict Action Bar**
+  - [ ] Side-by-side `[I] INNOCENT` (Signal Mint) and `[C] CRIMINAL` (Signal Crimson) buttons with dark-tinted rest state, solid color inversion on hover, and muted disabled state for already-proved cells.
+- [ ] **Structured `VerdictFeedback` Terminal Card**
+  - [ ] Solid `22px` colored status header + `#0D0E12` monospace explanation box:
+    - [ ] `ACCEPTED` → Signal Mint (`[✓] VERDICT ACCEPTED`).
+    - [ ] `NOT_PROVABLE` → Hazard Amber + diagonal amber accent (`[!] REFUSAL: NOT PROVABLE`).
+    - [ ] `CONTRADICTED` → Signal Crimson (`[✕] REFUSAL: CONTRADICTED`).
+- [ ] **Phase 4 Verification**
+  - [ ] Verify `tests/test_gui_verdict.py` passes.
+
+---
+
+## Phase 5 — 60 FPS Mechanical-Optical Animation System (`fx.py`, `board.py`, `verdict_panel.py`, `controls.py`)
+
+Add snappy, deterministic, digital-optical animations (zero cartoony bounce) while keeping tests fast and deterministic.
+
+- [ ] **Create `Source/griductive/gui/fx.py` *(or helper module)***
+  - [ ] Implement `ease_out_expo(t)`, `ease_out_cubic(t)`, and `quantized_step(t, steps)`.
+- [ ] **Implement Animation Catalog (`DESIGN.md` Section 6)**
+  - [ ] **Card Reveal Flip (`260 ms`):** `ease_out_cubic` horizontal squeeze + 2-frame vertical white/Acid Lime flash seam at midpoint `0.5` + expanding Signal Mint proof pulse (`200 ms`).
+  - [ ] **Reticle Lock-On Snap (`120 ms`):** Smooth `ease_out_expo` interpolation of the 4-corner reticle `(x, y, w, h)` with inward lock-on contraction (`+6px → +2px`).
+  - [ ] **Clue Region Scan-In (`160 ms` + `1.8 s` loop):** Top-to-bottom cyan scanline sweep on entry + subtle breathing border alpha pulse.
+  - [ ] **Refusal Micro-Feedback:** Subtle Hazard Amber border pulse (`220 ms`, no shake) for `NOT_PROVABLE`; damped horizontal micro-shake (`240 ms`) + Crimson border flash for `CONTRADICTED`.
+  - [ ] **Auto Solve Pixel-Matrix (`120 ms` step):** Quantized Acid Lime pixel heartbeat while `is_auto_solving` is active.
+  - [ ] **Crisp Hover Transitions (`70 ms`):** Fast button state inversion.
+- [ ] **Determinism & Test Safety**
+  - [ ] Ensure `update_animations()` and `finish_animations()` stay deterministic; verify `tests/test_gui_card_reveal.py` passes without flaky timing.
+
+---
+
+## Phase 6 — Modal Banners, Navigation Polish & Final QA (`overlays.py`, `app.py`, docs)
+
+Complete the game loop with full-width Marathon-style overlays, keyboard navigation, and final submission checks.
+
+- [ ] **Create `Source/griductive/gui/overlays.py`**
+  - [ ] **Puzzle Solved Banner:** Full-width `#0B0C0E` band over dimmed board with `45°` diagonal matte stripes on the right wing, `PUZZLE SOLVED` headline, completion stats, and adjacent inverted buttons (`LOAD NEXT` / `RESTART`).
+  - [ ] **Load Puzzle Picker Overlay:** Allow selecting between available built-in / file-based puzzles (3×3, 4×4, and core loader puzzles once Role A merges).
+  - [ ] **Optional Confirm Exit / Restart Overlay** (`Esc` confirmation banner).
+- [ ] **Input & Quality-of-Life Polish**
+  - [ ] Add Arrow-key / WASD board navigation synced with the animated selection reticle.
+  - [ ] Wire official `GameEngine` (Role A) and `LogicAgent` (Role E) in `Source/main.py` once available on `main`.
+- [ ] **Documentation Sync & Final Verification**
+  - [ ] Update [`docs/gui-structure.md`](docs/gui-structure.md) to reflect all new/updated modules, constants, rects, animations, and tests.
+  - [ ] Cross-check and update [`DESIGN.md`](DESIGN.md) with any deliberate adjustments made during implementation.
+  - [ ] Run full pre-flight suite: `pytest -q`, `ruff check .`, `python tools/verify_submission.py .`.
+  - [ ] Smoke-test recording readiness at `60 FPS` for the §4.7 demonstration video.
