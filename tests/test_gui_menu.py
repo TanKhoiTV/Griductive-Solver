@@ -15,11 +15,18 @@ import main as main_entry  # noqa: E402
 from griductive.gui.app import GriductiveApp  # noqa: E402
 from griductive.gui.fx import (  # noqa: E402
     AUTO_SOLVE_TICK_S,
+    BUTTON_PRESS_PULSE_DURATION_S,
+    BUTTON_SHEEN_DURATION_S,
     HOVER_DURATION_S,
-    MODAL_WIPE_DURATION_S,
+    MENU_INTRO_DURATION_S,
+    MENU_MATRIX_CYCLE_S,
     RETICLE_SNAP_DURATION_S,
 )
-from griductive.gui.menu import StartMenu  # noqa: E402
+from griductive.gui.menu import (  # noqa: E402
+    BOTTOM_TAGLINE_TEXT,
+    EYEBROW_TEXT,
+    StartMenu,
+)
 from griductive.gui.theme import (  # noqa: E402
     COLOR_ACCENT_LIME,
     COLOR_INVERT_BG,
@@ -52,8 +59,12 @@ def _build_menu_app(*, show_start_menu: bool = True) -> GriductiveApp:
     )
 
 
-def test_start_menu_layout_clicks_and_keyboard_navigation():
-    """StartMenu exposes non-overlapping START/EXIT controls with mouse and keyboard routing."""
+def test_start_menu_copy_layout_clicks_and_keyboard_navigation():
+    """StartMenu exposes updated copy, grid-aligned tagline, non-overlapping controls & routing."""
+    assert EYEBROW_TEXT == "DEDUCTION SYSTEM // DPLL-SAT"
+    assert "TACTICAL" not in EYEBROW_TEXT
+    assert BOTTOM_TAGLINE_TEXT == "Everything Is Here It Can Be Said That Nothing Is Here Too"
+
     viewport = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
     menu = StartMenu(viewport)
 
@@ -66,12 +77,36 @@ def test_start_menu_layout_clicks_and_keyboard_navigation():
     assert menu.right_wing_rect.contains(menu.dossier_card_rect)
     assert menu.dossier_card_rect.contains(menu.schematic_rect)
 
-    # Click hit-testing
+    # Bottom-left tagline aligns with the Swiss-grid left column & sits cleanly below EXIT
+    assert menu.left_stage_rect.contains(menu.tagline_rect)
+    assert menu.tagline_rect.left == menu.btn_start_rect.left
+    assert menu.tagline_rect.top > menu.btn_exit_rect.bottom
+    assert not menu.tagline_rect.colliderect(menu.bottom_bar_rect)
+
+    # Click hit-testing & optical click pulse
     assert menu.handle_click((10, 10)) is None
     assert menu.handle_click(menu.btn_exit_rect.center) == "exit"
     assert menu.selected_index == 1
+    assert menu.click_pulse_progress == 0.0
     assert menu.handle_click(menu.btn_start_rect.center) == "start"
     assert menu.selected_index == 0
+    assert menu.click_pulse_progress == 0.0
+
+    # Pointer press recoil + drag-off cancel vs valid release
+    menu.finish_animations()
+    assert menu.handle_mouse_down(menu.btn_start_rect.center) == "start"
+    assert menu.pressed_action == "start"
+    _, pressed_pad, _ = menu.get_reticle_state()
+    assert pressed_pad == 0
+    # Releasing outside cancels without firing
+    assert menu.handle_mouse_up((10, 10)) is None
+    assert menu.pressed_action is None
+    # Pressing EXIT and releasing on EXIT fires cleanly with click pulse
+    assert menu.handle_mouse_down(menu.btn_exit_rect.center) == "exit"
+    assert menu.handle_mouse_up(menu.btn_exit_rect.center) == "exit"
+    assert menu.pressed_action is None
+    assert menu.click_pulse_progress == 0.0
+    menu.select_index(0)
 
     # Keyboard cycling (Down/Up, W/S), Enter/Space activation, Esc exit
     assert menu.handle_key(pygame.K_DOWN) is None
@@ -92,20 +127,23 @@ def test_start_menu_layout_clicks_and_keyboard_navigation():
 
 
 def test_start_menu_deterministic_animations_and_visual_rendering():
-    """Entry wipe, reticle snap, hover blend, pixel loader, and Graphic Realism colors verify."""
+    """Staggered intro, sheen, click pulse, ambient patrol, reticle snap, and color tokens."""
     viewport = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
     menu = StartMenu(viewport)
+    surface = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
 
-    # Initial intro animation state (180 ms wipe + 16px stripe slide)
+    # Initial staggered intro choreography state (420 ms + 16px stripe slide)
     assert menu.intro_progress == 0.0
     assert menu.is_animating()
     assert menu.current_stripe_offset() == 16
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
 
-    menu.update_animations(dt=MODAL_WIPE_DURATION_S * 0.5, mouse_pos=(0, 0))
+    menu.update_animations(dt=MENU_INTRO_DURATION_S * 0.4, mouse_pos=(0, 0))
     assert 0.0 < menu.intro_progress < 1.0
     assert 0 <= menu.current_stripe_offset() < 16
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
 
-    menu.update_animations(dt=MODAL_WIPE_DURATION_S, mouse_pos=(0, 0))
+    menu.update_animations(dt=MENU_INTRO_DURATION_S, mouse_pos=(0, 0))
     assert menu.intro_progress == 1.0
     assert menu.current_stripe_offset() == 0
     assert not menu.is_animating()
@@ -114,6 +152,12 @@ def test_start_menu_deterministic_animations_and_visual_rendering():
     phase_before = menu.loader_phase
     menu.update_animations(dt=AUTO_SOLVE_TICK_S * 2.0, mouse_pos=(0, 0))
     assert menu.loader_phase == (phase_before + 2) % 64
+
+    # Calm ambient 3x3 schematic patrol cycles deterministically on 1.8 s cadence
+    patrol_before = menu.matrix_patrol_index
+    menu.update_animations(dt=MENU_MATRIX_CYCLE_S, mouse_pos=(0, 0))
+    assert menu.matrix_patrol_index == (patrol_before + 1) % 4
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
 
     # Focus change triggers 120 ms reticle lock-on snap (+6px -> +2px)
     menu.select_index(1)
@@ -135,16 +179,31 @@ def test_start_menu_deterministic_animations_and_visual_rendering():
     assert end_pad == 2
     assert end_prog == 1.0
 
-    # Mouse movement into START focuses it and drives 70 ms hover blend
-    menu.update_animations(dt=HOVER_DURATION_S, mouse_pos=menu.btn_start_rect.center)
+    # Mouse entry into START focuses it, drives 70 ms hover blend, and starts 180 ms sheen
+    menu.update_animations(dt=HOVER_DURATION_S * 0.5, mouse_pos=menu.btn_start_rect.center)
     assert menu.selected_index == 0
+    assert 0.0 < menu.sheen_progress("start") < 1.0
+    menu.render(surface, mouse_pos=menu.btn_start_rect.center, puzzle_count=4, active_grid_size=3)
+
+    menu.update_animations(dt=BUTTON_SHEEN_DURATION_S, mouse_pos=menu.btn_start_rect.center)
     assert menu.hover_progress("start") == 1.0
     assert menu.hover_progress("exit") == 0.0
+    assert menu.sheen_progress("start") == 1.0
 
-    # Render START focused state onto headless surface and verify visual tokens
+    # Click pulse advances smoothly over 140 ms and settles cleanly
+    menu.trigger_click_feedback("start")
+    assert menu.is_animating()
+    assert menu.click_pulse_progress == 0.0
+    menu.update_animations(dt=BUTTON_PRESS_PULSE_DURATION_S * 0.5, mouse_pos=(0, 0))
+    assert 0.0 < menu.click_pulse_progress < 1.0
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
+    menu.update_animations(dt=BUTTON_PRESS_PULSE_DURATION_S, mouse_pos=(0, 0))
+    assert menu.click_pulse_progress == 1.0
+    assert not menu.is_animating()
+
+    # Render settled START focused state onto headless surface and verify visual tokens
     menu.finish_animations()
-    surface = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
-    menu.render(surface, mouse_pos=(0, 0), puzzle_count=2, active_grid_size=3)
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
 
     # Focused START CTA -> Acid Lime fill
     assert (
@@ -161,7 +220,7 @@ def test_start_menu_deterministic_animations_and_visual_rendering():
     # Render EXIT focused state -> START turns Stark White with Acid Lime rail; EXIT turns Crimson
     menu.select_index(1)
     menu.finish_animations()
-    menu.render(surface, mouse_pos=(0, 0), puzzle_count=2, active_grid_size=3)
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
 
     assert (
         surface.get_at((menu.btn_start_rect.left + 1, menu.btn_start_rect.centery))[:3]
@@ -180,10 +239,11 @@ def test_start_menu_deterministic_animations_and_visual_rendering():
         == COLOR_STATUS_CRIMINAL_BG
     )
 
-    # Reset restores START focus and restarts intro wipe
+    # Reset restores START focus and restarts staggered boot choreography
     menu.reset()
     assert menu.selected_index == 0
     assert menu.intro_progress == 0.0
+    assert menu.pressed_action is None
 
 
 def test_app_start_menu_isolation_transitions_and_exit():
@@ -254,7 +314,7 @@ def test_app_start_menu_isolation_transitions_and_exit():
 def test_start_menu_headless_smoke_loop_main_wiring_and_boundary_4(monkeypatch):
     """Runs 60 FPS headless frames in Start Menu, checks main() menu flag, and checks Boundary 4."""
     app = _build_menu_app(show_start_menu=True)
-    app.run(max_frames=15)
+    app.run(max_frames=30)
     assert app.start_menu.intro_progress == 1.0
 
     # Verify Source/main.py launches GriductiveApp with show_start_menu=True

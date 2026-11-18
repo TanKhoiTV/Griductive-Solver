@@ -46,6 +46,7 @@ from griductive.gui.fx import (  # noqa: E402
     lerp_rect,
     quantized_step,
     step_towards,
+    sub_progress,
 )
 from griductive.gui.theme import (  # noqa: E402
     COLOR_ACCENT_CYAN,
@@ -168,6 +169,12 @@ def test_fx_easing_curves_and_quantization():
     assert step_towards(0.0, 1.0, 0.25) == pytest.approx(0.25)
     assert step_towards(0.9, 1.0, 0.25) == pytest.approx(1.0)
     assert step_towards(0.5, 0.0, 0.2) == pytest.approx(0.3)
+
+    # Staggered sub-window mapping
+    assert sub_progress(0.1, 0.2, 0.6) == 0.0
+    assert sub_progress(0.4, 0.2, 0.6) == pytest.approx(0.5)
+    assert sub_progress(0.8, 0.2, 0.6) == 1.0
+    assert sub_progress(0.5, 0.5, 0.5) == 1.0
 
 
 def test_fx_flip_shake_and_pulse_math():
