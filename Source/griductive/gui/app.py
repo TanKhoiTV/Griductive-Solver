@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import threading
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import pygame
@@ -18,6 +19,7 @@ from griductive.core.contracts import (
 )
 from griductive.gui.board import BoardRenderer
 from griductive.gui.controls import ControlsBar
+from griductive.gui.overlays import ModalOverlay, PuzzleOption, SolvedStats
 from griductive.gui.primitives import draw_crosshairs, draw_keycap
 from griductive.gui.theme import (
     BOTTOM_BAR_HEIGHT,
@@ -55,13 +57,19 @@ class GriductiveApp:
         state: PublicState | None = None,
         engine: Any | None = None,
         agent: Any | None = None,
+        puzzles: Sequence[PuzzleOption] | None = None,
+        active_puzzle_id: str | None = None,
+        on_select_puzzle: Callable[[PuzzleOption], None] | None = None,
     ) -> None:
-        """Initialises Pygame window, board renderer, verdict panel, and controls.
+        """Initialises Pygame window, board renderer, verdict panel, controls, and overlays.
 
         Args:
             state: Initial PublicState to render.
             engine: Optional game engine instance providing coarse API (Boundary 4).
             agent: Optional deductive logic agent providing hint and solve API (Boundary 4).
+            puzzles: Optional catalog of selectable puzzles for the Load Picker overlay.
+            active_puzzle_id: Identifier of the initially loaded puzzle in ``puzzles``.
+            on_select_puzzle: Optional callback invoked when the user picks a puzzle option.
         """
         pygame.init()
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -99,6 +107,7 @@ class GriductiveApp:
         self.telemetry_row_rects = self._build_telemetry_row_rects()
         self.verdict_panel = VerdictPanel(pygame.Rect(800, 212, INSPECTOR_PANEL_WIDTH, 496))
         self.controls_bar = ControlsBar(pygame.Rect(0, 0, WINDOW_WIDTH, HEADER_HEIGHT))
+        self.overlay = ModalOverlay(pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT))
 
         self.selected_cell: Cell | None = None
         self.selected_clue: Clue | None = None
@@ -108,8 +117,64 @@ class GriductiveApp:
         self.hint_message: str | None = None
         self.is_auto_solving: bool = False
 
+        # Puzzle archive catalog & session completion telemetry
+        self._puzzle_options: tuple[PuzzleOption, ...] = tuple(puzzles) if puzzles else ()
+        self.active_puzzle_id: str | None = (
+            active_puzzle_id
+            if active_puzzle_id is not None
+            else (self._puzzle_options[0].puzzle_id if self._puzzle_options else None)
+        )
+        self._on_select_puzzle: Callable[[PuzzleOption], None] | None = on_select_puzzle
+        self._session_steps: int = 0
+        self._session_elapsed_s: float = 0.0
+        self._solved_banner_shown: bool = False
+
         # Bundled Graphic Realism display font for empty-state placeholder
         self._font_title = load_font("display", 22)
+
+    @property
+    def puzzle_options(self) -> tuple[PuzzleOption, ...]:
+        """Returns the registered puzzle archive options shown in the Load Picker."""
+        return self._puzzle_options
+
+    def set_puzzles(
+        self,
+        puzzles: Sequence[PuzzleOption],
+        active_puzzle_id: str | None = None,
+    ) -> None:
+        """Registers selectable puzzle options for the Load Picker overlay."""
+        self._puzzle_options = tuple(puzzles)
+        if active_puzzle_id is not None:
+            self.active_puzzle_id = active_puzzle_id
+        elif self._puzzle_options and self.active_puzzle_id is None:
+            self.active_puzzle_id = self._puzzle_options[0].puzzle_id
+
+    def move_selection(self, d_row: int, d_col: int) -> Cell | None:
+        """Moves the selected cell by ``(d_row, d_col)`` across the N x N grid.
+
+        Syncs directly with ``BoardRenderer``'s animated 120 ms selection reticle.
+        Selects ``'A1'`` if no cell is currently selected.
+        """
+        if self.state is None or self.state.n <= 0:
+            return None
+
+        n = self.state.n
+        if self.selected_cell is None or len(self.selected_cell) < 2:
+            target: Cell = "A1"
+            self.select_cell(target)
+            return target
+
+        col_idx = ord(self.selected_cell[0].upper()) - ord("A")
+        try:
+            row_num = int(self.selected_cell[1:])
+        except ValueError:
+            row_num = 1
+
+        new_col = max(0, min(n - 1, col_idx + int(d_col)))
+        new_row = max(1, min(n, row_num + int(d_row)))
+        target = f"{chr(ord('A') + new_col)}{new_row}"
+        self.select_cell(target)
+        return target
 
     def _build_telemetry_row_rects(self) -> dict[str, tuple[pygame.Rect, pygame.Rect]]:
         """Computes left (65% label) and right (35% silver value chip) rects for telemetry rows."""
@@ -193,6 +258,7 @@ class GriductiveApp:
         previously_revealed = (
             {rc.cell for rc in self.state.revealed} if self.state is not None else set()
         )
+        was_unsolved = len(self.state.unsolved) > 0 if self.state is not None else False
 
         result: VerdictResult = self.engine.submit_verdict(cell, status)
         if hasattr(self.engine, "public_state"):
@@ -206,7 +272,9 @@ class GriductiveApp:
                 if flipped_cell == self.hinted_cell:
                     self.hinted_cell = None
 
-        if result.verdict in ("NOT_PROVABLE", "CONTRADICTED"):
+        if result.verdict == "ACCEPTED":
+            self._session_steps += 1
+        elif result.verdict in ("NOT_PROVABLE", "CONTRADICTED"):
             self.board_renderer.trigger_cell_refusal(cell, result.verdict)
 
         # Find character display name from public state
@@ -222,6 +290,10 @@ class GriductiveApp:
             status=status,
             result=result,
         )
+
+        # Open Puzzle Solved banner once the final unsolved card flips
+        if was_unsolved and self.state is not None and len(self.state.unsolved) == 0:
+            self._trigger_puzzle_solved(mode="MANUAL")
         return result
 
     def on_auto_solve_step(
@@ -241,6 +313,7 @@ class GriductiveApp:
         previously_revealed = (
             {rc.cell for rc in self.state.revealed} if self.state is not None else set()
         )
+        was_unsolved = len(self.state.unsolved) > 0 if self.state is not None else False
         self.state = new_state
 
         newly_revealed = {rc.cell for rc in new_state.revealed} - previously_revealed
@@ -248,8 +321,105 @@ class GriductiveApp:
             self.board_renderer.trigger_card_flip(flipped_cell)
 
         if step.verdict is not None:
+            self._session_steps += 1
             cell, _ = step.verdict
             self.select_cell(cell)
+
+        if was_unsolved and len(new_state.unsolved) == 0:
+            self._trigger_puzzle_solved(mode="AUTO SOLVE")
+
+    def _trigger_puzzle_solved(self, mode: str = "MANUAL") -> None:
+        """Opens the full-width Puzzle Solved banner once when all cards are proved."""
+        if self._solved_banner_shown or self.state is None:
+            return
+        self._solved_banner_shown = True
+        total_cells = self.state.n * self.state.n
+        stats = SolvedStats(
+            board_size=self.state.n,
+            total_cells=total_cells,
+            steps=self._session_steps,
+            elapsed_s=self._session_elapsed_s,
+            clues_revealed=len(self.state.revealed),
+            mode=mode,
+        )
+        self.overlay.open_solved(stats)
+
+    def _has_progress(self) -> bool:
+        """Returns True if the player has made deductions beyond the initial board state."""
+        if self.state is None:
+            return False
+        if self._session_steps > 0:
+            return True
+        if self._initial_state is not None:
+            return len(self.state.revealed) > len(self._initial_state.revealed)
+        return False
+
+    def open_load_picker(self) -> None:
+        """Opens the Load Puzzle Picker overlay with registered archive entries."""
+        self.stop_auto_solve()
+        self.overlay.open_load_picker(
+            self._puzzle_options,
+            active_puzzle_id=self.active_puzzle_id,
+        )
+
+    def open_confirm_exit(self) -> None:
+        """Opens the full-width Confirm Exit overlay."""
+        self.overlay.open_confirm_exit()
+
+    def open_confirm_restart(self) -> None:
+        """Opens the full-width Confirm Restart overlay."""
+        self.overlay.open_confirm_restart()
+
+    def dismiss_overlay(self) -> None:
+        """Closes any currently active modal overlay."""
+        self.overlay.close()
+
+    def select_puzzle_option(self, option: PuzzleOption) -> None:
+        """Loads a chosen ``PuzzleOption`` from the archive picker and resets UI state."""
+        self.stop_auto_solve()
+        self.overlay.close()
+        self.active_puzzle_id = option.puzzle_id
+
+        if self._on_select_puzzle is not None:
+            self._on_select_puzzle(option)
+            if self.engine is not None and hasattr(self.engine, "public_state"):
+                self.state = self.engine.public_state()
+                self._initial_state = self.state
+            self._reset_session_ui(f"Loaded puzzle: {option.title}.")
+            return
+
+        source = option.source() if callable(option.source) else option.source
+        self.load_puzzle(source)
+        self.hint_message = f"Loaded puzzle: {option.title}."
+
+    def load_next_puzzle(self) -> None:
+        """Cycles to the next puzzle in the archive catalog, or restarts if only one exists."""
+        if len(self._puzzle_options) > 1:
+            current_idx = 0
+            for idx, opt in enumerate(self._puzzle_options):
+                if opt.puzzle_id == self.active_puzzle_id:
+                    current_idx = idx
+                    break
+            next_opt = self._puzzle_options[(current_idx + 1) % len(self._puzzle_options)]
+            self.select_puzzle_option(next_opt)
+        elif len(self._puzzle_options) == 1:
+            self.select_puzzle_option(self._puzzle_options[0])
+        else:
+            self.restart()
+
+    def _reset_session_ui(self, message: str) -> None:
+        """Clears selection, highlights, feedback, telemetry counters, and overlays."""
+        self.overlay.close()
+        self.select_cell(None)
+        self.highlight_cells.clear()
+        self.hinted_cell = None
+        self.verdict_panel.set_selected_cell(None)
+        self.verdict_panel.set_feedback(None)
+        self._session_steps = 0
+        self._session_elapsed_s = 0.0
+        self._solved_banner_shown = False
+        self.finish_animations()
+        self.hint_message = message
 
     def load_puzzle(self, puzzle_source: Any = None) -> None:
         """Loads a puzzle and resets game state (§4.1, Issue #50).
@@ -271,13 +441,7 @@ class GriductiveApp:
                 self.state = self.engine.public_state()
                 self._initial_state = self.state
 
-        self.select_cell(None)
-        self.highlight_cells.clear()
-        self.hinted_cell = None
-        self.verdict_panel.set_selected_cell(None)
-        self.verdict_panel.set_feedback(None)
-        self.finish_animations()
-        self.hint_message = "Puzzle loaded successfully."
+        self._reset_session_ui("Puzzle loaded successfully.")
 
     def restart(self) -> None:
         """Restarts the puzzle, returning the board to initial revealed cards (§4.1, Issue #50).
@@ -293,13 +457,7 @@ class GriductiveApp:
         elif self._initial_state is not None:
             self.state = self._initial_state
 
-        self.select_cell(None)
-        self.highlight_cells.clear()
-        self.hinted_cell = None
-        self.verdict_panel.set_selected_cell(None)
-        self.verdict_panel.set_feedback(None)
-        self.finish_animations()
-        self.hint_message = "Board restarted to initial state."
+        self._reset_session_ui("Board restarted to initial state.")
 
     def request_hint(self) -> Any:
         """Surfaces a forced character and/or relevant clue from the logic agent (§4.1, §4.4).
@@ -431,9 +589,15 @@ class GriductiveApp:
         elapsed = max(0.0, float(dt))
         cursor = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
 
+        # When a modal overlay is open, suppress hover states behind the backdrop
+        bg_cursor = (-1, -1) if self.overlay.is_open else cursor
+
+        if not self.overlay.is_open and self.state is not None and len(self.state.unsolved) > 0:
+            self._session_elapsed_s += elapsed
+
         self.controls_bar.update_animations(
             dt=elapsed,
-            mouse_pos=cursor,
+            mouse_pos=bg_cursor,
             is_solving=self.is_auto_solving,
         )
 
@@ -445,21 +609,25 @@ class GriductiveApp:
             )
         self.verdict_panel.update_animations(
             dt=elapsed,
-            mouse_pos=cursor,
+            mouse_pos=bg_cursor,
             can_submit=can_submit,
         )
         self.board_renderer.update_animations(dt=elapsed)
+        if self.overlay.is_open:
+            self.overlay.update_animations(dt=elapsed, mouse_pos=cursor)
 
     def finish_animations(self) -> None:
-        """Immediately completes/clears active animations across board, panel, and header."""
+        """Immediately completes/clears active animations across board, panel, header, and modal."""
         self.board_renderer.finish_animations()
         self.verdict_panel.finish_animations()
         self.controls_bar.finish_animations()
+        self.overlay.finish_animations()
 
     def render_frame(self, dt: float | None = None) -> None:
         """Draws a single frame to the screen surface and advances deterministic animations."""
         frame_dt = (1.0 / FPS) if dt is None else max(0.0, float(dt))
         mouse_pos = pygame.mouse.get_pos()
+        bg_mouse_pos = (-1, -1) if self.overlay.is_open else mouse_pos
 
         self.screen.fill(COLOR_BG)
 
@@ -473,7 +641,7 @@ class GriductiveApp:
         )
 
         # 1. Top 74px Obsidian Header & ControlsBar
-        self._render_header(mouse_pos=mouse_pos)
+        self._render_header(mouse_pos=bg_mouse_pos)
 
         # 2. Main Board Grid & Right Side Inspector
         if self.state is not None:
@@ -486,12 +654,16 @@ class GriductiveApp:
                 clue_source_cell=self.selected_clue.id if self.selected_clue else None,
                 advance_animations=False,
             )
-            self._render_side_panel(mouse_pos=mouse_pos)
+            self._render_side_panel(mouse_pos=bg_mouse_pos)
         else:
             self._render_empty_state()
 
         # 3. Bottom 32px Shortcut Utility Bar
         self._render_bottom_bar()
+
+        # 4. Active Full-Width Modal Overlay (Puzzle Solved / Load Picker / Confirm)
+        if self.overlay.is_open:
+            self.overlay.render(self.screen, mouse_pos=mouse_pos)
 
         pygame.display.flip()
         self.update_animations(dt=frame_dt, mouse_pos=mouse_pos)
@@ -529,12 +701,13 @@ class GriductiveApp:
 
         shortcuts = (
             ("LMB", "Select"),
+            ("ARROWS", "Move"),
             ("I", "Innocent"),
             ("C", "Criminal"),
             ("H", "Hint"),
             ("A", "Auto Solve"),
             ("R", "Restart"),
-            ("Esc", "Quit"),
+            ("Esc", "Exit"),
         )
 
         font_lbl = load_font("mono", 11)
@@ -554,9 +727,9 @@ class GriductiveApp:
                 font_size=10,
             )
             lbl_surf = font_lbl.render(desc, True, COLOR_TEXT_SECONDARY)
-            lbl_rect = lbl_surf.get_rect(midleft=(cap_rect.right + 6, cy))
+            lbl_rect = lbl_surf.get_rect(midleft=(cap_rect.right + 5, cy))
             self.screen.blit(lbl_surf, lbl_rect)
-            x = lbl_rect.right + 16
+            x = lbl_rect.right + 12
 
         # Right-aligned DPLL // BOUNDARY-4 engine mode tag
         font_tag = load_font("mono_bold", 11)
@@ -682,6 +855,126 @@ class GriductiveApp:
         rect = msg.get_rect(center=self.workspace_rect.center)
         self.screen.blit(msg, rect)
 
+    def _dispatch_overlay_action(self, action: str | None) -> None:
+        """Executes an action returned by ``ModalOverlay.handle_key`` or ``handle_click``."""
+        if action is None or action == "select_option":
+            return
+        if action == "cancel":
+            self.dismiss_overlay()
+        elif action == "confirm_exit":
+            self.dismiss_overlay()
+            self.is_running = False
+        elif action in ("confirm_restart", "restart"):
+            self.restart()
+        elif action == "load_next":
+            self.load_next_puzzle()
+        elif action == "load_selected":
+            option = self.overlay.selected_option
+            if option is not None:
+                self.select_puzzle_option(option)
+            else:
+                self.dismiss_overlay()
+
+    def _trigger_control_action(self, ctrl_action: str | None) -> None:
+        """Executes a top-bar control action (Load, Restart, Hint, Auto Solve)."""
+        if ctrl_action == "load":
+            if self._puzzle_options:
+                self.open_load_picker()
+            else:
+                self.load_puzzle(None)
+        elif ctrl_action == "restart":
+            if self._has_progress():
+                self.open_confirm_restart()
+            else:
+                self.restart()
+        elif ctrl_action == "hint":
+            self.request_hint()
+        elif ctrl_action == "auto_solve":
+            if self.is_auto_solving:
+                self.stop_auto_solve()
+                self.hint_message = "Auto Solve paused."
+            else:
+                self.start_auto_solve()
+
+    def handle_key_event(self, key: int, mod: int = 0) -> None:
+        """Routes a single keyboard press across active overlays, grid navigation, and shortcuts."""
+        if self.overlay.is_open:
+            self._dispatch_overlay_action(self.overlay.handle_key(key))
+            return
+
+        if key == pygame.K_ESCAPE:
+            self.open_confirm_exit()
+            return
+
+        # Arrow-key and WASD board navigation synced with the animated selection reticle
+        # (Bare 'A' stays reserved for AUTO SOLVE [A]; Shift+A moves left cleanly.)
+        nav_deltas: dict[int, tuple[int, int]] = {
+            pygame.K_UP: (-1, 0),
+            pygame.K_DOWN: (1, 0),
+            pygame.K_LEFT: (0, -1),
+            pygame.K_RIGHT: (0, 1),
+            pygame.K_w: (-1, 0),
+            pygame.K_s: (1, 0),
+            pygame.K_d: (0, 1),
+        }
+        if key == pygame.K_a and bool(mod & pygame.KMOD_SHIFT):
+            self.move_selection(0, -1)
+            return
+        if key in nav_deltas:
+            d_row, d_col = nav_deltas[key]
+            self.move_selection(d_row, d_col)
+            return
+
+        # 1. Action shortcuts: Load (L), Restart (R), Hint (H), Auto Solve (A / Space)
+        ctrl_action = self.controls_bar.handle_key(key)
+        if ctrl_action is not None:
+            self._trigger_control_action(ctrl_action)
+            return
+
+        # 2. Verdict panel shortcuts: Innocent (I), Criminal (C)
+        if self.state is not None and self.selected_cell is not None:
+            is_unsolved = (
+                self.selected_cell in self.state.unsolved
+                and self.selected_cell not in dict(self.state.proved)
+            )
+            action = self.verdict_panel.handle_key(
+                key,
+                is_unsolved=is_unsolved,
+            )
+            if action is not None:
+                self.submit_verdict(self.selected_cell, action)
+
+    def handle_click_event(self, pos: tuple[int, int]) -> None:
+        """Routes a left-mouse click across active overlays, toolbar, board, and verdict panel."""
+        if self.overlay.is_open:
+            self._dispatch_overlay_action(self.overlay.handle_click(pos))
+            return
+
+        # 1. Action toolbar buttons (Load, Restart, Hint, Auto Solve)
+        ctrl_action = self.controls_bar.handle_click(pos)
+        if ctrl_action is not None:
+            self._trigger_control_action(ctrl_action)
+            return
+
+        # 2. Click on board cell
+        clicked_cell = self.board_renderer.cell_at(pos)
+        if clicked_cell is not None:
+            self.select_cell(clicked_cell)
+            return
+
+        # 3. Click on verdict submission buttons
+        if self.state is not None and self.selected_cell is not None:
+            is_unsolved = (
+                self.selected_cell in self.state.unsolved
+                and self.selected_cell not in dict(self.state.proved)
+            )
+            action = self.verdict_panel.handle_click(
+                pos,
+                is_unsolved=is_unsolved,
+            )
+            if action is not None:
+                self.submit_verdict(self.selected_cell, action)
+
     def run(self, max_frames: int | None = None) -> None:
         """Runs the main Pygame event loop.
 
@@ -697,59 +990,9 @@ class GriductiveApp:
                 if event.type == pygame.QUIT:
                     self.is_running = False
                 elif event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_ESCAPE:
-                        self.is_running = False
-                    else:
-                        # 1. Action shortcuts: Load (L), Restart (R), Hint (H), Auto Solve (A)
-                        ctrl_action = self.controls_bar.handle_key(event.key)
-                        if ctrl_action == "load":
-                            self.load_puzzle(None)
-                        elif ctrl_action == "restart":
-                            self.restart()
-                        elif ctrl_action == "hint":
-                            self.request_hint()
-                        elif ctrl_action == "auto_solve":
-                            self.start_auto_solve()
-                        elif self.state is not None and self.selected_cell is not None:
-                            # 2. Verdict panel shortcuts: Innocent (I), Criminal (C)
-                            is_unsolved = (
-                                self.selected_cell in self.state.unsolved
-                                and self.selected_cell not in dict(self.state.proved)
-                            )
-                            action = self.verdict_panel.handle_key(
-                                event.key,
-                                is_unsolved=is_unsolved,
-                            )
-                            if action is not None:
-                                self.submit_verdict(self.selected_cell, action)
+                    self.handle_key_event(event.key, getattr(event, "mod", 0))
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    # 1. Action toolbar buttons (Load, Restart, Hint, Auto Solve)
-                    ctrl_action = self.controls_bar.handle_click(event.pos)
-                    if ctrl_action == "load":
-                        self.load_puzzle(None)
-                    elif ctrl_action == "restart":
-                        self.restart()
-                    elif ctrl_action == "hint":
-                        self.request_hint()
-                    elif ctrl_action == "auto_solve":
-                        self.start_auto_solve()
-                    else:
-                        # 2. Click on board cell
-                        clicked_cell = self.board_renderer.cell_at(event.pos)
-                        if clicked_cell is not None:
-                            self.select_cell(clicked_cell)
-                        elif self.state is not None and self.selected_cell is not None:
-                            # 3. Click on verdict submission buttons
-                            is_unsolved = (
-                                self.selected_cell in self.state.unsolved
-                                and self.selected_cell not in dict(self.state.proved)
-                            )
-                            action = self.verdict_panel.handle_click(
-                                event.pos,
-                                is_unsolved=is_unsolved,
-                            )
-                            if action is not None:
-                                self.submit_verdict(self.selected_cell, action)
+                    self.handle_click_event(event.pos)
 
             self.render_frame(dt=frame_dt)
             elapsed_ms = self.clock.tick(FPS)
@@ -766,9 +1009,19 @@ def launch_gui(
     state: PublicState | None = None,
     engine: Any | None = None,
     agent: Any | None = None,
+    puzzles: Sequence[PuzzleOption] | None = None,
+    active_puzzle_id: str | None = None,
+    on_select_puzzle: Callable[[PuzzleOption], None] | None = None,
 ) -> None:
     """Helper entry point to launch the GUI."""
-    app = GriductiveApp(state=state, engine=engine, agent=agent)
+    app = GriductiveApp(
+        state=state,
+        engine=engine,
+        agent=agent,
+        puzzles=puzzles,
+        active_puzzle_id=active_puzzle_id,
+        on_select_puzzle=on_select_puzzle,
+    )
     app.run()
 
 
