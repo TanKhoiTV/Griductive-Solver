@@ -187,7 +187,7 @@ def test_start_menu_deterministic_animations_and_visual_rendering():
 
 
 def test_app_start_menu_isolation_transitions_and_exit():
-    """GriductiveApp isolates gameplay while in Start Menu, enters game on START, exits on EXIT."""
+    """GriductiveApp isolates gameplay on Start Menu, transitions to Selector on START, exits."""
     app = _build_menu_app(show_start_menu=True)
     app.is_running = True
 
@@ -206,11 +206,20 @@ def test_app_start_menu_isolation_transitions_and_exit():
     app.update_animations(dt=3.0, mouse_pos=(0, 0))
     assert app._session_elapsed_s == 0.0
 
-    # Clicking START transitions cleanly into gameplay mode
+    # Clicking START begins smooth scene transition into Puzzle Selector
     app.handle_click_event(app.start_menu.btn_start_rect.center)
+    assert app.is_transitioning
+    app.finish_animations()
     assert not app.is_in_menu
-    assert app.screen_mode == "game"
+    assert app.is_in_selector
+    assert app.screen_mode == "selector"
     assert app.is_running is True
+
+    # Pressing Enter in Puzzle Selector deploys the selected puzzle into gameplay
+    app.handle_key_event(pygame.K_RETURN)
+    assert app.is_transitioning
+    app.finish_animations()
+    assert app.screen_mode == "game"
 
     # Gameplay controls work normally after entering game
     app.handle_key_event(pygame.K_RIGHT)
@@ -226,9 +235,10 @@ def test_app_start_menu_isolation_transitions_and_exit():
     assert not app.overlay.is_open
     assert app.start_menu.selected_index == 0
 
-    # Keyboard Enter on START enters gameplay; returning and pressing Esc exits cleanly
+    # Keyboard Enter on START enters Puzzle Selector; returning and pressing Esc exits cleanly
     app.handle_key_event(pygame.K_RETURN)
-    assert app.screen_mode == "game"
+    app.finish_animations()
+    assert app.screen_mode == "selector"
 
     app.open_start_menu()
     app.handle_key_event(pygame.K_ESCAPE)

@@ -161,10 +161,12 @@ def test_puzzle_solved_banner_manual_and_autosolve_triggers():
     # Advance deterministic session clock slightly before solving
     app.update_animations(dt=2.5)
 
-    # Solve all 8 unsolved cells manually along the 3x3 deduction chain
-    spec3 = main_entry.build_demo_3x3_spec()
-    for cell in spec3.deduction_order:
-        res = app.submit_verdict(cell, spec3.hidden_statuses[cell])
+    # Solve all 8 unsolved cells manually using true entailment hints from the loaded 3x3 puzzle
+    while app.state.unsolved:
+        forced = app.agent.hint(app.state)
+        assert forced is not None
+        cell, status = forced
+        res = app.submit_verdict(cell, status)
         assert res is not None and res.verdict == "ACCEPTED"
 
     assert len(app.state.unsolved) == 0
@@ -192,39 +194,38 @@ def test_puzzle_solved_banner_manual_and_autosolve_triggers():
     assert app.overlay.solved_stats is not None
     assert app.overlay.solved_stats.mode == "AUTO SOLVE"
 
-    # Clicking LOAD NEXT switches from 3x3 to 4x4 cleanly
+    # Clicking LOAD NEXT cycles to the next archived puzzle cleanly
     app.overlay.finish_animations()
     app.handle_click_event(app.overlay.btn_primary_rect.center)
     assert not app.overlay.is_open
-    assert app.state.n == 4
-    assert app.active_puzzle_id == "demo_4x4"
-    assert len(app.state.unsolved) == 15
+    assert app.active_puzzle_id == app.puzzle_options[1].puzzle_id
 
 
 def test_load_picker_overlay_selection_and_4x4_full_chain():
-    """LOAD [L] opens picker, switches between 3x3 and 4x4, and 4x4 deduction chain solves."""
+    """LOAD [L] opens picker, switches between 3x3 and 4x4 JSON puzzles, and solves 4x4 chain."""
     app = _build_test_app()
 
-    # Pressing L opens the Load Picker overlay
+    # Pressing L opens the Load Picker overlay with all JSON puzzles from core/puzzles/
     app.handle_key_event(pygame.K_l)
     assert app.overlay.is_open
     assert app.overlay.active_kind == "load_picker"
-    assert len(app.overlay.options) == 2
+    assert len(app.overlay.options) >= 4
     assert app.overlay.selected_index == 0
 
-    # Down arrow highlights the 4x4 puzzle; Enter loads it
+    # Navigate to the 4x4 full-grammar puzzle (index 2: sector_gamma_4x4) and press Enter
     app.handle_key_event(pygame.K_DOWN)
-    assert app.overlay.selected_index == 1
+    app.handle_key_event(pygame.K_DOWN)
+    assert app.overlay.selected_index == 2
     app.handle_key_event(pygame.K_RETURN)
 
     assert not app.overlay.is_open
     assert app.state is not None
     assert app.state.n == 4
-    assert app.active_puzzle_id == "demo_4x4"
+    assert app.active_puzzle_id == "sector_gamma_4x4"
 
-    # Verify 4x4 spec uses all 6 core clue kinds and returns all three verdict outcomes
-    spec4 = main_entry.build_demo_4x4_spec()
-    clue_kinds = {clue.kind for clue in spec4.hidden_clues.values()}
+    # Verify 4x4 puzzle exercises all 6 core clue kinds and returns all three verdict outcomes
+    loaded_4x4 = app.puzzle_options[2].source
+    clue_kinds = {clue.kind for clue in loaded_4x4.hidden_clues.values()}
     assert {"fact", "same", "different", "exactly", "at_least", "at_most"}.issubset(clue_kinds)
 
     # Speculative guess on D4 before prerequisites are revealed -> NOT_PROVABLE
@@ -235,9 +236,12 @@ def test_load_picker_overlay_selection_and_4x4_full_chain():
     refusal_con = app.submit_verdict("B2", "criminal")
     assert refusal_con is not None and refusal_con.verdict == "CONTRADICTED"
 
-    # Full 15-step chain solves the 4x4 puzzle and opens PUZZLE SOLVED
-    for cell in spec4.deduction_order:
-        res = app.submit_verdict(cell, spec4.hidden_statuses[cell])
+    # Full 15-step forced deduction solves the 4x4 puzzle and opens PUZZLE SOLVED
+    while app.state.unsolved:
+        forced = app.agent.hint(app.state)
+        assert forced is not None
+        cell, status = forced
+        res = app.submit_verdict(cell, status)
         assert res is not None and res.verdict == "ACCEPTED"
 
     assert len(app.state.unsolved) == 0
@@ -251,7 +255,7 @@ def test_load_picker_overlay_selection_and_4x4_full_chain():
     app.handle_click_event(app.controls_bar.btn_load_rect.center)
     assert app.overlay.active_kind == "load_picker"
     app.overlay.finish_animations()
-    # Row 1 (demo_4x4) is currently selected; clicking row 0 selects it, second click loads it
+    # Row 2 (sector_gamma_4x4) is currently selected; clicking row 0 selects it, second click loads
     row0_center = app.overlay.option_rects[0].center
     app.handle_click_event(row0_center)
     assert app.overlay.is_open
@@ -259,17 +263,17 @@ def test_load_picker_overlay_selection_and_4x4_full_chain():
     app.handle_click_event(row0_center)
     assert not app.overlay.is_open
     assert app.state.n == 3
-    assert app.active_puzzle_id == "demo_3x3"
+    assert app.active_puzzle_id == "sector_alpha_3x3"
 
 
 def test_confirm_exit_and_confirm_restart_overlays_and_input_isolation():
-    """Esc confirms exit; R guards restart on progress; open overlays block background input."""
+    """Esc opens pause menu; confirm_exit & confirm_restart guard actions & isolate input."""
     app = _build_test_app()
     app.is_running = True
 
-    # 1. Confirm Exit via Esc -> Cancel keeps running, Confirm exits
+    # 1. Esc during gameplay opens Pause Menu (Continue resumes via Esc)
     app.handle_key_event(pygame.K_ESCAPE)
-    assert app.overlay.active_kind == "confirm_exit"
+    assert app.overlay.active_kind == "pause_menu"
     assert app.is_running is True
 
     # Board click while overlay is open does NOT select a cell underneath
@@ -280,13 +284,19 @@ def test_confirm_exit_and_confirm_restart_overlays_and_input_isolation():
     app.handle_click_event((app.overlay.band_rect.centerx, app.overlay.band_rect.top + 10))
     assert app.selected_cell is None
 
-    # Esc cancels Confirm Exit
+    # Esc resumes from Pause Menu
     app.handle_key_event(pygame.K_ESCAPE)
     assert not app.overlay.is_open
     assert app.is_running is True
 
-    # Confirm Exit via Enter sets is_running = False
+    # Confirm Exit overlay -> Esc cancels, Enter exits
+    app.open_confirm_exit()
+    assert app.overlay.active_kind == "confirm_exit"
     app.handle_key_event(pygame.K_ESCAPE)
+    assert not app.overlay.is_open
+    assert app.is_running is True
+
+    app.open_confirm_exit()
     app.handle_key_event(pygame.K_RETURN)
     assert not app.overlay.is_open
     assert app.is_running is False

@@ -244,12 +244,12 @@ Styled as a floating **Obsidian Inspector Card** (`Rect(800, 88, 270, 628)`, fil
 
 - **Bottom Utility Bar (`Rect(0, 728, 1100, 32)`):**
   - Fill `#0D0E12`, top `1px` hairline `#262A34`.
-  - Left-to-right shortcut chips using inverted keycaps: `[LMB] Select`, `[ARROWS] Move`, `[I] Innocent`, `[C] Criminal`, `[H] Hint`, `[A] Auto Solve`, `[R] Restart`, `[Esc] Exit`.
+  - Left-to-right shortcut chips using inverted keycaps: `[LMB] Select`, `[ARROWS] Move`, `[I] Innocent`, `[C] Criminal`, `[H] Hint`, `[A] Auto Solve`, `[R] Restart`, `[Esc] Pause`.
   - Right-aligned build/engine mode tag (`DPLL // BOUNDARY-4`).
-- **Full-Width Banner Overlay (`overlays.py` — Puzzle Solved / Load Picker / Confirm Exit / Confirm Restart — inspired by Marathon's `EXIT TO DESKTOP` modal):**
+- **Full-Width Banner Overlay (`overlays.py` — Puzzle Solved / Load Picker / Pause Menu / Confirm Exit / Confirm Restart — inspired by Marathon's `EXIT TO DESKTOP` modal):**
   - Dimmed backdrop `(8, 9, 12, 200)` covering the full viewport.
-  - Full-width horizontal `#0B0C0E` band (`height 220px` for standard banners; `292px` for the interactive `LOAD PUZZLE` archive picker) with a `4px` semantic left accent rail (Signal Mint / Electric Cyan / Hazard Amber / Signal Crimson), subtle `45°` matte diagonal stripes (`#14171F`) + technical status stamp along the right third, and top & bottom `1px` hairlines (`#2A2F3D`).
-  - Left-aligned large Tech Display (`Oxanium Bold`) headline (`PUZZLE SOLVED`, `LOAD PUZZLE`, `EXIT TO DESKTOP`, `RESTART PUZZLE`), two-tone silver completion telemetry chips (`BOARD`, `STEPS`, `TIME`, `CLUES`) or reticle-highlighted archive list, and adjacent inverted dual buttons: **Primary Stark White `#ECEEF2`** (hovering to Acid Lime `#C8FF00`, e.g. `LOAD NEXT` / `LOAD SELECTED` / `EXIT` / `RESTART`) + **Secondary Charcoal `#242834`** (`RESTART` / `CANCEL`), plus an `[Esc] Inspect Board` dismiss hint on `PUZZLE SOLVED`.
+  - Full-width horizontal `#0B0C0E` band (`height 220px` for standard banners; `276px` for `GAME PAUSED`; `292px` for the interactive `LOAD PUZZLE` archive picker) with a `4px` semantic left accent rail (Signal Mint / Electric Cyan / Acid Lime / Hazard Amber / Signal Crimson), subtle `45°` matte diagonal stripes (`#14171F`) + technical status stamp along the right third, and top & bottom `1px` hairlines (`#2A2F3D`).
+  - Left-aligned large Tech Display (`Oxanium Bold`) headline (`PUZZLE SOLVED`, `LOAD PUZZLE`, `GAME PAUSED`, `EXIT TO DESKTOP`, `RESTART PUZZLE`), two-tone silver completion telemetry chips (`BOARD`, `STEPS`, `TIME`, `CLUES`), reticle-highlighted archive list, or the 3-option tactical Pause stack (`01 | CONTINUE [Esc]`, `02 | PUZZLE SELECTOR [P]`, `03 | MAIN MENU [M]`), plus adjacent inverted dual buttons on standard modals.
 
 ### 5.5 Start Menu Screen (`menu.py`)
 
@@ -264,6 +264,15 @@ Displayed on game launch (`show_start_menu=True`) inside the same `1100 × 760` 
 - **Right Architectural Wing (`400px` wide):**
   - Clipped `45°` matte diagonal stripes (`#14171F` over `#0C0E12`, `16px → 0px` intro slide) housing a centered floating Obsidian Schematic & Readiness Card (`#101218`, `1px #262A34` border, corner `+` ticks) with a purely decorative procedural `3×3` tactical deduction blueprint legend (Mint / Crimson / Cyan / Acid Lime + micro-reticle) and four two-tone silver split-rows (`ARCHIVE`, `ACTIVE BOARD`, `SOLVER CORE`, `STATUS`).
 - **Bottom Utility Bar (`Rect(0, 728, 1100, 32)`):** Matches the in-game footer with inverted keycaps `[ARROWS] Navigate`, `[Enter] Confirm`, `[LMB] Select`, `[Esc] Exit`, and right-aligned `DPLL // BOUNDARY-4`.
+
+### 5.6 Puzzle Selector Screen (`puzzle_selector.py`)
+
+Shown after selecting `START` on the Main Menu, listing all ADR-003 JSON puzzles discovered in `Source/griductive/core/puzzles/`:
+
+- **Top Status Strip (`48px`):** Electric Cyan live pip + `GRIDUCTIVE // ARCHIVE | PUZZLE SELECTOR` left, `7×7` pixel loader + `NN SECTORS INDEXED` right.
+- **Left Sector Archive Stage (`700px` wide):** Electric Cyan eyebrow (`SYSTEM // SECTOR ARCHIVE`), `Oxanium Bold 34px` `SELECT PUZZLE`, Editorial Serif subtitle, up to 5 scrollable sector rows (`62px` height) with size badges (`3x3` / `4x4`) and an animated `120 ms` 4-corner white selection reticle, above Hero Acid Lime `DEPLOY [Enter]` and Charcoal `BACK [Esc]` controls.
+- **Right Architectural Wing (`400px` wide):** Clipped `45°` matte diagonal stripes framing a centered Obsidian Telemetry Card (`SECTOR // TELEMETRY`) containing a dynamic neutral `N×N` wireframe grid preview (strictly Boundary 4 — zero puzzle truth leaked) and four two-tone silver split-rows (`SECTOR`, `BOARD SIZE`, `ENTITIES`, `STATUS`).
+- **Bottom Utility Bar (`32px`):** Inverted keycaps `[ARROWS] Browse`, `[Enter] Deploy`, `[LMB] Select`, `[Esc] Back`, and `DPLL // BOUNDARY-4`.
 
 ---
 
@@ -289,7 +298,8 @@ Marathon's motion language is **digital-optical and mechanical**: fast ease-out 
 | **6. Refusal — `CONTRADICTED`** | `Verdict.CONTRADICTED` | `240 ms` (~14 frames) | Damped horizontal micro-shake (`dx = sin(t * 6π) * 5 * (1 - t)`) applied to the `VerdictFeedback` card + a brief `140 ms` Signal Crimson flash on the selected card border. |
 | **7. Auto Solve Pixel Matrix** | `is_auto_solving == True` | Continuous (`120 ms` tick) | Procedural `7×7` pixel-matrix emblem in the header updates on a quantized `120 ms` step clock, shifting 3 Acid Lime `#C8FF00` pixels through a deterministic geometric pattern (resembling a tactical processor heartbeat). |
 | **8. Button Hover / Active** | Mouse enter / click | `70 ms` (~4 frames) | Near-instant crisp fill & border inversion (no sluggish fade) to preserve responsive tactical HUD feel. |
-| **9. Modal Banner Wipe** | Puzzle Solved / Load / Confirm | `180 ms` (~11 frames) | Horizontal obsidian band unfolds vertically from center (`height 0 → target` via `ease_out_expo`) while diagonal stripes slide in `16px`. |
+| **9. Modal Banner Wipe** | Puzzle Solved / Load / Pause / Confirm | `180 ms` (~11 frames) | Horizontal obsidian band unfolds vertically from center (`height 0 → target` via `ease_out_expo`) while diagonal stripes slide in `16px`. |
+| **10. Scene Transitions** | Menu ↔ Selector ↔ Gameplay | `280 ms` (~17 frames, configurable) | Modular strategy engine (`transitions.py`, `DEFAULT_TRANSITION_CONFIG`). Default `shutter_wipe` sweeps a diagonal-striped tactical shutter with a `2px` Acid Lime / Cyan optical leading edge (`ease_out_cubic`), swapping the scene cleanly at midpoint `t = 0.5`. Also ships pluggable `fade`, `slide_left`, `scanline_wipe`, and `none` styles for easy customization. |
 
 ### 6.3 Determinism & Test Compatibility
 
@@ -309,12 +319,14 @@ All six phases of this design system are implemented and verified in `Source/gri
    - Draw helpers: `draw_reticle()`, `draw_crosshairs()`, `draw_keycap()`, `draw_diagonal_stripes()`, `draw_pixel_loader()`.
    - Procedural gender-aware character portraits (`avatar.py`): `GenderPredictor` (`gender-guesser` with configurable fallbacks), deterministic `AvatarProfile` trait seeding from `theme.py` tokens, and `2×` supersampled geometric `AvatarRenderer` with bounded LRU caching.
    - Deterministic 60 FPS easing, interpolation, flash seam, shake, pulse, and breathing curves in `Source/griductive/gui/fx.py`.
-3. **Component Architecture (`menu.py`, `controls.py`, `board.py`, `verdict_panel.py`, `overlays.py`, `app.py`):**
+3. **Component Architecture (`menu.py`, `puzzle_selector.py`, `transitions.py`, `controls.py`, `board.py`, `verdict_panel.py`, `overlays.py`, `app.py`):**
    - `menu.py`: Full-viewport Graphic Realism Start Menu with Swiss-poster `GRIDUCTIVE // SOLVER` identity, Editorial Serif tagline, `START` (Acid Lime CTA) & `EXIT` (crimson-accented control) with `120 ms` reticle lock-on snap, `180 ms` intro wipe & stripe slide, decorative `3×3` blueprint schematic, and readiness telemetry.
+   - `puzzle_selector.py`: Full-viewport Puzzle Archive Selector browsing ADR-003 JSON puzzles from `Source/griductive/core/puzzles/` with `DEPLOY`/`BACK` controls, `120 ms` reticle snap, and dynamic `N×N` wireframe dossier preview.
+   - `transitions.py`: Modular pluggable scene transition engine (`shutter_wipe`, `fade`, `slide_left`, `scanline_wipe`, `none`) driving smooth transitions across `menu ↔ selector ↔ game`.
    - `controls.py`: Acid Lime `AUTO SOLVE` CTA, tactical `HINT`, inverted keycaps, quantized `120 ms` pixel-matrix loader, bottom header ticker.
    - `board.py`: Top semantic color bands on revealed cards, face-down `+` crosshair slots, `120 ms` reticle lock-on snap, `160 ms` cyan scan-in for `Clue.region_cells`, `260 ms` card flip with midpoint optical flash seam and `200 ms` proof pulse.
    - `verdict_panel.py` & `app.py`: Split silver telemetry rows, Editorial Serif character title, adjacent dual verdict buttons, distinct `NOT_PROVABLE` vs `CONTRADICTED` feedback animations, Arrow/`Shift+WASD` grid navigation, and bottom utility bar.
-   - `overlays.py`: Full-width `180 ms` unfolding banners for `PUZZLE SOLVED`, `LOAD PUZZLE` archive picker, `EXIT TO DESKTOP`, and `RESTART PUZZLE`.
+   - `overlays.py`: Full-width `180 ms` unfolding banners for `PUZZLE SOLVED`, `LOAD PUZZLE` archive picker, `GAME PAUSED` (`Continue` / `Puzzle Selector` / `Main Menu`), `EXIT TO DESKTOP`, and `RESTART PUZZLE`.
 4. **Sync & Verification (Mandatory per `AGENTS.md`):**
    - `docs/gui-structure.md` and `DESIGN.md` updated in sync with implementation.
    - Verified with `pytest -q`, `ruff check .`, and `python tools/verify_submission.py .`.
