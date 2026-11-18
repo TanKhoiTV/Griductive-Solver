@@ -92,6 +92,68 @@ COLOR_HIGHLIGHT_BORDER: ColorRGB = COLOR_ACCENT_CYAN  # #38BDF8 Electric Cyan
 COLOR_HIGHLIGHT_FILL: ColorRGBA = (56, 189, 248, 34)  # Translucent cyan wash
 COLOR_HINT_BORDER: ColorRGB = COLOR_ACCENT_LIME  # #C8FF00 Acid Lime forced-cell outline
 
+# Procedural character avatar tokens (Graphic Realism calibrated palettes — DESIGN.md §2.5)
+COLOR_AVATAR_BG: ColorRGB = (14, 17, 23)  # #0E1117 — Recessed portrait frame well
+COLOR_AVATAR_HALO: ColorRGB = (29, 34, 46)  # #1D222E — Circular backplate for silhouette contrast
+COLOR_AVATAR_FRAME: ColorRGB = COLOR_SURFACE_BORDER  # #262A34 — Default 1px portrait outline
+COLOR_AVATAR_FEATURE_DARK: ColorRGB = (22, 25, 34)  # #161922 — Crisp eyes & facial linework
+COLOR_AVATAR_SPECULAR: ColorRGB = COLOR_TEXT_PRIMARY  # #ECEEF2 — Eye catchlight & hair highlight
+COLOR_AVATAR_MOUTH: ColorRGB = (148, 86, 84)  # #945654 — Muted editorial mouth accent
+
+AVATAR_SKIN_PALETTE: tuple[ColorRGB, ...] = (
+    (238, 206, 184),  # #EECEB8 — Porcelain Warm
+    (226, 188, 158),  # #E2BC9E — Light Sand
+    (210, 166, 132),  # #D2A684 — Warm Ochre
+    (186, 138, 104),  # #BA8A68 — Golden Bronze
+    (154, 106, 78),  # #9A6A4E — Deep Sienna
+    (118, 78, 58),  # #764E3A — Rich Umber
+)
+
+AVATAR_HAIR_PALETTE: tuple[ColorRGB, ...] = (
+    (42, 46, 58),  # #2A2E3A — Graphite Jet
+    (68, 49, 40),  # #443128 — Espresso Roast
+    (108, 72, 49),  # #6C4831 — Chestnut Brown
+    (146, 76, 52),  # #924C34 — Muted Auburn
+    (184, 150, 96),  # #B89660 — Editorial Honey
+    (122, 130, 146),  # #7A8292 — Steel Ash
+    (196, 202, 214),  # #C4CAD6 — Tactical Silver
+)
+
+AVATAR_SHIRT_PALETTE_MALE: tuple[ColorRGB, ...] = (
+    (54, 78, 108),  # #364E6C — Steel Navy
+    (58, 92, 96),  # #3A5C60 — Tactical Petrol
+    (72, 86, 64),  # #485640 — Field Olive
+    (84, 62, 74),  # #543E4A — Oxblood Slate
+    (68, 74, 90),  # #444A5A — Graphite Slate
+    (108, 86, 62),  # #6C563E — Khaki Bronze
+)
+
+AVATAR_SHIRT_PALETTE_FEMALE: tuple[ColorRGB, ...] = (
+    (66, 106, 118),  # #426A76 — Dusty Teal
+    (106, 68, 96),  # #6A4460 — Editorial Plum
+    (132, 76, 84),  # #844C54 — Muted Rose
+    (74, 92, 124),  # #4A5C7C — Cadet Blue
+    (138, 104, 68),  # #8A6844 — Warm Ochre
+    (74, 98, 88),  # #4A6258 — Sage Slate
+)
+
+AVATAR_SHIRT_PALETTE_NEUTRAL: tuple[ColorRGB, ...] = (
+    (64, 94, 114),  # #405E72 — Slate Petrol
+    (82, 96, 78),  # #52604E — Muted Sage
+    (86, 82, 108),  # #56526C — Dusk Indigo
+    (124, 96, 68),  # #7C6044 — Warm Sand
+    (76, 84, 98),  # #4C5462 — Tactical Iron
+    (112, 76, 82),  # #704C52 — Terracotta Slate
+)
+
+AVATAR_SHIRT_ACCENT_PALETTE: tuple[ColorRGB, ...] = (
+    COLOR_VALUE_CHIP_BG,  # #B8BDC7 — Technical Silver
+    COLOR_TEXT_SECONDARY,  # #A7AEBD — Slate Silver
+    (132, 152, 174),  # #8498AE — Muted Steel
+    (196, 184, 166),  # #C4B8A6 — Warm Chalk
+    (44, 50, 62),  # #2C323E — Deep Collar Charcoal
+)
+
 # Shell & board layout geometry (DESIGN.md §4–5)
 HEADER_HEIGHT = 74
 HEADER_TICKER_HEIGHT = 22

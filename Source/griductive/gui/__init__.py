@@ -3,6 +3,18 @@
 from __future__ import annotations
 
 from griductive.gui.app import GriductiveApp, launch_gui
+from griductive.gui.avatar import (
+    AvatarProfile,
+    AvatarRenderer,
+    FallbackStrategy,
+    Gender,
+    GenderPredictor,
+    clear_avatar_cache,
+    draw_avatar,
+    generate_avatar_profile,
+    predict_gender,
+    render_avatar_surface,
+)
 from griductive.gui.board import BoardRenderer
 from griductive.gui.clue_view import format_clue_text
 from griductive.gui.controls import ControlsBar
@@ -10,8 +22,13 @@ from griductive.gui.overlays import ModalOverlay, OverlayKind, PuzzleOption, Sol
 from griductive.gui.verdict_panel import VerdictFeedback, VerdictPanel
 
 __all__ = [
+    "AvatarProfile",
+    "AvatarRenderer",
     "BoardRenderer",
     "ControlsBar",
+    "FallbackStrategy",
+    "Gender",
+    "GenderPredictor",
     "GriductiveApp",
     "ModalOverlay",
     "OverlayKind",
@@ -19,6 +36,11 @@ __all__ = [
     "SolvedStats",
     "VerdictFeedback",
     "VerdictPanel",
+    "clear_avatar_cache",
+    "draw_avatar",
     "format_clue_text",
+    "generate_avatar_profile",
     "launch_gui",
+    "predict_gender",
+    "render_avatar_surface",
 ]

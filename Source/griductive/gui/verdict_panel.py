@@ -14,6 +14,7 @@ from dataclasses import dataclass
 import pygame
 
 from griductive.core.contracts import Cell, PublicState, Status, Verdict, VerdictResult
+from griductive.gui.avatar import AvatarRenderer, draw_avatar
 from griductive.gui.fx import (
     HOVER_DURATION_S,
     REFUSAL_CONTRADICTED_DURATION_S,
@@ -239,13 +240,23 @@ class VerdictFeedback:
 class VerdictPanel:
     """Sidebar interactive dossier inspector, verdict bar, and terminal feedback panel."""
 
-    def __init__(self, bounds: pygame.Rect) -> None:
+    def __init__(
+        self,
+        bounds: pygame.Rect,
+        *,
+        avatar_renderer: AvatarRenderer | None = None,
+        avatar_seed: int | str | None = None,
+    ) -> None:
         """Initialises the panel bounds and interactive sub-region coordinates.
 
         Args:
             bounds: The sidebar bounding rectangle allocated for the inspector & verdict UI.
+            avatar_renderer: Optional custom ``AvatarRenderer`` for dossier portraits.
+            avatar_seed: Optional deterministic seed forwarded to dossier portrait generation.
         """
         self.bounds = bounds
+        self._avatar_renderer = avatar_renderer
+        self.avatar_seed = avatar_seed
         self.selected_cell: Cell | None = None
         self.last_feedback: VerdictFeedback | None = None
 
@@ -478,7 +489,6 @@ class VerdictPanel:
         font_pill = load_font("mono_bold", 10)
 
         pad = 10
-        max_w = box.width - pad * 2
 
         if self.selected_cell is None:
             eyebrow = font_eyebrow.render("TARGET // STANDBY", True, COLOR_TEXT_MUTED)
@@ -520,6 +530,42 @@ class VerdictPanel:
         proved_dict = dict(state.proved)
         proved_status = proved_dict.get(self.selected_cell)
 
+        # Dossier tactical portrait on top-right (derived solely from public name — Boundary 4)
+        avatar_size = 62
+        avatar_rect = pygame.Rect(
+            box.right - pad - avatar_size,
+            box.y + 12,
+            avatar_size,
+            avatar_size,
+        )
+        avatar_border = (
+            COLOR_STATUS_INNOCENT
+            if proved_status == "innocent"
+            else COLOR_STATUS_CRIMINAL
+            if proved_status == "criminal"
+            else COLOR_SURFACE_BORDER
+        )
+        if self._avatar_renderer is not None:
+            self._avatar_renderer.draw(
+                surface,
+                avatar_rect,
+                name,
+                seed=self.avatar_seed,
+                bordered=True,
+                border_color=avatar_border,
+            )
+        else:
+            draw_avatar(
+                surface,
+                avatar_rect,
+                name,
+                seed=self.avatar_seed,
+                bordered=True,
+                border_color=avatar_border,
+            )
+
+        text_max_w = max(60, avatar_rect.left - (box.x + pad) - 8)
+
         # 1. Eyebrow: TARGET // CELL <COORD> in Electric Cyan
         eyebrow_surf = font_eyebrow.render(
             f"TARGET // CELL {self.selected_cell}",
@@ -529,7 +575,7 @@ class VerdictPanel:
         surface.blit(eyebrow_surf, (box.x + pad, box.y + 10))
 
         # 2. Editorial Serif display name (Playfair Display 24px)
-        fitted_name = _truncate_text(name, font_name, max_w)
+        fitted_name = _truncate_text(name, font_name, text_max_w)
         name_surf = font_name.render(fitted_name, True, COLOR_TEXT_PRIMARY)
         surface.blit(name_surf, (box.x + pad, box.y + 26))
 
@@ -541,7 +587,7 @@ class VerdictPanel:
                 font_prof,
                 COLOR_TEXT_SECONDARY,
                 (box.x + pad, box.y + 62),
-                max_width=max_w,
+                max_width=text_max_w,
                 letter_spacing=1,
             )
 

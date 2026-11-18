@@ -11,6 +11,7 @@ from __future__ import annotations
 import pygame
 
 from griductive.core.contracts import Cell, Clue, PublicState, Status, Verdict
+from griductive.gui.avatar import AvatarRenderer, draw_avatar
 from griductive.gui.clue_view import format_clue_text, wrap_clue_lines
 from griductive.gui.fx import (
     CLUE_BREATHE_PERIOD_S,
@@ -111,11 +112,19 @@ def _draw_status_glyph(
 class BoardRenderer:
     """Renders the game board from PublicState using Pygame surfaces."""
 
-    def __init__(self, rect: pygame.Rect | None = None) -> None:
+    def __init__(
+        self,
+        rect: pygame.Rect | None = None,
+        *,
+        avatar_renderer: AvatarRenderer | None = None,
+        avatar_seed: int | str | None = None,
+    ) -> None:
         """Initialises board layout bounds.
 
         Args:
             rect: Bounding rectangle on the screen allocated for the grid board.
+            avatar_renderer: Optional custom ``AvatarRenderer`` for procedural character icons.
+            avatar_seed: Optional deterministic seed forwarded to procedural avatar generation.
         """
         self.bounds = rect or pygame.Rect(
             GRID_LEFT_MARGIN,
@@ -123,6 +132,8 @@ class BoardRenderer:
             720,
             600,
         )
+        self._avatar_renderer = avatar_renderer
+        self.avatar_seed = avatar_seed
         self._cell_rects: dict[Cell, pygame.Rect] = {}
 
         # Mechanical-optical animation states (DESIGN.md §6)
@@ -681,7 +692,7 @@ class BoardRenderer:
             )
 
     def _card_typography(self, rect: pygame.Rect) -> dict[str, int]:
-        """Selects responsive typography sizes and band heights for 3x3, 4x4, and 5x5 cards."""
+        """Selects responsive typography sizes, avatar sizes, and band heights for 3x3–5x5 cards."""
         if rect.height < 130 or rect.width < 150:
             # Compact 5x5 tier
             return {
@@ -692,9 +703,11 @@ class BoardRenderer:
                 "clue_font": 9,
                 "line_step": 12,
                 "pad_x": 6,
-                "name_gap": 3,
+                "avatar_size": 30,
+                "avatar_gap": 6,
+                "name_gap": 4,
                 "prof_gap": 1,
-                "divider_gap": 3,
+                "divider_gap": 4,
                 "box_pad": 4,
             }
         if rect.height < 165 or rect.width < 190:
@@ -705,11 +718,13 @@ class BoardRenderer:
                 "name_font": 13,
                 "prof_font": 9,
                 "clue_font": 10,
-                "line_step": 14,
+                "line_step": 13,
                 "pad_x": 8,
-                "name_gap": 4,
+                "avatar_size": 42,
+                "avatar_gap": 8,
+                "name_gap": 5,
                 "prof_gap": 2,
-                "divider_gap": 4,
+                "divider_gap": 5,
                 "box_pad": 5,
             }
         # Spacious 3x3 tier
@@ -721,11 +736,41 @@ class BoardRenderer:
             "clue_font": 11,
             "line_step": 16,
             "pad_x": 8,
-            "name_gap": 6,
+            "avatar_size": 56,
+            "avatar_gap": 10,
+            "name_gap": 7,
             "prof_gap": 2,
-            "divider_gap": 6,
+            "divider_gap": 7,
             "box_pad": 6,
         }
+
+    def _draw_card_avatar(
+        self,
+        surface: pygame.Surface,
+        rect: pygame.Rect,
+        name: str,
+        *,
+        border_color: ColorRGB,
+    ) -> None:
+        """Draws a procedural geometric character portrait strictly from ``name`` (Boundary 4)."""
+        if self._avatar_renderer is not None:
+            self._avatar_renderer.draw(
+                surface,
+                rect,
+                name,
+                seed=self.avatar_seed,
+                bordered=True,
+                border_color=border_color,
+            )
+        else:
+            draw_avatar(
+                surface,
+                rect,
+                name,
+                seed=self.avatar_seed,
+                bordered=True,
+                border_color=border_color,
+            )
 
     def _render_card(
         self,
@@ -831,20 +876,37 @@ class BoardRenderer:
             )
             outer_border = COLOR_SURFACE_BORDER
 
-        # 3. Identity strip: Character Name & Uppercase Profession
-        max_text_w = rect.width - pad_x * 2
-        y_cursor = band_rect.bottom + metrics["name_gap"]
+        # 3. Identity strip: Procedural Portrait + Character Name & Uppercase Profession
+        identity_top = band_rect.bottom + metrics["name_gap"]
+        avatar_size = metrics["avatar_size"]
+        avatar_gap = metrics["avatar_gap"]
+        avatar_rect = pygame.Rect(rect.x + pad_x, identity_top, avatar_size, avatar_size)
+        avatar_border = outer_border if is_proved else COLOR_SURFACE_BORDER
+        self._draw_card_avatar(surface, avatar_rect, name, border_color=avatar_border)
+
+        text_x = avatar_rect.right + avatar_gap
+        max_text_w = max(20, rect.right - pad_x - text_x)
+
         name_text = _truncate_text(name, font_name, max_text_w)
         name_surf = font_name.render(name_text, True, COLOR_TEXT_PRIMARY)
-        surface.blit(name_surf, (rect.x + pad_x, y_cursor))
-        y_cursor += name_surf.get_height() + metrics["prof_gap"]
 
+        prof_surf: pygame.Surface | None = None
         if profession:
             prof_color = COLOR_TEXT_SECONDARY if is_face_up else COLOR_TEXT_MUTED
             prof_text = _truncate_text(profession.upper(), font_prof, max_text_w)
             prof_surf = font_prof.render(prof_text, True, prof_color)
-            surface.blit(prof_surf, (rect.x + pad_x, y_cursor))
-            y_cursor += prof_surf.get_height()
+
+        stack_h = name_surf.get_height() + (
+            metrics["prof_gap"] + prof_surf.get_height() if prof_surf is not None else 0
+        )
+        text_top = identity_top + max(0, (avatar_size - stack_h) // 2)
+        surface.blit(name_surf, (text_x, text_top))
+        if prof_surf is not None:
+            surface.blit(
+                prof_surf,
+                (text_x, text_top + name_surf.get_height() + metrics["prof_gap"]),
+            )
+        y_cursor = max(avatar_rect.bottom, text_top + stack_h)
 
         # 1px structural hairline separating identity from terminal clue / classified slot
         divider_y = y_cursor + metrics["divider_gap"]
