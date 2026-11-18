@@ -132,18 +132,51 @@ def test_start_menu_deterministic_animations_and_visual_rendering():
     menu = StartMenu(viewport)
     surface = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
 
-    # Initial staggered intro choreography state (420 ms + 16px stripe slide)
+    # Initial sequential intro choreography state (2.4 s + 16px stripe slide)
     assert menu.intro_progress == 0.0
     assert menu.is_animating()
     assert menu.current_stripe_offset() == 16
+    assert menu.title_reveal_progress == 0.0
+    assert menu.subheading_reveal_progress == 0.0
+    assert menu.buttons_reveal_progress == 0.0
     menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
 
-    menu.update_animations(dt=MENU_INTRO_DURATION_S * 0.4, mouse_pos=(0, 0))
-    assert 0.0 < menu.intro_progress < 1.0
+    # Stage 1: Title reveals progressively left-to-right before Subheading or Buttons start
+    menu.update_animations(dt=MENU_INTRO_DURATION_S * 0.15, mouse_pos=(0, 0))
+    assert 0.0 < menu.title_reveal_progress < 1.0
+    assert menu.subheading_reveal_progress == 0.0
+    assert menu.buttons_reveal_progress == 0.0
     assert 0 <= menu.current_stripe_offset() < 16
     menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
 
-    menu.update_animations(dt=MENU_INTRO_DURATION_S, mouse_pos=(0, 0))
+    # Pause gap after Title finishes: Title == 1.0 while Subheading has not started yet
+    menu.update_animations(dt=MENU_INTRO_DURATION_S * 0.16, mouse_pos=(0, 0))
+    assert menu.title_reveal_progress == 1.0
+    assert menu.subheading_reveal_progress == 0.0
+    assert menu.buttons_reveal_progress == 0.0
+
+    # Stage 2: Subheading animates in after Title finishes; Buttons have not started yet
+    menu.update_animations(dt=MENU_INTRO_DURATION_S * 0.13, mouse_pos=(0, 0))
+    assert menu.title_reveal_progress == 1.0
+    assert 0.0 < menu.subheading_reveal_progress < 1.0
+    assert menu.buttons_reveal_progress == 0.0
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
+
+    # Stage 3a: START button enters top-to-bottom after Subheading finishes; EXIT waits
+    menu.update_animations(dt=MENU_INTRO_DURATION_S * 0.22, mouse_pos=(0, 0))
+    assert menu.subheading_reveal_progress == 1.0
+    assert 0.0 < menu.start_button_reveal_progress < 1.0
+    assert menu.exit_button_reveal_progress == 0.0
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
+
+    # Stage 3b: EXIT button enters top-to-bottom after START completes
+    menu.update_animations(dt=MENU_INTRO_DURATION_S * 0.11, mouse_pos=(0, 0))
+    assert menu.start_button_reveal_progress == 1.0
+    assert 0.0 < menu.exit_button_reveal_progress < 1.0
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=4, active_grid_size=3)
+
+    # Stage 4 completes full 2.4 s sequential choreography
+    menu.update_animations(dt=MENU_INTRO_DURATION_S * 0.30, mouse_pos=(0, 0))
     assert menu.intro_progress == 1.0
     assert menu.current_stripe_offset() == 0
     assert not menu.is_animating()
@@ -314,7 +347,9 @@ def test_app_start_menu_isolation_transitions_and_exit():
 def test_start_menu_headless_smoke_loop_main_wiring_and_boundary_4(monkeypatch):
     """Runs 60 FPS headless frames in Start Menu, checks main() menu flag, and checks Boundary 4."""
     app = _build_menu_app(show_start_menu=True)
-    app.run(max_frames=30)
+    app.run(max_frames=20)
+    assert 0.0 < app.start_menu.intro_progress < 1.0
+    app.start_menu.update_animations(dt=MENU_INTRO_DURATION_S, mouse_pos=(0, 0))
     assert app.start_menu.intro_progress == 1.0
 
     # Verify Source/main.py launches GriductiveApp with show_start_menu=True
