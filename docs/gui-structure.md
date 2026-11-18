@@ -26,8 +26,9 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | :--- | :--- |
 | `Source/griductive/gui/__init__.py` | Package entry point exporting public GUI classes and helpers (`__all__`). |
 | `Source/griductive/gui/app.py` | Main Pygame application shell (`GriductiveApp`), event loop, state orchestration, and `launch_gui()`. |
-| `Source/griductive/gui/board.py` | Grid layout calculator, card renderer, clue-region highlight overlay, and card-flip animator (`BoardRenderer`). |
-| `Source/griductive/gui/verdict_panel.py` | Sidebar verdict selection UI (`VerdictPanel`) and structured outcome/refusal feedback (`VerdictFeedback`). |
+| `Source/griductive/gui/avatar.py` | Procedural gender-aware character avatar generator & cached Pygame geometric renderer (`GenderPredictor`, `AvatarProfile`, `AvatarRenderer`, `predict_gender`, `generate_avatar_profile`, `render_avatar_surface`, `draw_avatar`). |
+| `Source/griductive/gui/board.py` | Grid layout calculator, card renderer (with procedural character portraits), clue-region highlight overlay, and card-flip animator (`BoardRenderer`). |
+| `Source/griductive/gui/verdict_panel.py` | Sidebar dossier inspector (with `62×62` tactical portrait), verdict selection UI (`VerdictPanel`), and structured outcome/refusal feedback (`VerdictFeedback`). |
 | `Source/griductive/gui/controls.py` | Top toolbar for the four mandatory game controls (`ControlsBar`): Load, Restart, Hint, Auto Solve. |
 | `Source/griductive/gui/clue_view.py` | Multi-line text formatter for revealed `Clue` objects (`format_clue_text()`). |
 | `Source/griductive/gui/theme.py` | Centralized window config, Graphic Realism color tokens, layout constants, and cached `load_font()` loader with `SysFont` fallback. |
@@ -37,8 +38,10 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | `Source/griductive/gui/assets/fonts/` | Bundled static Google Font `.ttf` files (5 families, 11 weights) wired into `theme.load_font()`. |
 | `Source/main.py` | Playable application entry point; auto-wires official `GameEngine` (Role A) & `LogicAgent` (Role E) when present on `main`, with built-in 3×3 and 4×4 deduction chains (`DemoEngine`, `DemoAgent`, `build_runtime()`) as fallback. |
 | `DESIGN.md` | Visual design system (Graphic Realism theme, color tokens, bundled fonts, UI specs, and 60 FPS animations). |
+| `docs/avatar-system.md` | Usage guide, fallback configuration, error handling, edge cases, and performance notes for the procedural character avatar module. |
 | `docs/decisions/ADR-002-gui-stack.md` | Architecture Decision Record documenting the choice of Pygame and async Auto Solve design. |
 | `tests/test_gui_theme_primitives.py` | Tests Graphic Realism tokens, geometry constants, `load_font()` (all 11 fonts + cache + fallback), and headless rendering of procedural primitives. |
+| `tests/test_gui_avatar.py` | Tests `gender-guesser` name normalization & prediction, configurable fallbacks (`neutral`/`male`/`female`/`seeded`), deterministic trait seeding, theme-tokenized palettes, all 15 hair & 9 shirt geometric styles, LRU surface caching & `pygame.quit()` survival, batch/cached performance, and Boundary 4 isolation. |
 | `tests/test_gui_board.py` | Tests board layout ($3\times 3$, $4\times 4$), hit-testing, rendering, clue formatting, and import boundaries. |
 | `tests/test_gui_verdict.py` | Tests verdict submission, refusal distinction (`NOT_PROVABLE` vs `CONTRADICTED`), buttons, and shortcuts. |
 | `tests/test_gui_card_reveal.py` | Tests single reveal path, flip animation progression, and zero reveals on rejected verdicts. |
@@ -84,6 +87,7 @@ The application renders into a fixed `1100 × 760` window at `60 FPS` (`WINDOW_W
 
 ### 4.1 `Source/griductive/gui/__init__.py`
 Re-exports the public GUI API:
+- `AvatarProfile`, `AvatarRenderer`, `FallbackStrategy`, `Gender`, `GenderPredictor`
 - `BoardRenderer`
 - `ControlsBar`
 - `GriductiveApp`
@@ -93,8 +97,7 @@ Re-exports the public GUI API:
 - `SolvedStats`
 - `VerdictFeedback`
 - `VerdictPanel`
-- `format_clue_text`
-- `launch_gui`
+- `clear_avatar_cache`, `draw_avatar`, `format_clue_text`, `generate_avatar_profile`, `launch_gui`, `predict_gender`, `render_avatar_surface`
 
 ### 4.2 `Source/griductive/gui/app.py`
 Main orchestrator owning the Pygame window, event loop, and sub-components.
@@ -131,7 +134,7 @@ Main orchestrator owning the Pygame window, event loop, and sub-components.
 ### 4.3 `Source/griductive/gui/board.py`
 Renders the $N \times N$ board, axes, cards, highlights, and flip animations purely from `PublicState`.
 
-- **Class `BoardRenderer(rect=None)`**
+- **Class `BoardRenderer(rect=None, *, avatar_renderer=None, avatar_seed=None)`**
   - **Layout & Hit-testing:**
     - `calculate_layout(n)` — computes `pygame.Rect` for every cell (`A1`..`<Col><Row>`) within `self.bounds`, accounting for `GRID_HEADER_SIZE` and `CARD_PADDING`.
     - `cell_at(pos) -> Cell | None` — returns the cell under screen coordinates `pos`.
@@ -151,9 +154,9 @@ Renders the $N \times N$ board, axes, cards, highlights, and flip animations pur
   - **Rendering:**
     - `render(surface, state, highlight_cells=None, selected_cell=None, hint_cell=None, clue_source_cell=None, advance_animations=True, dt=None)` — recalculates layout, draws tracked axes, cards, refusal overlays, expanding proof pulses, and the animated stark white `draw_reticle()`, then optionally ticks `update_animations(dt=dt)`.
     - `_render_headers(surface, n, selected_cell=None)` — draws tracked `JetBrains Mono` column letters (`A..`) and row numbers (`1..N`) with centered `4px` axis ticks; highlights the active column/row matching `selected_cell` in chalk white with an Acid Lime tick.
-    - `_render_card(...)` — responsive typography across 3×3, 4×4, and 5×5 grids:
-      - *Face-Down (`UNSOLVED`):* matte `#151820` body, coordinate + `[?]` top strip, character name & uppercase profession, recessed `#101218` `[ CLASSIFIED ]` slot with centered subtle `+` crosshair watermark (zero hidden-status leaks).
-      - *Face-Up (`REVEALED`):* solid top semantic header band (Signal Mint `INNOCENT` with procedural checkmark or Signal Crimson `CRIMINAL` with procedural cross), name & uppercase profession separated by `1px` hairline, recessed `#101218` clue box rendering `wrap_clue_lines(format_clue_text(clue), ...)` with Electric Cyan operator emphasis and a `4×4 px` Acid Lime source pip when active.
+    - `_render_card(...)` — responsive typography and procedural portrait sizing (`56×56` on 3×3, `42×42` on 4×4, `30×30` on 5×5) across grids:
+      - *Face-Down (`UNSOLVED`):* matte `#151820` body, coordinate + `[?]` top strip, framed procedural geometric portrait (derived solely from public `CellInfo.name`) beside vertically centered character name & uppercase profession, recessed `#101218` `[ CLASSIFIED ]` slot with centered subtle `+` crosshair watermark (zero hidden-status leaks).
+      - *Face-Up (`REVEALED`):* solid top semantic header band (Signal Mint `INNOCENT` with procedural checkmark or Signal Crimson `CRIMINAL` with procedural cross), semantic-bordered procedural portrait beside name & uppercase profession separated by `1px` hairline, recessed `#101218` clue box rendering `wrap_clue_lines(format_clue_text(clue), ...)` with Electric Cyan operator emphasis and a `4×4 px` Acid Lime source pip when active.
       - *Overlays:* Electric Cyan `2px` perimeter + translucent wash + corner targeting dots on `Clue.region_cells`; Acid Lime `2px` outline + `FORCED` micro-tag on `hint_cell`.
 
 ### 4.4 `Source/griductive/gui/verdict_panel.py`
@@ -166,10 +169,10 @@ Renders the Selected Dossier Inspector, adjacent dual verdict action bar, and st
     - `ACCEPTED` → Signal Mint (`[✓] VERDICT ACCEPTED` / `[PROVEN]` / `CARD REVEALED`)
     - `NOT_PROVABLE` → Hazard Amber + diagonal amber hatch accent (`[!] REFUSAL: NOT PROVABLE` / `[SPECULATIVE]` / `STATE UNCHANGED`)
     - `CONTRADICTED` → Signal Crimson (`[✕] REFUSAL: CONTRADICTED` / `[CONTRADICTION]` / `STATE UNCHANGED`)
-- **Class `VerdictPanel(bounds)`**
+- **Class `VerdictPanel(bounds, *, avatar_renderer=None, avatar_seed=None)`**
   - Layout rects: `dossier_rect`, `btn_innocent_rect`, `btn_criminal_rect` (`44px` tall, `4px` center gap, enabled only when `selected_cell` is in `state.unsolved` and not in `state.proved`), `feedback_rect`, `feedback_header_rect` (`22px` solid status header).
   - Visual structure:
-    - *Selected Dossier Inspector:* Electric Cyan `TARGET // CELL <COORD>` eyebrow, `Playfair Display` `24px` editorial serif character name, tracked uppercase `JetBrains Mono` profession, and public status pill (`UNSOLVED`, `INNOCENT`, `CRIMINAL` — Boundary 4).
+    - *Selected Dossier Inspector:* Electric Cyan `TARGET // CELL <COORD>` eyebrow, `Playfair Display` `24px` editorial serif character name, tracked uppercase `JetBrains Mono` profession, top-right `62×62 px` framed procedural dossier portrait (derived solely from public character name), and public status pill (`UNSOLVED`, `INNOCENT`, `CRIMINAL` — Boundary 4).
     - *Adjacent Dual Verdict Action Bar:* `[I] INNOCENT` (Signal Mint) and `[C] CRIMINAL` (Signal Crimson) buttons with embedded inverted keycaps, dark-tinted rest fills, solid color inversion on hover, and muted disabled styling for proved/unselected states.
     - *Structured `VerdictFeedback` Terminal Card:* Solid `22px` colored status header (with diagonal amber hatch accent & `5px` hazard stripe rail for `NOT_PROVABLE`), pitch-black `#0D0E12` monospace explanation body, and tinted semantic badge footer.
   - Methods: `set_selected_cell(cell)`, `set_feedback(feedback)`, `create_feedback(cell, character_name, status, result)`, `handle_click(pos, is_unsolved)`, `handle_key(key, is_unsolved)`, `update_animations(dt=1/FPS, mouse_pos=None, can_submit=None)`, `finish_animations()`, `is_feedback_animating()`, `feedback_shake_offset()`, `feedback_border_alpha()`, `hover_progress(key)`, `render(surface, state, mouse_pos)`.
@@ -209,6 +212,7 @@ Defines all Graphic Realism visual tokens, geometry constants, and bundled typog
 - **Semantic Status & Feedback:** Signal Mint (`COLOR_STATUS_INNOCENT*`, `COLOR_VERDICT_ACCEPTED*`), Signal Crimson (`COLOR_STATUS_CRIMINAL*`, `COLOR_REFUSAL_CONTRADICTED*`), Hazard Amber (`COLOR_REFUSAL_NOT_PROVABLE*`), and Tactical Slate (`COLOR_STATUS_UNSOLVED*`).
 - **Buttons:** `COLOR_BTN_INNOCENT*`, `COLOR_BTN_CRIMINAL*`, `COLOR_BTN_DISABLED*`, `COLOR_BTN_CONTROL*`.
 - **Highlights:** `COLOR_HIGHLIGHT_BORDER` (Electric Cyan `#38BDF8`), `COLOR_HIGHLIGHT_FILL` (semi-transparent RGBA cyan wash `(56, 189, 248, 34)`), `COLOR_HINT_BORDER` (Acid Lime `#C8FF00`).
+- **Procedural Character Avatars (`DESIGN.md` §2.5):** `COLOR_AVATAR_BG` (`#0E1117`), `COLOR_AVATAR_HALO` (`#1D222E`), `COLOR_AVATAR_FRAME`, `COLOR_AVATAR_FEATURE_DARK`, `COLOR_AVATAR_SPECULAR`, `COLOR_AVATAR_MOUTH`, plus curated palettes `AVATAR_SKIN_PALETTE`, `AVATAR_HAIR_PALETTE`, `AVATAR_SHIRT_PALETTE_MALE`, `AVATAR_SHIRT_PALETTE_FEMALE`, `AVATAR_SHIRT_PALETTE_NEUTRAL`, and `AVATAR_SHIRT_ACCENT_PALETTE`.
 - **Layout:** `HEADER_HEIGHT=74`, `HEADER_TICKER_HEIGHT=22`, `BOTTOM_BAR_HEIGHT=32`, `INSPECTOR_PANEL_WIDTH=270`, `GRID_TOP_MARGIN=100`, `GRID_LEFT_MARGIN=60`, `GRID_HEADER_SIZE=32`, `CARD_PADDING=8`, `CARD_CORNER_RADIUS=2`, `CONTROL_CORNER_RADIUS=2`.
 - **Typography Loader:** `FONTS_DIR`, `FONT_FILES` (mapping 11 role keys: `wordmark`, `wordmark_bold`, `display`, `display_semibold`, `serif`, `serif_medium`, `ui`, `ui_bold`, `mono`, `mono_medium`, `mono_bold`), `load_font(role, size)` (cached by `(filename, size)` with automatic `pygame.font.SysFont` fallback and `pygame.register_quit` handle cleanup), and `clear_font_cache()`.
 
@@ -240,7 +244,15 @@ Full-width Marathon-style modal banner overlays with `180 ms` vertical unfold wi
   - **Lifecycle & Animation API:** `active_kind`, `is_open`, `wipe_progress`, `is_animating()`, `current_band_rect()`, `current_stripe_offset()`, `hover_progress(key)`, `open_solved(stats)`, `open_load_picker(options, active_puzzle_id=None)`, `open_confirm_exit()`, `open_confirm_restart()`, `close()`, `update_animations(dt=1/FPS, mouse_pos=None)`, `finish_animations()`.
   - **Input & Render API:** `handle_click(pos) -> str | None`, `handle_key(key) -> str | None`, `render(surface, mouse_pos=(0, 0))`.
 
-### 4.11 `Source/griductive/gui/assets/fonts/`
+### 4.11 `Source/griductive/gui/avatar.py`
+Reusable gender-aware procedural character avatar generator and cached Pygame geometric renderer (`docs/avatar-system.md`):
+- **Types & Pools:** `Gender = Literal["male", "female", "neutral"]`, `FallbackStrategy = Literal["neutral", "male", "female", "seeded"]`, `HAIR_STYLES_BY_GENDER` (15 styles), `SHIRT_STYLES_BY_GENDER` (9 cuts), `SHIRT_PALETTES_BY_GENDER` (theme-tokenized).
+- **Dataclass `AvatarProfile` (frozen):** `name`, `gender`, `hair_style`, `hair_color`, `skin_color`, `shirt_style`, `shirt_color`, `shirt_accent`, `seed`.
+- **Class `GenderPredictor(fallback="neutral", treat_mostly_as_binary=True, country=None, detector=None, max_cache_size=512)`:** Lazily wraps a shared `gender-guesser` `Detector(case_sensitive=False)` with `extract_first_name()` normalization (titles, hyphenated/multi-word names), bounded LRU prediction caching, configurable fallbacks, and graceful degradation if `gender-guesser` is unavailable.
+- **Class `AvatarRenderer(predictor=None, max_cache_size=256, supersample=2)`:** Draws procedural geometric bust portraits (zero external images) on a `2×` supersampled alpha surface with `smoothscale` anti-aliasing, native-resolution `1px` Graphic Realism frame, and bounded LRU surface cache (`render_profile()`, `render_name()`, `draw()`, `clear_cache()`).
+- **Convenience Helpers:** `extract_first_name()`, `derive_seed()`, `predict_gender()`, `generate_avatar_profile()`, `render_avatar_surface()`, `draw_avatar()`, `clear_avatar_cache()` (auto-cleared on `pygame.quit()`).
+
+### 4.12 `Source/griductive/gui/assets/fonts/`
 Static `.ttf` font assets bundled for the Graphic Realism visual design system (`DESIGN.md`, Section 3.2) and loaded through `theme.load_font()`:
 - **Tech Display:** `Oxanium-SemiBold.ttf`, `Oxanium-Bold.ttf`
 - **Condensed Wordmark:** `BarlowCondensed-Bold.ttf`, `BarlowCondensed-ExtraBold.ttf`
@@ -296,6 +308,7 @@ The GUI depends only on the frozen core data structures:
 | Test File | Scope & Guarantees Checked |
 | :--- | :--- |
 | `tests/test_gui_theme_primitives.py` | Graphic Realism palette tokens, layout constants, `load_font()` across all 11 bundled `.ttf` roles, cache & `SysFont` fallback, headless primitive drawing & clipping, and Boundary 4 check. |
+| `tests/test_gui_avatar.py` | Name normalization, `gender-guesser` prediction, configurable fallbacks (`neutral`/`male`/`female`/`seeded`), deterministic seeding, theme-tokenized traits, all 15 hairstyles & 9 outfit cuts, LRU surface caching & `pygame.quit()` recovery, batch/cached performance benchmarks, board/dossier integration, and Boundary 4 check. |
 | `tests/test_gui_board.py` | 3×3, 4×4, and 5×5 cell layout & rendering, `cell_at` hit-testing, semantic bands, reticle & Acid Lime hint overlay, `format_clue_text` & `wrap_clue_lines`, and no `logic` import check. |
 | `tests/test_gui_verdict.py` | `VerdictFeedback` messaging/colors/headers for all 3 verdicts, engine submission behavior, button hit-testing & `I`/`C` shortcuts, Obsidian Inspector & telemetry split-rows (`SOLVED`, `UNSOLVED`, `CLUES`), dossier states, dual verdict button rest/hover/disabled pixel inversion, terminal feedback cards with amber diagonal stripes, and Boundary 4 isolation. |
 | `tests/test_gui_card_reveal.py` | Single reveal path on manual play & Auto Solve, zero reveals on rejected verdicts, card-flip animation progression (`0.0 → 1.0`), no duplicate reveals, Boundary 4 check. |

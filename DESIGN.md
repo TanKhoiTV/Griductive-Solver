@@ -83,6 +83,23 @@ Reserved strictly for **hero calls-to-action**, **active system states**, and **
 
 > **Colorblind Readiness:** Every semantic status pairs color with a **distinct geometric glyph** (`✓`, `✕`, `!`, `?`, `◎`) and **explicit uppercase text tag**, ensuring full legibility without relying on hue alone.
 
+### 2.5 Procedural Character Avatar Tokens (`theme.py` + `avatar.py`)
+
+Character portraits add rapid visual anchors to board cards and the Dossier Inspector while staying strictly subordinate to the 5% high-voltage semantic signals (so avatars never compete with or leak `INNOCENT`/`CRIMINAL` status). Every avatar color is sourced from `theme.py` tokens rather than ad-hoc random RGB values:
+
+| Token / Palette | Hex / Range | Role & Usage |
+| :--- | :--- | :--- |
+| `COLOR_AVATAR_BG` | `#0E1117` `(14, 17, 23)` | Recessed matte portrait well inside character cards & dossier |
+| `COLOR_AVATAR_HALO` | `#1D222E` `(29, 34, 46)` | Circular tonal backplate giving luminance separation behind dark hair silhouettes |
+| `COLOR_AVATAR_FRAME` | `#262A34` (`COLOR_SURFACE_BORDER`) | Crisp `1px` structural frame with subtle `3px` corner micro-ticks |
+| `COLOR_AVATAR_FEATURE_DARK` | `#161922` `(22, 25, 34)` | High-contrast eyes and minimalist facial linework |
+| `COLOR_AVATAR_SPECULAR` | `#ECEEF2` (`COLOR_TEXT_PRIMARY`) | Eye catchlights and subtle crown highlight blend target |
+| `COLOR_AVATAR_MOUTH` | `#945654` `(148, 86, 84)` | Muted editorial rose blended with skin tone for calm neutral mouth arc |
+| `AVATAR_SKIN_PALETTE` | 6 calibrated tones (`#EECEB8` → `#764E3A`) | Realistic warm-to-deep skin tones tuned for dark obsidian contrast |
+| `AVATAR_HAIR_PALETTE` | 7 calibrated tones (`#2A2E3A` → `#C4CAD6`) | Graphite jet, espresso, chestnut, auburn, honey, ash, and tactical silver |
+| `AVATAR_SHIRT_PALETTE_*` | Desaturated male / female / neutral pools | Muted tactical navy, petrol, olive, plum, rose, ochre, sage, and slate |
+| `AVATAR_SHIRT_ACCENT_PALETTE` | Silver, chalk, muted steel, charcoal | Contrast-checked collar, lapel, tie, and drawstring accents |
+
 ---
 
 ## 3. Typography System & Google Fonts Guide
@@ -183,16 +200,16 @@ All visual flourishes are lightweight procedural primitives requiring **zero ext
   - Crisp `2px` corner radius (`CARD_CORNER_RADIUS = 2`), `8px` gutter (`CARD_PADDING = 8`), `1px` border.
 - **Card State A — Face-Down (`UNSOLVED`):**
   - Body: `#151820`, border `#262A34`.
-  - Background motif: Centered low-contrast `+` crosshair watermark (`#1E222D`) + subtle inner corner ticks.
-  - Top bar (`20px`): Left coordinate badge `B2` in monospace `#A7AEBD`; right tag `[?]` in `#636A7B`.
-  - Middle: Character Name (UI Sans `14px` Bold `#ECEEF2`) + Profession (Monospace `10px` uppercase `#636A7B`).
-  - Bottom footer box: `1px` dashed/hairline recessed slot `#101218` with centered monospace label `[ CLASSIFIED ]`.
+  - Background motif: Centered low-contrast `+` crosshair watermark (`#1E222D`) inside the recessed `[ CLASSIFIED ]` slot.
+  - Top bar (`18–22px`): Left coordinate badge `B2` in monospace `#A7AEBD`; right tag `[?]` in `#636A7B`.
+  - Identity strip: Left framed procedural geometric portrait (`56×56` on 3×3, `42×42` on 4×4, `30×30` on 5×5, neutral `#262A34` frame, derived solely from public `CellInfo.name`) beside vertically centered Character Name (UI Sans Bold `#ECEEF2`) and uppercase Profession (Monospace `#636A7B`).
+  - Bottom footer box: `1px` recessed slot `#101218` with centered monospace label `[ CLASSIFIED ]`.
 - **Card State B — Face-Up (`REVEALED` — `INNOCENT` or `CRIMINAL`):**
   - Body: `#171A22`, outer border `1px` in tinted semantic color (`#00E676` or `#FF2A42` at 60% intensity).
-  - **Top Semantic Header Band (`22px` solid fill — inspired by Marathon's inventory tooltip header):**
+  - **Top Semantic Header Band (`18–22px` solid fill — inspired by Marathon's inventory tooltip header):**
     - `INNOCENT`: Solid Signal Mint `#00E676` bar with pitch-black `#0B0C0E` coordinate (`A1`) left and `✓ INNOCENT` right.
     - `CRIMINAL`: Solid Signal Crimson `#FF2A42` bar with stark white `#FFFFFF` coordinate (`C3`) left and `✕ CRIMINAL` right.
-  - Identity strip: Character Name (`13px` Bold `#ECEEF2`) + Profession (`10px` `#A7AEBD`) on compact top lines, separated by a `1px` `#262A34` hairline.
+  - Identity strip: Semantic-bordered procedural geometric portrait beside vertically centered Character Name (`#ECEEF2`) + uppercase Profession (`#A7AEBD`), separated by a `1px` `#262A34` hairline.
   - **Clue Readout Area (`format_clue_text`):**
     - Recessed dark terminal inset (`#101218`) displaying crisp monospace lines.
     - Operator header line (`FACT:`, `EXACTLY 2`, `SAME STATUS:`, `DIFFERENT:`) colored in **Electric Cyan `#38BDF8`**; cell coordinates & detail values in stark `#ECEEF2`.
@@ -212,7 +229,7 @@ Styled as a floating **Obsidian Inspector Card** (`Rect(800, 88, 270, 628)`, fil
      - Right `35%`: Cool technical silver `#B8BDC7` with pitch-black `#0B0C0E` tabular number (`04 / 16`, `12`, `04`).
 2. **Selected Dossier Inspector:**
    - Micro-eyebrow: `TARGET // CELL B2` in Electric Cyan `#38BDF8` (or muted slate if none selected).
-   - Character Name in **Editorial Serif `24px`** (`Bob`) for dramatic contrast, followed by uppercase tracked monospace profession (`DOCTOR`).
+   - Character Name in **Editorial Serif `24px`** (`Bob`) for dramatic contrast, followed by uppercase tracked monospace profession (`DOCTOR`), paired with a crisp top-right **`62×62 px` procedural geometric dossier portrait** (framed in neutral slate when unsolved, or Signal Mint / Signal Crimson once proved).
    - Status pill showing current **public** status only (`UNSOLVED`, `INNOCENT`, or `CRIMINAL`).
 3. **Adjacent Dual Verdict Action Bar (inspired by Marathon's `NEXT | BACK` split bar):**
    - Full-width split pair (`height 44px`, `4px` center gap, `2px` radius):
@@ -276,8 +293,9 @@ All six phases of this design system are implemented and verified in `Source/gri
 1. **Assets & Tokens (`theme.py`):**
    - Wired all 11 bundled `.ttf` fonts in `Source/griductive/gui/assets/fonts/` via cached `load_font(role, size)` with `SysFont` fallback.
    - Applied Graphic Realism color tokens and `CARD_CORNER_RADIUS = 2` in `Source/griductive/gui/theme.py`.
-2. **Procedural Primitives & Motion (`primitives.py`, `fx.py`):**
+2. **Procedural Primitives, Avatars & Motion (`primitives.py`, `avatar.py`, `fx.py`):**
    - Draw helpers: `draw_reticle()`, `draw_crosshairs()`, `draw_keycap()`, `draw_diagonal_stripes()`, `draw_pixel_loader()`.
+   - Procedural gender-aware character portraits (`avatar.py`): `GenderPredictor` (`gender-guesser` with configurable fallbacks), deterministic `AvatarProfile` trait seeding from `theme.py` tokens, and `2×` supersampled geometric `AvatarRenderer` with bounded LRU caching.
    - Deterministic 60 FPS easing, interpolation, flash seam, shake, pulse, and breathing curves in `Source/griductive/gui/fx.py`.
 3. **Component Architecture (`controls.py`, `board.py`, `verdict_panel.py`, `overlays.py`, `app.py`):**
    - `controls.py`: Acid Lime `AUTO SOLVE` CTA, tactical `HINT`, inverted keycaps, quantized `120 ms` pixel-matrix loader, bottom header ticker.
