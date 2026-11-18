@@ -83,6 +83,19 @@ def test_load_font_caching_and_direct_filename():
     assert isinstance(f_tiny, pygame.font.Font)
 
 
+def test_load_font_survives_pygame_quit_and_reinit():
+    """Automatically clears cached SDL_ttf handles on pygame.quit() to prevent stale pointers."""
+    f_before = theme.load_font("wordmark", 20)
+    assert f_before.render("BEFORE", True, theme.COLOR_TEXT_PRIMARY).get_width() > 0
+
+    pygame.quit()
+    pygame.init()
+
+    f_after = theme.load_font("wordmark", 20)
+    assert f_after is not f_before
+    assert f_after.render("AFTER", True, theme.COLOR_TEXT_PRIMARY).get_width() > 0
+
+
 def test_load_font_graceful_sysfont_fallback(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     """Falls back cleanly to SysFont when bundled font assets are missing or role is unknown."""
     theme.clear_font_cache()

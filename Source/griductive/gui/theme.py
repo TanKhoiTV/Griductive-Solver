@@ -123,11 +123,27 @@ FONT_FILES: dict[str, str] = {
 }
 
 _FONT_CACHE: dict[tuple[str, int], pygame.font.Font] = {}
+_QUIT_HOOK_REGISTERED = False
 
 
 def clear_font_cache() -> None:
     """Clears the cached Pygame font objects."""
     _FONT_CACHE.clear()
+
+
+def _on_pygame_quit() -> None:
+    """Clears cached SDL_ttf font handles before Pygame shuts down."""
+    global _QUIT_HOOK_REGISTERED
+    _FONT_CACHE.clear()
+    _QUIT_HOOK_REGISTERED = False
+
+
+def _ensure_quit_hook() -> None:
+    """Registers the font-cache cleanup callback for the active Pygame session."""
+    global _QUIT_HOOK_REGISTERED
+    if not _QUIT_HOOK_REGISTERED:
+        pygame.register_quit(_on_pygame_quit)
+        _QUIT_HOOK_REGISTERED = True
 
 
 def _fallback_sysfont(role: str, size: int) -> pygame.font.Font:
@@ -161,6 +177,7 @@ def load_font(role: str, size: int) -> pygame.font.Font:
     if not pygame.font.get_init():
         _FONT_CACHE.clear()
         pygame.font.init()
+    _ensure_quit_hook()
 
     clamped_size = max(1, int(size))
     filename = FONT_FILES.get(role, role)
