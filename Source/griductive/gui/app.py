@@ -176,7 +176,7 @@ class GriductiveApp:
         self,
         apply_target: Callable[[], None],
         *,
-        accent_color: ColorRGB = COLOR_ACCENT_LIME,
+        accent_color: ColorRGB | None = None,
         animate: bool = True,
     ) -> None:
         """Runs ``apply_target`` via ``scene_transition`` (or immediately if ``animate=False``)."""
@@ -185,15 +185,21 @@ class GriductiveApp:
             apply_target()
             return
 
-        # Render current scene cleanly into a snapshot before starting transition
+        # Render current scene cleanly into a frozen snapshot before starting slide-in
         snapshot = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
         self._render_active_scene(snapshot, mouse_pos=pygame.mouse.get_pos())
         base = self.scene_transition.default_config
-        cfg = TransitionConfig(
-            style=base.style,
-            duration_s=base.duration_s,
-            accent_color=accent_color,
-            show_stripes=base.show_stripes,
+        cfg = (
+            base
+            if accent_color is None
+            else TransitionConfig(
+                style=base.style,
+                enter_duration_s=base.enter_duration_s,
+                hold_duration_s=base.hold_duration_s,
+                exit_duration_s=base.exit_duration_s,
+                direction=base.direction,
+                accent_color=accent_color,
+            )
         )
         self.scene_transition.start(snapshot, apply_target, config=cfg)
 
@@ -213,7 +219,7 @@ class GriductiveApp:
             self.start_menu.finish_animations()
             self.puzzle_selector.finish_animations()
 
-        self._begin_scene_transition(_apply, accent_color=COLOR_ACCENT_LIME, animate=animate)
+        self._begin_scene_transition(_apply, animate=animate)
 
     def open_puzzle_selector(self, *, animate: bool = False) -> None:
         """Transitions to the Puzzle Selector screen, pausing Auto Solve and closing overlays."""
@@ -226,9 +232,11 @@ class GriductiveApp:
                 active_puzzle_id=self.active_puzzle_id,
             )
             self.puzzle_selector.reset(active_puzzle_id=self.active_puzzle_id)
+            if animate:
+                self.puzzle_selector.finish_animations()
             self.screen_mode = "selector"
 
-        self._begin_scene_transition(_apply, accent_color=COLOR_ACCENT_CYAN, animate=animate)
+        self._begin_scene_transition(_apply, animate=animate)
 
     def open_start_menu(self, *, animate: bool = False) -> None:
         """Returns to the Main Start Menu, pausing Auto Solve and dismissing active overlays."""
@@ -237,9 +245,11 @@ class GriductiveApp:
         def _apply() -> None:
             self.overlay.close()
             self.start_menu.reset()
+            if animate:
+                self.start_menu.finish_animations()
             self.screen_mode = "menu"
 
-        self._begin_scene_transition(_apply, accent_color=COLOR_ACCENT_CYAN, animate=animate)
+        self._begin_scene_transition(_apply, animate=animate)
 
     def open_pause_menu(self) -> None:
         """Opens the in-game Pause Menu overlay (Continue / Puzzle Selector / Main Menu)."""
@@ -541,7 +551,8 @@ class GriductiveApp:
         self._session_steps = 0
         self._session_elapsed_s = 0.0
         self._solved_banner_shown = False
-        self.finish_animations()
+        # Preserve any active scene transition so Hold -> Exit completes smoothly after loading
+        self.finish_animations(include_transition=False)
         self.hint_message = message
 
     def load_puzzle(self, puzzle_source: Any = None) -> None:
@@ -751,9 +762,10 @@ class GriductiveApp:
         if self.overlay.is_open:
             self.overlay.update_animations(dt=elapsed, mouse_pos=cursor)
 
-    def finish_animations(self) -> None:
+    def finish_animations(self, *, include_transition: bool = True) -> None:
         """Immediately completes/clears active animations across transitions, menus, and board."""
-        self.scene_transition.finish()
+        if include_transition:
+            self.scene_transition.finish()
         self.start_menu.finish_animations()
         self.puzzle_selector.finish_animations()
         self.board_renderer.finish_animations()
@@ -823,7 +835,13 @@ class GriductiveApp:
         mouse_pos = pygame.mouse.get_pos()
         scene_cursor = (-1, -1) if self.scene_transition.is_active else mouse_pos
 
-        self._render_active_scene(self.screen, mouse_pos=scene_cursor)
+        should_render_live_scene = (
+            not self.scene_transition.is_active
+            or self.scene_transition.phase == "exit"
+            or (self.scene_transition.phase == "enter" and not self.scene_transition.has_snapshot)
+        )
+        if should_render_live_scene:
+            self._render_active_scene(self.screen, mouse_pos=scene_cursor)
         if self.scene_transition.is_active:
             self.scene_transition.render(self.screen)
 

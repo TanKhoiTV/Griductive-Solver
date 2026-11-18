@@ -25,6 +25,9 @@ from griductive.gui.transitions import (
     DEFAULT_TRANSITION_CONFIG,
     SceneTransition,
     TransitionConfig,
+    TransitionDirection,
+    TransitionFrame,
+    TransitionPhase,
     TransitionStyle,
 )
 from griductive.gui.verdict_panel import VerdictFeedback, VerdictPanel
@@ -50,6 +53,9 @@ __all__ = [
     "SolvedStats",
     "StartMenu",
     "TransitionConfig",
+    "TransitionDirection",
+    "TransitionFrame",
+    "TransitionPhase",
     "TransitionStyle",
     "VerdictFeedback",
     "VerdictPanel",

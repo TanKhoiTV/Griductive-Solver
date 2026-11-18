@@ -25,6 +25,9 @@ REFUSAL_CARD_FLASH_DURATION_S: float = 0.140  # 140 ms (~8 frames, crimson card 
 AUTO_SOLVE_TICK_S: float = 0.120  # 120 ms quantized pixel-matrix step clock
 HOVER_DURATION_S: float = 0.070  # 70 ms (~4 frames, crisp hover inversion)
 MODAL_WIPE_DURATION_S: float = 0.180  # 180 ms (~11 frames, full-width banner wipe)
+TRANSITION_ENTER_DURATION_S: float = 0.180  # 180 ms (~11 frames, full-screen slide in)
+TRANSITION_HOLD_DURATION_S: float = 0.090  # 90 ms (~5-6 frames, covered load hold)
+TRANSITION_EXIT_DURATION_S: float = 0.180  # 180 ms (~11 frames, full-screen slide out)
 
 
 def clamp01(t: float) -> float:
@@ -51,6 +54,15 @@ def ease_out_cubic(t: float) -> float:
     u = clamp01(t)
     inv = 1.0 - u
     return 1.0 - (inv * inv * inv)
+
+
+def ease_in_out_cubic(t: float) -> float:
+    """Cubic ease-in-out curve for smooth departure from rest and clean exit (DESIGN.md §6.1)."""
+    u = clamp01(t)
+    if u < 0.5:
+        return 4.0 * u * u * u
+    inv = -2.0 * u + 2.0
+    return 1.0 - (inv * inv * inv) / 2.0
 
 
 def quantized_step(t: float, steps: int) -> float:
