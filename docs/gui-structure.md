@@ -25,7 +25,9 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | Path | Purpose |
 | :--- | :--- |
 | `Source/griductive/gui/__init__.py` | Package entry point exporting public GUI classes and helpers (`__all__`). |
-| `Source/griductive/gui/app.py` | Main Pygame application shell (`GriductiveApp`), event loop, state orchestration, and `launch_gui()`. |
+| `Source/griductive/gui/app.py` | Main Pygame application shell (`GriductiveApp`), event loop, state orchestration, menu music lifecycle syncing, and `launch_gui()`. |
+| `Source/griductive/gui/audio/__init__.py` | Menu-only looping background music controller (`MenuMusicController`, `MENU_MUSIC_PATH`) playing `Everything Is Here It Can Be Said That Nothing Is Here Too.mp3` strictly on the Start Menu (`loops=-1`) with fade-in/out and headless CI resilience. |
+| `Source/griductive/gui/audio/music/` | Bundled Start Menu background music track (`Everything Is Here It Can Be Said That Nothing Is Here Too.mp3`). |
 | `Source/griductive/gui/avatar.py` | Procedural gender-aware character avatar generator & cached Pygame geometric renderer (`GenderPredictor`, `AvatarProfile`, `AvatarRenderer`, `predict_gender`, `generate_avatar_profile`, `render_avatar_surface`, `draw_avatar`). |
 | `Source/griductive/gui/board.py` | Grid layout calculator, card renderer (with procedural character portraits), clue-region highlight overlay, and card-flip animator (`BoardRenderer`). |
 | `Source/griductive/gui/verdict_panel.py` | Sidebar dossier inspector (with `62×62` tactical portrait), verdict selection UI (`VerdictPanel`), and structured outcome/refusal feedback (`VerdictFeedback`). |
@@ -53,7 +55,7 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | `tests/test_gui_controls.py` | Tests Load, Restart, Hint, and Auto Solve buttons, keyboard shortcuts, and state resets. |
 | `tests/test_gui_fx_animations.py` | Tests Phase 5 `fx.py` easing/math, midpoint flash seam & proof pulse, 120 ms reticle lock-on snap, 160 ms clue scan-in & 1.8 s breathing, refusal micro-feedback, 120 ms pixel-matrix clock, and 70 ms hover transitions. |
 | `tests/test_gui_overlays_nav.py` | Tests Phase 6 `overlays.py` 180 ms wipe & stripe slide, all 4 modal kinds, Puzzle Solved manual/Auto Solve triggers, Load Picker 3×3↔4×4 switching, Confirm Exit/Restart guards, Arrow/WASD reticle-synced navigation, 60 FPS headless smoke loop, and Boundary 4 isolation. |
-| `tests/test_gui_menu.py` | Tests `menu.py` Start Menu copy (`DEDUCTION SYSTEM // DPLL-SAT`, grid-aligned bottom-left tagline), minimalist right-wing layout, `START`/`EXIT` click/press-release & keyboard navigation (`↑/↓`, `W/S`, `Enter`, `Space`, `Esc`), `2.4 s` strictly sequential boot choreography (Title L→R → Subheading → `START` → `EXIT` Top→Bottom) & stripe slide, `120 ms` reticle lock-on snap, `70 ms` hover blend, `280 ms` optical sheen, `180 ms` click confirm pulse, `2.4 s` ambient schematic patrol, `120 ms` pixel loader, Graphic Realism pixel tokens, `GriductiveApp` input isolation & transitions, `main()` startup wiring, and Boundary 4 isolation. |
+| `tests/test_gui_menu.py` | Tests `menu.py` Start Menu copy (`DEDUCTION SYSTEM // DPLL-SAT`, grid-aligned bottom-left tagline), minimalist right-wing layout, `START`/`EXIT` click/press-release & keyboard navigation (`↑/↓`, `W/S`, `Enter`, `Space`, `Esc`), `2.4 s` strictly sequential boot choreography (Title L→R → Subheading → `START` → `EXIT` Top→Bottom) & persisted one-time `intro_seen` state, menu-only looping BGM (`MenuMusicController`), `120 ms` reticle lock-on snap, `70 ms` hover blend, `280 ms` optical sheen, `180 ms` click confirm pulse, `2.4 s` ambient schematic patrol, `120 ms` pixel loader, Graphic Realism pixel tokens, `GriductiveApp` input isolation & transitions, `main()` startup wiring, and Boundary 4 isolation. |
 | `tests/test_gui_selector_pause_transitions.py` | Tests ADR-003 JSON puzzle discovery & zero-guess entailment solving, `PuzzleSelectorMenu` browsing/reticle/wireframe rendering, unified 3-phase `slide_curtain` (`Enter → Hold → Exit`) & async `is_ready` hold transitions, `PauseMenu` (`Continue`/`Puzzle Selector`/`Main Menu`) isolation & timer freeze, unified navigation transitions across Menu ↔ Selector ↔ Gameplay, and Boundary 4 isolation. |
 
 ---
@@ -101,7 +103,7 @@ Re-exports the public GUI API:
 - `ControlsBar`
 - `DEFAULT_TRANSITION_CONFIG`, `SceneTransition`, `TransitionConfig`, `TransitionDirection`, `TransitionFrame`, `TransitionPhase`, `TransitionStyle`
 - `GriductiveApp`, `ScreenMode`
-- `MenuAction`, `StartMenu`
+- `MENU_MUSIC_PATH`, `MenuAction`, `MenuMusicController`, `StartMenu`
 - `ModalOverlay`, `OverlayKind`, `PuzzleOption`, `SolvedStats`
 - `PuzzleSelectorMenu`, `SelectorAction`
 - `VerdictFeedback`, `VerdictPanel`
@@ -111,8 +113,8 @@ Re-exports the public GUI API:
 Main orchestrator owning the Pygame window, event loop, scene transitions, and sub-components.
 
 - **Type `ScreenMode = Literal["menu", "selector", "game"]`**
-- **Class `GriductiveApp(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=False, transition_config=None, intro_state_path=None)`**
-  - **Sub-components & Layout Rects:** `start_menu` (`StartMenu`), `puzzle_selector` (`PuzzleSelectorMenu`), `scene_transition` (`SceneTransition`), `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`), `overlay` (`ModalOverlay`), `workspace_rect`, `side_panel_rect`, `telemetry_row_rects` (`SOLVED`, `UNSOLVED`, `CLUES` 65%/35% split-row rects), `bottom_bar_rect`.
+- **Class `GriductiveApp(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=False, transition_config=None, intro_state_path=None, menu_music=None)`**
+  - **Sub-components & Layout Rects:** `start_menu` (`StartMenu`), `menu_music` (`MenuMusicController`), `puzzle_selector` (`PuzzleSelectorMenu`), `scene_transition` (`SceneTransition`), `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`), `overlay` (`ModalOverlay`), `workspace_rect`, `side_panel_rect`, `telemetry_row_rects` (`SOLVED`, `UNSOLVED`, `CLUES` 65%/35% split-row rects), `bottom_bar_rect`.
   - **State attributes:**
     - `screen_mode: ScreenMode` (`"menu"` when `show_start_menu=True`, else `"game"`), properties `is_in_menu`, `is_in_selector`, `is_transitioning`
     - `state: PublicState | None`, `_initial_state: PublicState | None`
@@ -295,6 +297,14 @@ Static `.ttf` font assets bundled for the Graphic Realism visual design system (
 - **Editorial Serif:** `PlayfairDisplay-Medium.ttf`, `PlayfairDisplay-SemiBold.ttf`
 - **UI Geometric Sans:** `SpaceGrotesk-Medium.ttf`, `SpaceGrotesk-Bold.ttf`
 - **Technical Monospace:** `JetBrainsMono-Regular.ttf`, `JetBrainsMono-Medium.ttf`, `JetBrainsMono-Bold.ttf`
+
+### 4.16 `Source/griductive/gui/audio/`
+Menu-only looping background music subpackage (`Source/griductive/gui/audio/__init__.py`) and bundled track (`Source/griductive/gui/audio/music/Everything Is Here It Can Be Said That Nothing Is Here Too.mp3`):
+- **Constants:** `AUDIO_DIR`, `MENU_MUSIC_FILENAME = "Everything Is Here It Can Be Said That Nothing Is Here Too.mp3"`, `MENU_MUSIC_PATH`, `DEFAULT_MENU_MUSIC_VOLUME = 0.55`, `DEFAULT_FADE_IN_MS = 600`, `DEFAULT_FADE_OUT_MS = 350`.
+- **Class `MenuMusicController(track_path=None, *, volume=0.55, fade_in_ms=600, fade_out_ms=350, enabled=None, mixer_backend=None)`**
+  - **Menu-Only Scoping:** Synced via `sync_screen_mode(screen_mode)` in `GriductiveApp`. Loops infinitely (`pygame.mixer.music.play(loops=-1, fade_ms=600)`) **only while `screen_mode == "menu"`** (Start Menu launch and returning to Main Menu from Selector/Pause). Smoothly fades out (`fadeout(350)`) when entering Puzzle Selector or Gameplay, remains silent during gameplay and Pause Menu, and shuts down cleanly on `EXIT` or `QUIT`.
+  - **Headless / CI Safety:** Automatically disables hardware mixer playback when `SDL_VIDEODRIVER=dummy` (unless a custom `mixer_backend` stub is injected for unit testing) and catches `pygame.error` / missing-file errors gracefully so CI and audio-less machines never crash.
+  - **API:** `enabled`, `is_playing`, `volume`, `audio_available`, `set_volume(volume)`, `start() -> bool`, `stop(fade=True)`, `sync_screen_mode(screen_mode)`, `shutdown()`.
 
 ---
 
