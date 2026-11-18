@@ -31,7 +31,9 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | `Source/griductive/gui/controls.py` | Top toolbar for the four mandatory game controls (`ControlsBar`): Load, Restart, Hint, Auto Solve. |
 | `Source/griductive/gui/clue_view.py` | Multi-line text formatter for revealed `Clue` objects (`format_clue_text()`). |
 | `Source/griductive/gui/theme.py` | Centralized window config, color palette, typography sizing context, and layout margin constants. |
+| `Source/griductive/gui/assets/fonts/` | Bundled static Google Font `.ttf` files (5 families, 11 weights) matching the typography spec in `DESIGN.md`. |
 | `Source/main.py` | Playable application entry point; currently wires `GriductiveApp` with `build_demo_puzzle()`, `DemoEngine`, and `DemoAgent`. |
+| `DESIGN.md` | Visual design system (Graphic Realism theme, color tokens, bundled fonts, UI specs, and 60 FPS animations). |
 | `docs/decisions/ADR-002-gui-stack.md` | Architecture Decision Record documenting the choice of Pygame and async Auto Solve design. |
 | `tests/test_gui_board.py` | Tests board layout ($3\times 3$, $4\times 4$), hit-testing, rendering, clue formatting, and import boundaries. |
 | `tests/test_gui_verdict.py` | Tests verdict submission, refusal distinction (`NOT_PROVABLE` vs `CONTRADICTED`), buttons, and shortcuts. |
@@ -164,6 +166,14 @@ Defines all visual constants:
 - **Buttons:** `COLOR_BTN_INNOCENT*`, `COLOR_BTN_CRIMINAL*`, `COLOR_BTN_DISABLED*`, `COLOR_BTN_CONTROL*`.
 - **Highlights:** `COLOR_HIGHLIGHT_BORDER` (gold), `COLOR_HIGHLIGHT_FILL` (semi-transparent RGBA gold).
 - **Layout:** `GRID_TOP_MARGIN=100`, `GRID_LEFT_MARGIN=60`, `GRID_HEADER_SIZE=32`, `CARD_PADDING=8`, `CARD_CORNER_RADIUS=8`.
+
+### 4.8 `Source/griductive/gui/assets/fonts/`
+Static `.ttf` font assets bundled for the Graphic Realism visual design system (`DESIGN.md`, Section 3.2; not yet wired into `theme.py` until the styling PR):
+- **Tech Display:** `Oxanium-SemiBold.ttf`, `Oxanium-Bold.ttf`
+- **Condensed Wordmark:** `BarlowCondensed-Bold.ttf`, `BarlowCondensed-ExtraBold.ttf`
+- **Editorial Serif:** `PlayfairDisplay-Medium.ttf`, `PlayfairDisplay-SemiBold.ttf`
+- **UI Geometric Sans:** `SpaceGrotesk-Medium.ttf`, `SpaceGrotesk-Bold.ttf`
+- **Technical Monospace:** `JetBrainsMono-Regular.ttf`, `JetBrainsMono-Medium.ttf`, `JetBrainsMono-Bold.ttf`
 
 ---
 

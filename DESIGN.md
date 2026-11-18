@@ -98,33 +98,22 @@ The Marathon design language achieves its distinct character by combining **4 in
 | **3. UI Geometric Sans** | Card character names, primary buttons (`AUTO SOLVE`, `INNOCENT`, `CRIMINAL`), control labels | Crisp neo-grotesque / geometric sans, Bold/SemiBold, uppercase for buttons | `12–15 px` |
 | **4. Technical Monospace** | Coordinates (`A1`..`D4`), formatted clues (`EXACTLY 2`), telemetry counts, keycap pills (`[I]`), refusal logs | Tabular numerals, razor-sharp legibility at small sizes, clean operators (`!=`, `=`) | `10–13 px` |
 
-### 3.2 Recommended Google Fonts to Download (`.ttf`)
+### 3.2 Installed Google Fonts (`Source/griductive/gui/assets/fonts/`)
 
-All recommended fonts below are **free and open-source (OFL)** on [Google Fonts](https://fonts.google.com/) and load directly in Pygame via `pygame.font.Font("path/to/font.ttf", size)`.
+The repository bundles **5 open-source (OFL) Google Font families (11 static `.ttf` files, ~1.12 MB total)** under `Source/griductive/gui/assets/fonts/` for direct loading via `pygame.font.Font(...)`. Because the entire UI is written in **English**, every face is tuned for crisp uppercase display, tabular telemetry, and editorial contrast.
 
-#### Recommended Primary Bundle — *"Tactical Precision"* (English UI)
-
-Because the entire UI is written in **English**, Latin-only display and serif fonts can be used freely alongside full-Latin grotesque and monospace families.
-
-| Role | Font Name | Weights to Download | Why It Fits |
+| Role | Font Family | Bundled `.ttf` Files | Usage in Griductive Solver |
 | :--- | :--- | :--- | :--- |
-| **Tech Display** | **Chakra Petch** *(or **Oxanium**)* | `SemiBold (600)`, `Bold (700)` | Octagonal/chamfered corners closely mirror Marathon's `SYSTEM SETUP` & `EXIT TO DESKTOP` headers |
-| **Condensed Wordmark** *(optional)* | **Barlow Condensed** *(or **Big Shoulders Display**)* | `Bold (700)`, `ExtraBold (800)` | Tight vertical Swiss-poster punch for the top-left `GRIDUCTIVE` logo block |
-| **Editorial Serif** | **Instrument Serif** *(or **Playfair Display** / **Bodoni Moda**)* | `Regular (400)` / `SemiBold (600)` | High-contrast editorial elegance for dossier titles & modal banners (mirrors `SENTINEL ABILITIES` / `DESTROYER`) |
-| **UI Geometric Sans** | **Space Grotesk** | `Medium (500)`, `Bold (700)` | Technical neo-grotesque geometry with sharp terminals; ideal for buttons & character names |
-| **Technical Monospace** | **JetBrains Mono** *(or **IBM Plex Mono**)* | `Regular (400)`, `Medium (500)`, `Bold (700)` | Razor-sharp tabular numbers, crisp brackets `[ ]`, and unmistakable operators for clues & telemetry |
-
-#### Alternative Google Font Picks (If You Want to Experiment)
-
-- **More Angular / Cyber-Tech Display:** **Oxanium** (`Regular 400`, `SemiBold 600`) — ultra-geometric square corners that closely resemble thin sci-fi setup headers.
-- **Ultra-Condensed Heavy Logo:** **Anton** (`400`) or **Big Shoulders Display** (`700`, `800`) — tightly packed vertical industrial display reminiscent of the *MARATHON* splash wordmark.
-- **Editorial Fashion-Brutalist Serif:** **Bodoni Moda** (`500`, `700`) — razor-thin hairlines and dramatic thick stems for modal headlines.
-- **Swiss Industrial Pair:** **IBM Plex Sans** + **IBM Plex Mono** — clinical, razor-clean Swiss precision.
+| **Tech Display** | **Oxanium** | `Oxanium-SemiBold.ttf`, `Oxanium-Bold.ttf` | Angular sci-fi headers (`SYSTEM READY`, `CASE SOLVED`), section titles, modal banners |
+| **Condensed Wordmark** | **Barlow Condensed** | `BarlowCondensed-Bold.ttf`, `BarlowCondensed-ExtraBold.ttf` | Tight vertical Swiss-poster `GRIDUCTIVE` wordmark in the top header |
+| **Editorial Serif** | **Playfair Display** | `PlayfairDisplay-Medium.ttf`, `PlayfairDisplay-SemiBold.ttf` | High-contrast editorial character names in Inspector & hero modal headings |
+| **UI Geometric Sans** | **Space Grotesk** | `SpaceGrotesk-Medium.ttf`, `SpaceGrotesk-Bold.ttf` | Primary buttons (`AUTO SOLVE`, `INNOCENT`, `CRIMINAL`), card character names, controls |
+| **Technical Monospace** | **JetBrains Mono** | `JetBrainsMono-Regular.ttf`, `JetBrainsMono-Medium.ttf`, `JetBrainsMono-Bold.ttf` | Coordinates (`A1`..`D4`), formatted clues, tabular telemetry, keycap badges, refusal logs |
 
 ### 3.3 Font Packaging & Fallback Rule (Pygame)
 
-- Place downloaded `.ttf` files in `Source/griductive/gui/assets/fonts/`.
-- Add a centralized font loader helper in `theme.py` with automatic graceful fallback to `pygame.font.SysFont("consolas,dejavusansmono", size)` / `pygame.font.SysFont("segoeui,arial", size)` if font files are missing in headless CI/test environments.
+- Static `.ttf` files live in `Source/griductive/gui/assets/fonts/` and are resolved relative to `theme.py` (`Path(__file__).resolve().parent / "assets" / "fonts"`).
+- Expose a centralized font loader helper in `theme.py` (with caching by `(filename, size)`) and automatic graceful fallback to `pygame.font.SysFont("consolas,dejavusansmono", size)` / `pygame.font.SysFont("segoeui,arial", size)` if font files are unavailable in headless CI/test environments.
 
 ---
 
@@ -285,7 +274,7 @@ Marathon's motion language is **digital-optical and mechanical**: fast ease-out 
 When ready to implement this design system in code:
 
 1. **Assets & Tokens (`theme.py`):**
-   - Add downloaded Google Font `.ttf` files under `Source/griductive/gui/assets/fonts/` and add a safe `load_font(role, size)` helper with `SysFont` fallback.
+   - Wire the 11 bundled `.ttf` fonts in `Source/griductive/gui/assets/fonts/` via a cached `load_font(role, size)` helper with `SysFont` fallback.
    - Update color constants and `CARD_CORNER_RADIUS = 2` in `Source/griductive/gui/theme.py`.
 2. **Procedural Primitives (`Source/griductive/gui/primitives.py` — optional helper):**
    - Reusable draw helpers: `draw_reticle()`, `draw_crosshairs()`, `draw_keycap()`, `draw_diagonal_stripes()`, `draw_pixel_loader()`.
