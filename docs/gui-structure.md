@@ -30,11 +30,13 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | `Source/griductive/gui/verdict_panel.py` | Sidebar verdict selection UI (`VerdictPanel`) and structured outcome/refusal feedback (`VerdictFeedback`). |
 | `Source/griductive/gui/controls.py` | Top toolbar for the four mandatory game controls (`ControlsBar`): Load, Restart, Hint, Auto Solve. |
 | `Source/griductive/gui/clue_view.py` | Multi-line text formatter for revealed `Clue` objects (`format_clue_text()`). |
-| `Source/griductive/gui/theme.py` | Centralized window config, color palette, typography sizing context, and layout margin constants. |
-| `Source/griductive/gui/assets/fonts/` | Bundled static Google Font `.ttf` files (5 families, 11 weights) matching the typography spec in `DESIGN.md`. |
+| `Source/griductive/gui/theme.py` | Centralized window config, Graphic Realism color tokens, layout constants, and cached `load_font()` loader with `SysFont` fallback. |
+| `Source/griductive/gui/primitives.py` | Procedural Pygame drawing helpers (`draw_crosshair`, `draw_crosshairs`, `draw_reticle`, `draw_keycap`, `draw_diagonal_stripes`, `draw_pixel_loader`). |
+| `Source/griductive/gui/assets/fonts/` | Bundled static Google Font `.ttf` files (5 families, 11 weights) wired into `theme.load_font()`. |
 | `Source/main.py` | Playable application entry point; currently wires `GriductiveApp` with `build_demo_puzzle()`, `DemoEngine`, and `DemoAgent`. |
 | `DESIGN.md` | Visual design system (Graphic Realism theme, color tokens, bundled fonts, UI specs, and 60 FPS animations). |
 | `docs/decisions/ADR-002-gui-stack.md` | Architecture Decision Record documenting the choice of Pygame and async Auto Solve design. |
+| `tests/test_gui_theme_primitives.py` | Tests Graphic Realism tokens, geometry constants, `load_font()` (all 11 fonts + cache + fallback), and headless rendering of procedural primitives. |
 | `tests/test_gui_board.py` | Tests board layout ($3\times 3$, $4\times 4$), hit-testing, rendering, clue formatting, and import boundaries. |
 | `tests/test_gui_verdict.py` | Tests verdict submission, refusal distinction (`NOT_PROVABLE` vs `CONTRADICTED`), buttons, and shortcuts. |
 | `tests/test_gui_card_reveal.py` | Tests single reveal path, flip animation progression, and zero reveals on rejected verdicts. |
@@ -159,16 +161,26 @@ Renders and dispatches the four mandatory controls in the top header bar.
     - Bonus/extension kinds (ADR-004): uppercased kind header + up to 2 `key=value` entries from `clue.payload`.
 
 ### 4.7 `Source/griductive/gui/theme.py`
-Defines all visual constants:
+Defines all Graphic Realism visual tokens, geometry constants, and bundled typography loading:
 - **Window:** `WINDOW_WIDTH=1100`, `WINDOW_HEIGHT=760`, `WINDOW_TITLE`, `FPS=60`.
-- **Palette:** Deep slate dark theme (`COLOR_BG`, `COLOR_SURFACE`, `COLOR_SURFACE_BORDER`, `COLOR_HEADER_BG`, text colors, card front/back colors).
-- **Semantic Status & Feedback:** `COLOR_STATUS_*`, `COLOR_VERDICT_ACCEPTED*`, `COLOR_REFUSAL_NOT_PROVABLE*`, `COLOR_REFUSAL_CONTRADICTED*`.
+- **Palette (Graphic Realism — `DESIGN.md` §2):** Matte obsidian/graphite neutrals (`COLOR_BG` `#0B0C0E`, `COLOR_HEADER_BG` `#0F1115`, `COLOR_FOOTER_BG` `#0D0E12`, `COLOR_SURFACE` `#12141A`, `COLOR_SURFACE_INSPECTOR` `#101218`, `COLOR_SURFACE_ELEVATED` `#1A1D25`, `COLOR_SURFACE_BORDER` `#262A34`, `COLOR_BORDER_STRONG` `#3F4554`, `COLOR_GRID_CROSSHAIR` `#222630`, `COLOR_STRIPE_BASE` / `COLOR_STRIPE_ALT`), high-contrast chalk/silver inks (`COLOR_TEXT_PRIMARY` `#ECEEF2`, `COLOR_TEXT_SECONDARY` `#A7AEBD`, `COLOR_TEXT_MUTED` `#636A7B`, `COLOR_INK_DARK`, `COLOR_INVERT_BG`, `COLOR_VALUE_CHIP_BG` `#B8BDC7`), signature **Acid Lime** (`COLOR_ACCENT_LIME` `#C8FF00`, `COLOR_ACCENT_LIME_HOVER`, `COLOR_ACCENT_LIME_BG`), **Electric Cyan** (`COLOR_ACCENT_CYAN` `#38BDF8`, `COLOR_ACCENT_CYAN_BG`), reticle tokens (`COLOR_RETICLE`, `COLOR_RETICLE_HALO`), and legacy aliases (`COLOR_CARD_BORDER`, `COLOR_TEXT_ACCENT`).
+- **Semantic Status & Feedback:** Signal Mint (`COLOR_STATUS_INNOCENT*`, `COLOR_VERDICT_ACCEPTED*`), Signal Crimson (`COLOR_STATUS_CRIMINAL*`, `COLOR_REFUSAL_CONTRADICTED*`), Hazard Amber (`COLOR_REFUSAL_NOT_PROVABLE*`), and Tactical Slate (`COLOR_STATUS_UNSOLVED*`).
 - **Buttons:** `COLOR_BTN_INNOCENT*`, `COLOR_BTN_CRIMINAL*`, `COLOR_BTN_DISABLED*`, `COLOR_BTN_CONTROL*`.
-- **Highlights:** `COLOR_HIGHLIGHT_BORDER` (gold), `COLOR_HIGHLIGHT_FILL` (semi-transparent RGBA gold).
-- **Layout:** `GRID_TOP_MARGIN=100`, `GRID_LEFT_MARGIN=60`, `GRID_HEADER_SIZE=32`, `CARD_PADDING=8`, `CARD_CORNER_RADIUS=8`.
+- **Highlights:** `COLOR_HIGHLIGHT_BORDER` (Electric Cyan `#38BDF8`), `COLOR_HIGHLIGHT_FILL` (semi-transparent RGBA cyan wash `(56, 189, 248, 34)`), `COLOR_HINT_BORDER` (Acid Lime `#C8FF00`).
+- **Layout:** `HEADER_HEIGHT=74`, `HEADER_TICKER_HEIGHT=22`, `BOTTOM_BAR_HEIGHT=32`, `INSPECTOR_PANEL_WIDTH=270`, `GRID_TOP_MARGIN=100`, `GRID_LEFT_MARGIN=60`, `GRID_HEADER_SIZE=32`, `CARD_PADDING=8`, `CARD_CORNER_RADIUS=2`, `CONTROL_CORNER_RADIUS=2`.
+- **Typography Loader:** `FONTS_DIR`, `FONT_FILES` (mapping 11 role keys: `wordmark`, `wordmark_bold`, `display`, `display_semibold`, `serif`, `serif_medium`, `ui`, `ui_bold`, `mono`, `mono_medium`, `mono_bold`), `load_font(role, size)` (cached by `(filename, size)` with automatic `pygame.font.SysFont` fallback), and `clear_font_cache()`.
 
-### 4.8 `Source/griductive/gui/assets/fonts/`
-Static `.ttf` font assets bundled for the Graphic Realism visual design system (`DESIGN.md`, Section 3.2; not yet wired into `theme.py` until the styling PR):
+### 4.8 `Source/griductive/gui/primitives.py`
+Procedural Graphic Realism Pygame drawing helpers (zero external bitmap sprites):
+- `draw_crosshair(surface, center, size=12, color=..., thickness=1)` — single `+` registration mark.
+- `draw_crosshairs(surface, rect, inset=14, size=12, color=..., thickness=1, center_mark=False)` — four corner `+` registration crosshairs (and optional centered watermark for unsolved cards).
+- `draw_reticle(surface, rect, arm=10, thickness=2, padding=2, color=..., halo_color=...)` — stark white 4-corner L-bracket selection reticle (`┌ ┐ / └ ┘`) with `1px` dark outer halo.
+- `draw_keycap(surface, pos, label, ...)` — compact inverted keycap hint pills (`[L]`, `[R]`, `[H]`, `[A]`, `[I]`, `[C]`, `[LMB]`, `[Esc]`), returning the drawn `pygame.Rect`.
+- `draw_diagonal_stripes(surface, rect, stripe_color=..., bg_color=..., stride=16, stripe_width=6, offset=0)` — clipped `45°` matte diagonal stripes preserving the surface's previous clip rect.
+- `draw_pixel_loader(surface, pos, phase=0, grid_size=7, pixel_size=3, gap=1, ...)` — procedural `7×7` pixel-matrix activity emblem with deterministic Acid Lime orbital heartbeat.
+
+### 4.9 `Source/griductive/gui/assets/fonts/`
+Static `.ttf` font assets bundled for the Graphic Realism visual design system (`DESIGN.md`, Section 3.2) and loaded through `theme.load_font()`:
 - **Tech Display:** `Oxanium-SemiBold.ttf`, `Oxanium-Bold.ttf`
 - **Condensed Wordmark:** `BarlowCondensed-Bold.ttf`, `BarlowCondensed-ExtraBold.ttf`
 - **Editorial Serif:** `PlayfairDisplay-Medium.ttf`, `PlayfairDisplay-SemiBold.ttf`
@@ -218,6 +230,7 @@ The GUI depends only on the frozen core data structures:
 
 | Test File | Scope & Guarantees Checked |
 | :--- | :--- |
+| `tests/test_gui_theme_primitives.py` | Graphic Realism palette tokens, layout constants, `load_font()` across all 11 bundled `.ttf` roles, cache & `SysFont` fallback, headless primitive drawing & clipping, and Boundary 4 check. |
 | `tests/test_gui_board.py` | 3×3 & 4×4 cell layout calculation, `cell_at` hit-testing, full render smoke test, `format_clue_text` across clue kinds, and no `logic` import check. |
 | `tests/test_gui_verdict.py` | `VerdictFeedback` messaging/colors for all 3 verdicts, engine submission behavior, button hit-testing, `I`/`C` shortcuts, and Boundary 4 isolation. |
 | `tests/test_gui_card_reveal.py` | Single reveal path on manual play & Auto Solve, zero reveals on rejected verdicts, card-flip animation progression (`0.0 → 1.0`), no duplicate reveals, Boundary 4 check. |

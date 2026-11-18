@@ -15,20 +15,20 @@ Tracking the end-to-end visual and interactive overhaul of the **Griductive Solv
 
 Build the reusable visual tokens, font loader, and procedural Pygame drawing helpers first so all downstream components share one consistent language.
 
-- [ ] **Update `Source/griductive/gui/theme.py`**
-  - [ ] Replace legacy slate palette with the *Graphic Realism* tokens from `DESIGN.md` (Obsidian `#0B0C0E`, Graphite `#12141A`, Chalk White `#ECEEF2`, Silver `#B8BDC7`, Acid Lime `#C8FF00`, Signal Mint `#00E676`, Signal Crimson `#FF2A42`, Hazard Amber `#FFB800`, Electric Cyan `#38BDF8`).
-  - [ ] Preserve any legacy constant aliases imported by existing tests until all components migrate.
-  - [ ] Update geometry constants (`CARD_CORNER_RADIUS = 2`, header height `74px`, bottom utility bar height `32px`, inspector panel width `270px`).
-  - [ ] Implement cached `load_font(role, size)` loading the 11 bundled static `.ttf` files in `Source/griductive/gui/assets/fonts/` (`Oxanium`, `Barlow Condensed`, `Playfair Display`, `Space Grotesk`, `JetBrains Mono`) with graceful `pygame.font.SysFont` fallback for headless/CI environments.
-- [ ] **Create `Source/griductive/gui/primitives.py`**
-  - [ ] `draw_crosshairs(...)` — subtle `+` registration crosshairs for viewport corners, panels, and unsolved card watermarks.
-  - [ ] `draw_reticle(...)` — signature stark white 4-corner bracket reticle (`┌ ┐ / └ ┘`) with `1px` dark outer halo.
-  - [ ] `draw_keycap(...)` — compact inverted keycap hint pills (`[L]`, `[R]`, `[H]`, `[A]`, `[I]`, `[C]`).
-  - [ ] `draw_diagonal_stripes(...)` — clipped `45°` matte diagonal stripe fills for overlays and refusal accents.
-  - [ ] `draw_pixel_loader(...)` — procedural `7×7` pixel-matrix activity emblem with quantized Acid Lime pixels.
-- [ ] **Phase 1 Verification**
-  - [ ] Add unit tests covering `load_font()` (including fallback behavior) and procedural primitive rendering without crashes on headless `SDL_VIDEODRIVER=dummy`.
-  - [ ] Confirm all existing tests pass (`pytest -q`, `ruff check .`, `verify_submission.py`).
+- [x] **Update `Source/griductive/gui/theme.py`**
+  - [x] Replace legacy slate palette with the *Graphic Realism* tokens from `DESIGN.md` (Obsidian `#0B0C0E`, Graphite `#12141A`, Chalk White `#ECEEF2`, Silver `#B8BDC7`, Acid Lime `#C8FF00`, Signal Mint `#00E676`, Signal Crimson `#FF2A42`, Hazard Amber `#FFB800`, Electric Cyan `#38BDF8`).
+  - [x] Preserve any legacy constant aliases imported by existing tests until all components migrate.
+  - [x] Update geometry constants (`CARD_CORNER_RADIUS = 2`, header height `74px`, bottom utility bar height `32px`, inspector panel width `270px`).
+  - [x] Implement cached `load_font(role, size)` loading the 11 bundled static `.ttf` files in `Source/griductive/gui/assets/fonts/` (`Oxanium`, `Barlow Condensed`, `Playfair Display`, `Space Grotesk`, `JetBrains Mono`) with graceful `pygame.font.SysFont` fallback for headless/CI environments.
+- [x] **Create `Source/griductive/gui/primitives.py`**
+  - [x] `draw_crosshairs(...)` — subtle `+` registration crosshairs for viewport corners, panels, and unsolved card watermarks.
+  - [x] `draw_reticle(...)` — signature stark white 4-corner bracket reticle (`┌ ┐ / └ ┘`) with `1px` dark outer halo.
+  - [x] `draw_keycap(...)` — compact inverted keycap hint pills (`[L]`, `[R]`, `[H]`, `[A]`, `[I]`, `[C]`).
+  - [x] `draw_diagonal_stripes(...)` — clipped `45°` matte diagonal stripe fills for overlays and refusal accents.
+  - [x] `draw_pixel_loader(...)` — procedural `7×7` pixel-matrix activity emblem with quantized Acid Lime pixels.
+- [x] **Phase 1 Verification**
+  - [x] Add unit tests covering `load_font()` (including fallback behavior) and procedural primitive rendering without crashes on headless `SDL_VIDEODRIVER=dummy`.
+  - [x] Confirm all existing tests pass (`pytest -q`, `ruff check .`, `verify_submission.py`).
 
 ---
 
