@@ -107,11 +107,15 @@ class VerdictResult:
 
     ``status`` is set only when the verdict is ACCEPTED. The two rejection kinds leave the game
     state unchanged, so neither carries one.
+
+    ``revealed`` is the clue revealed by the Engine on an ACCEPTED verdict. It is ``None`` on
+    both rejection outcomes. See ADR-009.
     """
 
     cell: Cell
     verdict: Verdict
     status: Status | None = None
+    revealed: Clue | None = None
 
 
 @dataclass(frozen=True)
