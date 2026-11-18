@@ -7,14 +7,16 @@ Renders the full-viewport tactical title screen shown at game launch with:
   options supporting mouse hover/press/click and keyboard navigation (``↑/↓``, ``W/S``,
   ``Enter``, ``Space``, ``Esc``).
 - Complete deterministic 60 FPS mechanical-optical animation suite:
-  - ``420 ms`` staggered boot-reveal choreography (chrome slide, Acid Lime rail draw,
-    masked wordmark lift, horizontal divider sweep, diagonal 3×3 matrix cascade, staggered
-    command buttons, reticle lock-on contraction, and bottom-left tagline reveal).
-  - ``70 ms`` crisp hover blend, inner micro-slide & rail expansion, ``180 ms`` optical
-    hover light-sweep sheen, ``120 ms`` 4-corner bracket reticle lock-on snap, tactile
-    press recoil, and ``140 ms`` optical click/confirm perimeter pulse.
+  - ``2.4 s`` slow, strictly sequential boot-reveal choreography where each stage finishes
+    cleanly before the next begins: (1) progressive left-to-right ``GRIDUCTIVE`` title
+    reveal, (2) subheading & rules glide-in, (3) ``START`` then ``EXIT`` entering smoothly
+    from top to bottom, and (4) calm settle of the right-wing matrix card, bottom-left
+    tagline, and utility footer.
+  - ``70 ms`` hover blend, inner micro-slide & rail expansion, ``280 ms`` smooth optical
+    hover sheen, ``120 ms`` 4-corner bracket reticle lock-on snap, tactile press recoil,
+    and ``180 ms`` optical click/confirm perimeter pulse.
   - Calm ambient life: ``120 ms`` quantized ``7x7`` pixel-matrix heartbeat, ``1.8 s`` live
-    status pip breathing, and ``1.8 s`` minimalist 3×3 deduction patrol with cyan scanline.
+    status pip breathing, and ``2.4 s`` minimalist 3×3 deduction patrol with cyan scanline.
 - Minimalist right-wing architectural focal card with generous whitespace, restrained 3×3
   logic matrix, and airy 2-column Swiss typographic telemetry.
 
@@ -108,6 +110,15 @@ _MATRIX_PATROL_CELLS: tuple[tuple[int, int], ...] = (
 _MATRIX_INNOCENT_CELLS: frozenset[tuple[int, int]] = frozenset({(0, 0)})
 _MATRIX_CRIMINAL_CELLS: frozenset[tuple[int, int]] = frozenset({(1, 2)})
 
+# Strict non-overlapping sequential intro windows across MENU_INTRO_DURATION_S (2.4 s):
+# Stage 1 (Title) completes -> Stage 2 (Subheading) completes -> Stage 3 (Buttons top-to-bottom)
+# completes -> Stage 4 (Right matrix card, bottom-left tagline & footer) settles calmly.
+_TITLE_WINDOW: tuple[float, float] = (0.00, 0.30)
+_SUBHEADING_WINDOW: tuple[float, float] = (0.33, 0.56)
+_BUTTONS_WINDOW: tuple[float, float] = (0.59, 0.83)
+_BTN_START_WINDOW: tuple[float, float] = (0.61, 0.72)
+_BTN_EXIT_WINDOW: tuple[float, float] = (0.72, 0.83)
+
 
 def _blit_alpha(
     target: pygame.Surface,
@@ -124,6 +135,46 @@ def _blit_alpha(
     copy = surf.copy()
     copy.set_alpha(alpha)
     target.blit(copy, pos)
+
+
+def _blit_reveal_ltr(
+    target: pygame.Surface,
+    surf: pygame.Surface,
+    pos: tuple[int, int] | pygame.Rect,
+    progress: float,
+    *,
+    feather_px: int = 18,
+) -> None:
+    """Progressively reveals ``surf`` from left to right with a smooth soft leading edge."""
+    if progress <= 0.0:
+        return
+    if progress >= 1.0:
+        target.blit(surf, pos)
+        return
+
+    w, h = surf.get_size()
+    if w <= 0 or h <= 0:
+        return
+
+    feather = max(1, min(int(feather_px), w))
+    # Leading edge travels from 0 to w + feather so the tail finishes at full 100% opacity
+    edge_x = int(round(progress * (w + feather)))
+    solid_end = max(0, min(w, edge_x - feather))
+    fade_end = max(0, min(w, edge_x))
+    if fade_end <= 0:
+        return
+
+    masked = pygame.Surface((w, h), pygame.SRCALPHA)
+    masked.blit(surf, (0, 0))
+    mask = pygame.Surface((w, h), pygame.SRCALPHA)
+    if solid_end > 0:
+        mask.fill((255, 255, 255, 255), pygame.Rect(0, 0, solid_end, h))
+    for x in range(solid_end, fade_end):
+        frac = 1.0 - ((x - (edge_x - feather)) / float(feather))
+        a = max(0, min(255, int(round(frac * 255.0))))
+        pygame.draw.line(mask, (255, 255, 255, a), (x, 0), (x, h - 1))
+    masked.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    target.blit(masked, pos)
 
 
 class StartMenu:
@@ -257,8 +308,33 @@ class StartMenu:
 
     @property
     def intro_progress(self) -> float:
-        """Normalized staggered menu boot-reveal progress ``0.0 -> 1.0`` (420 ms)."""
+        """Normalized sequential menu boot-reveal progress ``0.0 -> 1.0`` (2.4 s)."""
         return self._intro_progress
+
+    @property
+    def title_reveal_progress(self) -> float:
+        """Stage 1 normalized progress ``0.0 -> 1.0`` (Title left-to-right reveal)."""
+        return sub_progress(self._intro_progress, *_TITLE_WINDOW)
+
+    @property
+    def subheading_reveal_progress(self) -> float:
+        """Stage 2 normalized progress ``0.0 -> 1.0`` (Subheading reveal after Title)."""
+        return sub_progress(self._intro_progress, *_SUBHEADING_WINDOW)
+
+    @property
+    def buttons_reveal_progress(self) -> float:
+        """Stage 3 normalized progress ``0.0 -> 1.0`` (Buttons top-to-bottom after Subheading)."""
+        return sub_progress(self._intro_progress, *_BUTTONS_WINDOW)
+
+    @property
+    def start_button_reveal_progress(self) -> float:
+        """Stage 3a normalized progress ``0.0 -> 1.0`` for ``START`` entering top-to-bottom."""
+        return sub_progress(self._intro_progress, *_BTN_START_WINDOW)
+
+    @property
+    def exit_button_reveal_progress(self) -> float:
+        """Stage 3b normalized progress ``0.0 -> 1.0`` for ``EXIT`` entering top-to-bottom."""
+        return sub_progress(self._intro_progress, *_BTN_EXIT_WINDOW)
 
     @property
     def loader_phase(self) -> int:
@@ -302,8 +378,8 @@ class StartMenu:
 
     def current_stripe_offset(self) -> int:
         """Returns horizontal diagonal stripe slide offset (``16px -> 0px``) during entry."""
-        local = sub_progress(self._intro_progress, 0.0, 0.55)
-        eased = ease_out_expo(local)
+        local = sub_progress(self._intro_progress, 0.0, 0.30)
+        eased = ease_out_cubic(local)
         return int(round(lerp(16.0, 0.0, eased)))
 
     def get_reticle_state(self) -> tuple[pygame.Rect, int, float]:
@@ -552,9 +628,9 @@ class StartMenu:
         self._render_bottom_bar(surface)
 
     def _render_top_bar(self, surface: pygame.Surface) -> None:
-        """Draws the 48px matte obsidian top terminal status strip with subtle entry slide."""
-        t_bar = ease_out_cubic(sub_progress(self._intro_progress, 0.0, 0.30))
-        slide_y = int(round(lerp(-10.0, 0.0, t_bar)))
+        """Draws the 48px matte obsidian top terminal status strip with calm entry settle."""
+        t_bar = ease_out_cubic(sub_progress(self._intro_progress, 0.0, 0.14))
+        slide_y = int(round(lerp(-8.0, 0.0, t_bar)))
         alpha = int(round(lerp(0.0, 255.0, t_bar)))
 
         bar = self.top_bar_rect.move(0, slide_y)
@@ -621,7 +697,7 @@ class StartMenu:
         surface: pygame.Surface,
         mouse_pos: tuple[int, int],
     ) -> None:
-        """Draws corner crosshairs, staggered Swiss wordmark, buttons, and bottom-left tagline."""
+        """Draws corner crosshairs and strictly sequential Title -> Subheading -> Buttons reveal."""
         stage = self.left_stage_rect
         draw_crosshairs(surface, stage, inset=18, size=12, color=COLOR_GRID_CROSSHAIR)
 
@@ -629,8 +705,11 @@ class StartMenu:
         top = stage.top
         t = self._intro_progress
 
-        # 1. Vertical Acid Lime registration bar drawing smoothly top-to-bottom
-        t_rail = ease_out_expo(sub_progress(t, 0.04, 0.42))
+        # =====================================================================
+        # STAGE 1: TITLE (0.00 -> 0.30) — Progressive left-to-right reveal
+        # =====================================================================
+        # 1a. Vertical Acid Lime registration bar framing the title block
+        t_rail = ease_out_cubic(sub_progress(t, 0.00, 0.12))
         rail_h = int(round(166 * t_rail))
         if rail_h > 0:
             pygame.draw.rect(
@@ -639,59 +718,55 @@ class StartMenu:
                 pygame.Rect(x - 16, top + 74, 3, rail_h),
             )
 
-        # 2. Voice 4 (Monospace): Technical eyebrow in Electric Cyan
-        t_eye = ease_out_expo(sub_progress(t, 0.08, 0.40))
+        # 1b. Voice 4 (Monospace): Eyebrow revealed smoothly left-to-right
+        t_eye = ease_out_cubic(sub_progress(t, 0.03, 0.15))
         if t_eye > 0.0:
-            eye_dx = int(round(lerp(-12.0, 0.0, t_eye)))
             font_eyebrow = load_font("mono_bold", 11)
             eyebrow_surf = font_eyebrow.render(EYEBROW_TEXT, True, COLOR_ACCENT_CYAN)
-            _blit_alpha(surface, eyebrow_surf, (x + eye_dx, top + 74), int(round(255 * t_eye)))
+            _blit_reveal_ltr(surface, eyebrow_surf, (x, top + 74), t_eye, feather_px=14)
 
-        # 3. Voice 1 (Condensed Wordmark): Kinetic masked upward lift for GRIDUCTIVE
-        t_word = ease_out_expo(sub_progress(t, 0.12, 0.52))
+        # 1c. Voice 1 (Condensed Wordmark): Progressive left-to-right GRIDUCTIVE reveal
+        t_word = ease_out_cubic(sub_progress(t, 0.06, 0.26))
         if t_word > 0.0:
             font_wordmark = load_font("wordmark", 92)
             wordmark_surf = font_wordmark.render("GRIDUCTIVE", True, COLOR_TEXT_PRIMARY)
-            word_rect = wordmark_surf.get_rect(topleft=(x - 3, top + 92))
-            lift_y = int(round(lerp(22.0, 0.0, t_word)))
-            prev_clip = surface.get_clip()
-            surface.set_clip(word_rect.clip(prev_clip))
-            _blit_alpha(
+            _blit_reveal_ltr(
                 surface,
                 wordmark_surf,
-                (word_rect.left, word_rect.top + lift_y),
-                int(round(255 * min(1.0, t_word * 1.25))),
+                (x - 3, top + 92),
+                t_word,
+                feather_px=26,
             )
-            surface.set_clip(prev_clip)
 
-        # 4. Voice 1b (Tech Display): SOLVER sub-identifier strip
-        t_sub = ease_out_expo(sub_progress(t, 0.22, 0.56))
+        # 1d. Voice 1b (Tech Display): SOLVER sub-identifier strip completing Stage 1
+        t_sub = ease_out_cubic(sub_progress(t, 0.21, 0.30))
         if t_sub > 0.0:
-            sub_dx = int(round(lerp(-10.0, 0.0, t_sub)))
-            sub_alpha = int(round(255 * t_sub))
             font_display = load_font("display", 20)
             font_meta = load_font("mono", 11)
             sub_y = top + 208
-            pip_c = lerp_color(COLOR_BG, COLOR_ACCENT_LIME, t_sub)
-            pygame.draw.rect(surface, pip_c, pygame.Rect(x + sub_dx, sub_y + 8, 6, 6))
+            pip_c = lerp_color(COLOR_BG, COLOR_ACCENT_LIME, min(1.0, t_sub * 2.0))
+            pygame.draw.rect(surface, pip_c, pygame.Rect(x, sub_y + 8, 6, 6))
             solver_surf = font_display.render("SOLVER", True, COLOR_TEXT_PRIMARY)
-            _blit_alpha(surface, solver_surf, (x + 14 + sub_dx, sub_y), sub_alpha)
             engine_surf = font_meta.render(
                 "// FORMAL LOGIC PROOF ENGINE",
                 True,
                 COLOR_TEXT_MUTED,
             )
-            _blit_alpha(
-                surface,
+            strip_w = solver_surf.get_width() + 12 + engine_surf.get_width()
+            strip_h = max(solver_surf.get_height(), engine_surf.get_height())
+            strip_surf = pygame.Surface((strip_w, strip_h), pygame.SRCALPHA)
+            strip_surf.blit(solver_surf, (0, 0))
+            strip_surf.blit(
                 engine_surf,
-                engine_surf.get_rect(
-                    midleft=(x + 14 + sub_dx + solver_surf.get_width() + 12, sub_y + 11)
-                ),
-                sub_alpha,
+                engine_surf.get_rect(midleft=(solver_surf.get_width() + 12, 11)),
             )
+            _blit_reveal_ltr(surface, strip_surf, (x + 14, sub_y), t_sub, feather_px=16)
 
-        # 5. Structural 1px horizontal divider sweeping cleanly left-to-right
-        t_div = ease_out_expo(sub_progress(t, 0.26, 0.60))
+        # =====================================================================
+        # STAGE 2: SUBHEADING (0.33 -> 0.56) — Starts only after Title finishes
+        # =====================================================================
+        # 2a. Structural 1px horizontal divider sweeping left-to-right
+        t_div = ease_out_cubic(sub_progress(t, 0.33, 0.43))
         div_y = top + 256
         div_full_end = min(stage.right - 64, x + 540)
         if t_div > 0.0:
@@ -714,51 +789,64 @@ class StartMenu:
                     width=2,
                 )
 
-        # 6. Voice 2 (Editorial Serif) & rules summary gliding up gently
-        t_copy = ease_out_cubic(sub_progress(t, 0.32, 0.68))
-        if t_copy > 0.0:
-            copy_dy = int(round(lerp(10.0, 0.0, t_copy)))
-            copy_alpha = int(round(255 * t_copy))
+        # 2b. Voice 2 (Editorial Serif): Subheading gliding smoothly into view
+        t_heading = ease_out_cubic(sub_progress(t, 0.37, 0.49))
+        if t_heading > 0.0:
+            heading_dy = int(round(lerp(10.0, 0.0, t_heading)))
             font_serif = load_font("serif", 26)
             tagline_surf = font_serif.render(
                 "Deduction Without Guesswork.",
                 True,
                 COLOR_TEXT_PRIMARY,
             )
-            _blit_alpha(surface, tagline_surf, (x, top + 276 + copy_dy), copy_alpha)
+            _blit_alpha(
+                surface,
+                tagline_surf,
+                (x, top + 276 + heading_dy),
+                int(round(255 * t_heading)),
+            )
 
+        # 2c. Supporting concise rules summary completing Stage 2
+        t_desc = ease_out_cubic(sub_progress(t, 0.45, 0.56))
+        if t_desc > 0.0:
+            desc_dy = int(round(lerp(8.0, 0.0, t_desc)))
+            desc_alpha = int(round(255 * t_desc))
             font_desc = load_font("mono", 12)
             desc_lines = (
                 "Every verdict must be logically forced by revealed clues.",
                 "Speculative guesses and contradictions are strictly rejected.",
             )
-            desc_y = top + 320 + copy_dy
+            desc_y = top + 320 + desc_dy
             for line in desc_lines:
                 _blit_alpha(
                     surface,
                     font_desc.render(line, True, COLOR_TEXT_SECONDARY),
                     (x, desc_y),
-                    copy_alpha,
+                    desc_alpha,
                 )
                 desc_y += 20
 
-        # 7. Command block eyebrow & staggered START / EXIT buttons
-        t_btn1 = ease_out_expo(sub_progress(t, 0.44, 0.80))
-        t_btn2 = ease_out_expo(sub_progress(t, 0.54, 0.88))
-
-        if t_btn1 > 0.0:
-            cmd_dx = int(round(lerp(-14.0, 0.0, t_btn1)))
+        # =====================================================================
+        # STAGE 3: BUTTONS (0.59 -> 0.83) — Top-to-bottom after Subheading
+        # =====================================================================
+        t_cmd = ease_out_cubic(sub_progress(t, 0.59, 0.65))
+        if t_cmd > 0.0:
+            cmd_dy = int(round(lerp(-8.0, 0.0, t_cmd)))
             font_cmd = load_font("mono_bold", 10)
             _blit_alpha(
                 surface,
                 font_cmd.render("COMMAND // SELECT OPERATION", True, COLOR_TEXT_MUTED),
-                (self.btn_start_rect.left + cmd_dx, self.btn_start_rect.top - 22),
-                int(round(255 * t_btn1)),
+                (self.btn_start_rect.left, self.btn_start_rect.top - 22 + cmd_dy),
+                int(round(255 * t_cmd)),
             )
 
+        # 3a. START button enters smoothly from top to bottom (0.61 -> 0.72)
+        t_btn1 = ease_out_cubic(self.start_button_reveal_progress)
+        btn1_dy = int(round(lerp(-18.0, 0.0, t_btn1)))
+        if t_btn1 > 0.0:
             self._render_menu_button(
                 surface,
-                rect=self.btn_start_rect.move(cmd_dx, 0),
+                rect=self.btn_start_rect.move(0, btn1_dy),
                 action="start",
                 index_tag="01",
                 label="START",
@@ -769,11 +857,13 @@ class StartMenu:
                 intro_t=t_btn1,
             )
 
+        # 3b. EXIT button enters smoothly from top to bottom after START finishes (0.72 -> 0.83)
+        t_btn2 = ease_out_cubic(self.exit_button_reveal_progress)
+        btn2_dy = int(round(lerp(-18.0, 0.0, t_btn2)))
         if t_btn2 > 0.0:
-            btn2_dx = int(round(lerp(-14.0, 0.0, t_btn2)))
             self._render_menu_button(
                 surface,
-                rect=self.btn_exit_rect.move(btn2_dx, 0),
+                rect=self.btn_exit_rect.move(0, btn2_dy),
                 action="exit",
                 index_tag="02",
                 label="EXIT",
@@ -784,32 +874,33 @@ class StartMenu:
                 intro_t=t_btn2,
             )
 
-        # 8. Animated 4-corner stark white bracket reticle snapping onto focused button
-        t_ret = ease_out_expo(sub_progress(t, 0.56, 0.92))
+        # 3c. Selection reticle locks gently onto the focused button once buttons settle
+        t_ret = ease_out_cubic(sub_progress(t, 0.81, 0.89))
         if t_ret > 0.0:
             reticle_rect, reticle_pad, _ = self.get_reticle_state()
-            intro_extra_pad = int(round(lerp(8.0, 0.0, t_ret)))
-            active_btn_t = t_btn1 if self._selected_index == 0 else t_btn2
-            btn_dx = int(round(lerp(-14.0, 0.0, active_btn_t)))
+            intro_extra_pad = int(round(lerp(6.0, 0.0, t_ret)))
+            active_btn_dy = btn1_dy if self._selected_index == 0 else btn2_dy
             draw_reticle(
                 surface,
-                reticle_rect.move(btn_dx, 0),
+                reticle_rect.move(0, active_btn_dy),
                 arm=10,
                 thickness=2,
                 padding=reticle_pad + intro_extra_pad,
             )
 
-        # 9. Bottom-left Swiss-grid aligned tagline
+        # =====================================================================
+        # STAGE 4: SUPPORTING PERIPHERY (0.84 -> 1.00) — Bottom-left tagline
+        # =====================================================================
         self._render_bottom_tagline(surface, t)
 
     def _render_bottom_tagline(self, surface: pygame.Surface, intro_t: float) -> None:
         """Draws the grid-aligned philosophical tagline at the bottom-left of the stage."""
-        t_tag = ease_out_cubic(sub_progress(intro_t, 0.62, 1.0))
+        t_tag = ease_out_cubic(sub_progress(intro_t, 0.88, 0.99))
         if t_tag <= 0.0:
             return
 
         rect = self.tagline_rect
-        dx = int(round(lerp(-8.0, 0.0, t_tag)))
+        dy = int(round(lerp(6.0, 0.0, t_tag)))
         alpha = int(round(255 * t_tag))
 
         # Subtle vertical registration tick echoing the top Acid Lime rail at x - 16
@@ -819,13 +910,13 @@ class StartMenu:
             pygame.draw.rect(
                 surface,
                 tick_color,
-                pygame.Rect(rect.left - 16, rect.centery - tick_h // 2, 2, tick_h),
+                pygame.Rect(rect.left - 16, rect.centery + dy - tick_h // 2, 2, tick_h),
             )
 
         font_tagline = load_font("mono", 11)
         tagline_color = lerp_color(COLOR_TEXT_MUTED, COLOR_TEXT_SECONDARY, 0.45)
         tag_surf = font_tagline.render(BOTTOM_TAGLINE_TEXT, True, tagline_color)
-        tag_pos = tag_surf.get_rect(midleft=(rect.left + dx, rect.centery))
+        tag_pos = tag_surf.get_rect(midleft=(rect.left, rect.centery + dy))
         _blit_alpha(surface, tag_surf, tag_pos, alpha)
 
     def _render_menu_button(
@@ -1077,12 +1168,12 @@ class StartMenu:
             width=1,
         )
 
-        # Staggered vertical settle & alpha reveal for the minimalist focal card
-        t_card = ease_out_expo(sub_progress(self._intro_progress, 0.18, 0.64))
+        # Stage 4: Minimalist right-wing focal card settles calmly after Buttons complete
+        t_card = ease_out_cubic(sub_progress(self._intro_progress, 0.84, 0.96))
         if t_card <= 0.0:
             return
 
-        card_dy = int(round(lerp(16.0, 0.0, t_card)))
+        card_dy = int(round(lerp(10.0, 0.0, t_card)))
         card = self.dossier_card_rect.move(0, card_dy)
         card_alpha = int(round(255 * t_card))
 
@@ -1159,7 +1250,7 @@ class StartMenu:
         self._render_blueprint_schematic(surface, dy=card_dy)
 
         # Airy minimalist 2-column Swiss typographic telemetry footer
-        t_foot = ease_out_cubic(sub_progress(self._intro_progress, 0.44, 0.86))
+        t_foot = ease_out_cubic(sub_progress(self._intro_progress, 0.90, 1.00))
         if t_foot <= 0.0:
             return
         foot_alpha = int(round(255 * t_foot))
@@ -1265,13 +1356,13 @@ class StartMenu:
 
         for r_idx in range(3):
             for c_idx in range(3):
-                # Diagonal cascade during opening choreography
-                diag_start = 0.24 + (r_idx + c_idx) * 0.045
-                t_cell = ease_out_expo(sub_progress(t_intro, diag_start, diag_start + 0.28))
+                # Subtle diagonal cascade inside Stage 4 after focal card appears
+                diag_start = 0.85 + (r_idx + c_idx) * 0.015
+                t_cell = ease_out_cubic(sub_progress(t_intro, diag_start, diag_start + 0.08))
                 if t_cell <= 0.0:
                     continue
 
-                cell_dy = int(round(lerp(6.0, 0.0, t_cell)))
+                cell_dy = int(round(lerp(4.0, 0.0, t_cell)))
                 cell_rect = self._matrix_cell_rect(r_idx, c_idx, dy=dy + cell_dy)
                 rc = (r_idx, c_idx)
 
@@ -1336,7 +1427,7 @@ class StartMenu:
                     pygame.draw.rect(surface, dot_c, pygame.Rect(cx - 1, cy - 1, 2, 2))
 
                 # Subtle Electric Cyan optical scanline sweep on the active deduction patrol cell
-                if is_active and t_intro >= 0.85:
+                if is_active and t_intro >= 0.96:
                     if self._matrix_scan_progress < 1.0:
                         scan_p = ease_out_cubic(self._matrix_scan_progress)
                         wash_h = max(1, int(round(cell_rect.height * scan_p)))
@@ -1362,7 +1453,7 @@ class StartMenu:
                     )
 
         # Minimalist 4-corner white reticle smoothly gliding across the active patrol cell
-        t_ret = ease_out_expo(sub_progress(t_intro, 0.58, 0.92))
+        t_ret = ease_out_cubic(sub_progress(t_intro, 0.92, 1.00))
         if t_ret > 0.0:
             prev_rect = self._matrix_cell_rect(prev_rc[0], prev_rc[1], dy=dy)
             curr_rect = self._matrix_cell_rect(active_rc[0], active_rc[1], dy=dy)
@@ -1373,8 +1464,8 @@ class StartMenu:
 
     def _render_bottom_bar(self, surface: pygame.Surface) -> None:
         """Draws the 32px bottom utility bar matching the in-game HUD footer."""
-        t_bar = ease_out_cubic(sub_progress(self._intro_progress, 0.50, 0.88))
-        slide_y = int(round(lerp(8.0, 0.0, t_bar)))
+        t_bar = ease_out_cubic(sub_progress(self._intro_progress, 0.90, 1.00))
+        slide_y = int(round(lerp(6.0, 0.0, t_bar)))
         alpha = int(round(lerp(0.0, 255.0, t_bar)))
 
         bar = self.bottom_bar_rect.move(0, slide_y)
