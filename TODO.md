@@ -58,24 +58,24 @@ Establish the Marathon-inspired outer HUD frame, header controls, telemetry tick
 
 Overhaul the $N \times N$ board and cards for razor-sharp scanability across 3×3, 4×4, and 5×5 puzzles.
 
-- [ ] **Axis headers (`A..`, `1..`)**
-  - [ ] Render tracked `JetBrains Mono` labels with centered `4px` axis ticks.
-  - [ ] Highlight active column/row header matching `selected_cell`.
-- [ ] **Face-Down (`UNSOLVED`) cards**
-  - [ ] `#151820` matte surface, `1px #262A34` border, centered subtle `+` crosshair watermark.
-  - [ ] Coordinate (`A1`) + `[?]` top header, character name (`Space Grotesk`), uppercase profession (`JetBrains Mono`), recessed `[ CLASSIFIED ]` slot.
-  - [ ] Verify zero hidden-status leakage (Boundary 4).
-- [ ] **Face-Up (`REVEALED`) cards**
-  - [ ] Solid `22px` top semantic header band: Signal Mint `#00E676` (`✓ INNOCENT`) or Signal Crimson `#FF2A42` (`✕ CRIMINAL`).
-  - [ ] Compact name & profession header separated by `1px` hairline.
-  - [ ] Recessed `#101218` terminal clue box rendering `format_clue_text()` with Electric Cyan operator emphasis (`FACT:`, `EXACTLY k`, `SAME STATUS:`, `DIFFERENT:`).
-  - [ ] Verify clean typography scaling/wrapping on both `3×3` and `4×4` (and `5×5`) boards.
-- [ ] **Selection, Clue Region & Hint Overlays**
-  - [ ] Draw `draw_reticle()` around `selected_cell`.
-  - [ ] Highlight `Clue.region_cells` with `2px` Electric Cyan perimeter, translucent wash `(56, 189, 248, 32)`, and corner targeting dots; mark active clue source card with an Acid Lime corner pip.
-  - [ ] Highlight hinted forced cell with an Acid Lime outline + `FORCED` micro-tag.
-- [ ] **Phase 3 Verification**
-  - [ ] Verify `tests/test_gui_board.py` and `tests/test_gui_clue_highlight.py` pass.
+- [x] **Axis headers (`A..`, `1..`)**
+  - [x] Render tracked `JetBrains Mono` labels with centered `4px` axis ticks.
+  - [x] Highlight active column/row header matching `selected_cell`.
+- [x] **Face-Down (`UNSOLVED`) cards**
+  - [x] `#151820` matte surface, `1px #262A34` border, centered subtle `+` crosshair watermark.
+  - [x] Coordinate (`A1`) + `[?]` top header, character name (`Space Grotesk`), uppercase profession (`JetBrains Mono`), recessed `[ CLASSIFIED ]` slot.
+  - [x] Verify zero hidden-status leakage (Boundary 4).
+- [x] **Face-Up (`REVEALED`) cards**
+  - [x] Solid `22px` top semantic header band: Signal Mint `#00E676` (`✓ INNOCENT`) or Signal Crimson `#FF2A42` (`✕ CRIMINAL`).
+  - [x] Compact name & profession header separated by `1px` hairline.
+  - [x] Recessed `#101218` terminal clue box rendering `format_clue_text()` with Electric Cyan operator emphasis (`FACT:`, `EXACTLY k`, `SAME STATUS:`, `DIFFERENT:`).
+  - [x] Verify clean typography scaling/wrapping on both `3×3` and `4×4` (and `5×5`) boards.
+- [x] **Selection, Clue Region & Hint Overlays**
+  - [x] Draw `draw_reticle()` around `selected_cell`.
+  - [x] Highlight `Clue.region_cells` with `2px` Electric Cyan perimeter, translucent wash `(56, 189, 248, 32)`, and corner targeting dots; mark active clue source card with an Acid Lime corner pip.
+  - [x] Highlight hinted forced cell with an Acid Lime outline + `FORCED` micro-tag.
+- [x] **Phase 3 Verification**
+  - [x] Verify `tests/test_gui_board.py` and `tests/test_gui_clue_highlight.py` pass.
 
 ---
 

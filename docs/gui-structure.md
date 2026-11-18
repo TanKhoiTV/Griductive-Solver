@@ -91,7 +91,7 @@ Main orchestrator owning the Pygame window, event loop, and sub-components.
   - **Sub-components & Layout Rects:** `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`), `workspace_rect`, `side_panel_rect`, `bottom_bar_rect`.
   - **State attributes:**
     - `state: PublicState | None`, `_initial_state: PublicState | None`
-    - `selected_cell: Cell | None`, `selected_clue: Clue | None`, `highlight_cells: set[str]`
+    - `selected_cell: Cell | None`, `selected_clue: Clue | None`, `highlight_cells: set[str]`, `hinted_cell: Cell | None`
     - `hint_message: str | None`, `is_auto_solving: bool`, `is_running: bool`
   - **State & Interaction Methods:**
     - `set_state(state)` — updates displayed `PublicState` and captures initial baseline if unset.
@@ -126,9 +126,12 @@ Renders the $N \times N$ board, axes, cards, highlights, and flip animations pur
     - `is_cell_revealed(cell, state) -> bool`
     - `get_revealed_clue(cell, state) -> Clue | None`
   - **Rendering:**
-    - `render(surface, state, highlight_cells=None, selected_cell=None)` — recalculates layout, draws headers and cards, then ticks `update_animations()`.
-    - `_render_headers(surface, n)` — draws column letters (`A..`) and row numbers (`1..N`).
-    - `_render_card(...)` — draws card background, face-down inner frame, coordinate pill, status badge (`CRIMINAL` / `INNOCENT` / `UNSOLVED`), character name & profession, clue box (`format_clue_text`) or `[ FACE DOWN ]`, and highlight/selection borders.
+    - `render(surface, state, highlight_cells=None, selected_cell=None, hint_cell=None, clue_source_cell=None)` — recalculates layout, draws tracked axes and cards, renders stark white `draw_reticle()` around `selected_cell` on top of cards/gutters, then ticks `update_animations()`.
+    - `_render_headers(surface, n, selected_cell=None)` — draws tracked `JetBrains Mono` column letters (`A..`) and row numbers (`1..N`) with centered `4px` axis ticks; highlights the active column/row matching `selected_cell` in chalk white with an Acid Lime tick.
+    - `_render_card(...)` — responsive typography across 3×3, 4×4, and 5×5 grids:
+      - *Face-Down (`UNSOLVED`):* matte `#151820` body, coordinate + `[?]` top strip, character name & uppercase profession, recessed `#101218` `[ CLASSIFIED ]` slot with centered subtle `+` crosshair watermark (zero hidden-status leaks).
+      - *Face-Up (`REVEALED`):* solid top semantic header band (Signal Mint `INNOCENT` with procedural checkmark or Signal Crimson `CRIMINAL` with procedural cross), name & uppercase profession separated by `1px` hairline, recessed `#101218` clue box rendering `wrap_clue_lines(format_clue_text(clue), ...)` with Electric Cyan operator emphasis and a `4×4 px` Acid Lime source pip when active.
+      - *Overlays:* Electric Cyan `2px` perimeter + translucent wash + corner targeting dots on `Clue.region_cells`; Acid Lime `2px` outline + `FORCED` micro-tag on `hint_cell`.
 
 ### 4.4 `Source/griductive/gui/verdict_panel.py`
 Handles verdict accusation inputs and visually distinguishes the three engine outcomes.
@@ -167,6 +170,8 @@ Renders and dispatches the Graphic Realism top `74px` HUD header, four mandatory
     - `different`: `["DIFFERENT:", "<c1> != <c2>"]`
     - `exactly` / `at_least` / `at_most`: `["<OP> <k>", "in <len> cells"]`
     - Bonus/extension kinds (ADR-004): uppercased kind header + up to 2 `key=value` entries from `clue.payload`.
+- **`is_operator_line(line: str, line_index: int) -> bool`** — flags clue operator header lines for Electric Cyan emphasis.
+- **`wrap_clue_lines(lines, font, max_width, max_lines=4) -> list[tuple[str, bool]]`** — word-wraps formatted clue lines with ellipsis clamping for 3×3, 4×4, and 5×5 cards.
 
 ### 4.7 `Source/griductive/gui/theme.py`
 Defines all Graphic Realism visual tokens, geometry constants, and bundled typography loading:
@@ -239,8 +244,8 @@ The GUI depends only on the frozen core data structures:
 | Test File | Scope & Guarantees Checked |
 | :--- | :--- |
 | `tests/test_gui_theme_primitives.py` | Graphic Realism palette tokens, layout constants, `load_font()` across all 11 bundled `.ttf` roles, cache & `SysFont` fallback, headless primitive drawing & clipping, and Boundary 4 check. |
-| `tests/test_gui_board.py` | 3×3 & 4×4 cell layout calculation, `cell_at` hit-testing, full render smoke test, `format_clue_text` across clue kinds, and no `logic` import check. |
+| `tests/test_gui_board.py` | 3×3, 4×4, and 5×5 cell layout & rendering, `cell_at` hit-testing, semantic bands, reticle & Acid Lime hint overlay, `format_clue_text` & `wrap_clue_lines`, and no `logic` import check. |
 | `tests/test_gui_verdict.py` | `VerdictFeedback` messaging/colors for all 3 verdicts, engine submission behavior, button hit-testing, `I`/`C` shortcuts, and Boundary 4 isolation. |
 | `tests/test_gui_card_reveal.py` | Single reveal path on manual play & Auto Solve, zero reveals on rejected verdicts, card-flip animation progression (`0.0 → 1.0`), no duplicate reveals, Boundary 4 check. |
-| `tests/test_gui_clue_highlight.py` | Region highlighting for binary, counting, and fact clues; `select_clue` direct API; unrevealed card protection; deselection; render with highlights; no grammar parsing in GUI. |
+| `tests/test_gui_clue_highlight.py` | Region highlighting for binary, counting, and fact clues; `select_clue` direct API; unrevealed card protection; deselection; Electric Cyan region & Acid Lime clue-source pip render verification; no grammar parsing in GUI. |
 | `tests/test_gui_controls.py` | Hit-testing & shortcuts for all 4 controls, clean restart with no residual trace, hint surfacing (forced & stalled/unknown), Auto Solve stepping, puzzle load reset, 74px header/hover/loader/ticker rendering, 32px bottom bar & workspace geometry, Boundary 4 check. |
