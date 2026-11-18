@@ -1,0 +1,71 @@
+{
+  "id": "sector_beta_3x3",
+  "name": "SECTOR 02 // NEIGHBORHOOD",
+  "n": 3,
+  "face_up": ["B2"],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Clara",
+      "profession": "Architect",
+      "status": "criminal",
+      "clue": { "type": "exactly", "k": 2, "region": { "type": "row", "index": 1 } }
+    },
+    {
+      "id": "B1",
+      "name": "Derek",
+      "profession": "Chemist",
+      "status": "innocent",
+      "clue": { "type": "exactly", "k": 1, "region": { "type": "column", "letter": "B" } }
+    },
+    {
+      "id": "C1",
+      "name": "Elena",
+      "profession": "Courier",
+      "status": "criminal",
+      "clue": { "type": "at_least", "k": 1, "region": { "type": "neighbors", "cell": "C1" } }
+    },
+    {
+      "id": "A2",
+      "name": "Felix",
+      "profession": "Pilot",
+      "status": "innocent",
+      "clue": { "type": "exactly", "k": 2, "region": { "type": "column", "letter": "A" } }
+    },
+    {
+      "id": "B2",
+      "name": "Gina",
+      "profession": "Warden",
+      "status": "criminal",
+      "clue": { "type": "at_most", "k": 1, "region": { "type": "row", "index": 2 } }
+    },
+    {
+      "id": "C2",
+      "name": "Hugo",
+      "profession": "Tailor",
+      "status": "innocent",
+      "clue": { "type": "different", "a": "C2", "b": "C1" }
+    },
+    {
+      "id": "A3",
+      "name": "Iris",
+      "profession": "Analyst",
+      "status": "criminal",
+      "clue": { "type": "exactly", "k": 3, "region": { "type": "neighbors", "cell": "B2" } }
+    },
+    {
+      "id": "B3",
+      "name": "Jonah",
+      "profession": "Mason",
+      "status": "innocent",
+      "clue": { "type": "same", "a": "B3", "b": "C3" }
+    },
+    {
+      "id": "C3",
+      "name": "Kira",
+      "profession": "Medic",
+      "status": "innocent",
+      "clue": { "type": "fact", "cell": "B2", "status": "criminal" }
+    }
+  ]
+}

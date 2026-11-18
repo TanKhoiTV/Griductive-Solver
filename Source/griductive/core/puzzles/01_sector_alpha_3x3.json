@@ -1,0 +1,71 @@
+{
+  "id": "sector_alpha_3x3",
+  "name": "SECTOR 01 // ALPHA CHAIN",
+  "n": 3,
+  "face_up": ["A1"],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Alice",
+      "profession": "Doctor",
+      "status": "innocent",
+      "clue": { "type": "same", "a": "A1", "b": "B2" }
+    },
+    {
+      "id": "B1",
+      "name": "Bob",
+      "profession": "Judge",
+      "status": "criminal",
+      "clue": { "type": "at_most", "k": 1, "region": { "type": "column", "letter": "B" } }
+    },
+    {
+      "id": "C1",
+      "name": "Charlie",
+      "profession": "Merchant",
+      "status": "innocent",
+      "clue": { "type": "exactly", "k": 1, "region": { "type": "row", "index": 1 } }
+    },
+    {
+      "id": "A2",
+      "name": "David",
+      "profession": "Blacksmith",
+      "status": "innocent",
+      "clue": { "type": "fact", "cell": "C3", "status": "criminal" }
+    },
+    {
+      "id": "B2",
+      "name": "Emma",
+      "profession": "Scholar",
+      "status": "innocent",
+      "clue": { "type": "different", "a": "B2", "b": "C2" }
+    },
+    {
+      "id": "C2",
+      "name": "Frank",
+      "profession": "Guard",
+      "status": "criminal",
+      "clue": { "type": "exactly", "k": 1, "region": { "type": "row", "index": 2 } }
+    },
+    {
+      "id": "A3",
+      "name": "Grace",
+      "profession": "Farmer",
+      "status": "innocent",
+      "clue": { "type": "exactly", "k": 1, "region": { "type": "row", "index": 3 } }
+    },
+    {
+      "id": "B3",
+      "name": "Henry",
+      "profession": "Baker",
+      "status": "innocent",
+      "clue": { "type": "at_most", "k": 0, "region": { "type": "column", "letter": "A" } }
+    },
+    {
+      "id": "C3",
+      "name": "Ivy",
+      "profession": "Innkeeper",
+      "status": "criminal",
+      "clue": { "type": "exactly", "k": 2, "region": { "type": "column", "letter": "C" } }
+    }
+  ]
+}
