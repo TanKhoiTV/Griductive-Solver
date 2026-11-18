@@ -1,0 +1,271 @@
+"""Unit tests for the Graphic Realism Start Menu and GriductiveApp menu wiring."""
+
+from __future__ import annotations
+
+import os
+import sys
+
+import pygame
+import pytest
+
+os.environ["SDL_VIDEODRIVER"] = "dummy"
+
+import main as main_entry  # noqa: E402
+
+from griductive.gui.app import GriductiveApp  # noqa: E402
+from griductive.gui.fx import (  # noqa: E402
+    AUTO_SOLVE_TICK_S,
+    HOVER_DURATION_S,
+    MODAL_WIPE_DURATION_S,
+    RETICLE_SNAP_DURATION_S,
+)
+from griductive.gui.menu import StartMenu  # noqa: E402
+from griductive.gui.theme import (  # noqa: E402
+    COLOR_ACCENT_LIME,
+    COLOR_INVERT_BG,
+    COLOR_STATUS_CRIMINAL,
+    COLOR_STATUS_CRIMINAL_BG,
+    COLOR_STRIPE_ALT,
+    WINDOW_HEIGHT,
+    WINDOW_WIDTH,
+)
+
+
+@pytest.fixture(autouse=True)
+def ensure_pygame():
+    """Ensures Pygame is initialised for each test."""
+    if not pygame.get_init():
+        pygame.init()
+    yield
+
+
+def _build_menu_app(*, show_start_menu: bool = True) -> GriductiveApp:
+    """Builds a GriductiveApp wired to the built-in multi-puzzle runtime."""
+    state, engine, agent, options = main_entry.build_runtime(step_delay_s=0.0)
+    return GriductiveApp(
+        state=state,
+        engine=engine,
+        agent=agent,
+        puzzles=options,
+        active_puzzle_id=options[0].puzzle_id,
+        show_start_menu=show_start_menu,
+    )
+
+
+def test_start_menu_layout_clicks_and_keyboard_navigation():
+    """StartMenu exposes non-overlapping START/EXIT controls with mouse and keyboard routing."""
+    viewport = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
+    menu = StartMenu(viewport)
+
+    assert menu.selected_index == 0
+    assert menu.selected_action == "start"
+    assert viewport.contains(menu.btn_start_rect)
+    assert viewport.contains(menu.btn_exit_rect)
+    assert not menu.btn_start_rect.colliderect(menu.btn_exit_rect)
+    assert not menu.left_stage_rect.colliderect(menu.right_wing_rect)
+    assert menu.right_wing_rect.contains(menu.dossier_card_rect)
+    assert menu.dossier_card_rect.contains(menu.schematic_rect)
+
+    # Click hit-testing
+    assert menu.handle_click((10, 10)) is None
+    assert menu.handle_click(menu.btn_exit_rect.center) == "exit"
+    assert menu.selected_index == 1
+    assert menu.handle_click(menu.btn_start_rect.center) == "start"
+    assert menu.selected_index == 0
+
+    # Keyboard cycling (Down/Up, W/S), Enter/Space activation, Esc exit
+    assert menu.handle_key(pygame.K_DOWN) is None
+    assert menu.selected_action == "exit"
+    assert menu.handle_key(pygame.K_RETURN) == "exit"
+
+    assert menu.handle_key(pygame.K_UP) is None
+    assert menu.selected_action == "start"
+    assert menu.handle_key(pygame.K_SPACE) == "start"
+
+    assert menu.handle_key(pygame.K_s) is None
+    assert menu.selected_action == "exit"
+    assert menu.handle_key(pygame.K_w) is None
+    assert menu.selected_action == "start"
+
+    assert menu.handle_key(pygame.K_ESCAPE) == "exit"
+    assert menu.selected_index == 1
+
+
+def test_start_menu_deterministic_animations_and_visual_rendering():
+    """Entry wipe, reticle snap, hover blend, pixel loader, and Graphic Realism colors verify."""
+    viewport = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
+    menu = StartMenu(viewport)
+
+    # Initial intro animation state (180 ms wipe + 16px stripe slide)
+    assert menu.intro_progress == 0.0
+    assert menu.is_animating()
+    assert menu.current_stripe_offset() == 16
+
+    menu.update_animations(dt=MODAL_WIPE_DURATION_S * 0.5, mouse_pos=(0, 0))
+    assert 0.0 < menu.intro_progress < 1.0
+    assert 0 <= menu.current_stripe_offset() < 16
+
+    menu.update_animations(dt=MODAL_WIPE_DURATION_S, mouse_pos=(0, 0))
+    assert menu.intro_progress == 1.0
+    assert menu.current_stripe_offset() == 0
+    assert not menu.is_animating()
+
+    # Quantized 120 ms pixel-matrix loader clock advances phase deterministically
+    phase_before = menu.loader_phase
+    menu.update_animations(dt=AUTO_SOLVE_TICK_S * 2.0, mouse_pos=(0, 0))
+    assert menu.loader_phase == (phase_before + 2) % 64
+
+    # Focus change triggers 120 ms reticle lock-on snap (+6px -> +2px)
+    menu.select_index(1)
+    assert menu.is_reticle_snapping()
+    _, start_pad, start_prog = menu.get_reticle_state()
+    assert start_pad == 6
+    assert start_prog == 0.0
+
+    menu.update_animations(dt=RETICLE_SNAP_DURATION_S * 0.5, mouse_pos=(0, 0))
+    assert menu.is_reticle_snapping()
+    mid_rect, mid_pad, _ = menu.get_reticle_state()
+    assert 2 <= mid_pad < 6
+    assert menu.btn_start_rect.y < mid_rect.y <= menu.btn_exit_rect.y
+
+    menu.update_animations(dt=RETICLE_SNAP_DURATION_S, mouse_pos=(0, 0))
+    assert not menu.is_reticle_snapping()
+    end_rect, end_pad, end_prog = menu.get_reticle_state()
+    assert end_rect == menu.btn_exit_rect
+    assert end_pad == 2
+    assert end_prog == 1.0
+
+    # Mouse movement into START focuses it and drives 70 ms hover blend
+    menu.update_animations(dt=HOVER_DURATION_S, mouse_pos=menu.btn_start_rect.center)
+    assert menu.selected_index == 0
+    assert menu.hover_progress("start") == 1.0
+    assert menu.hover_progress("exit") == 0.0
+
+    # Render START focused state onto headless surface and verify visual tokens
+    menu.finish_animations()
+    surface = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=2, active_grid_size=3)
+
+    # Focused START CTA -> Acid Lime fill
+    assert (
+        surface.get_at((menu.btn_start_rect.left + 10, menu.btn_start_rect.top + 6))[:3]
+        == COLOR_ACCENT_LIME
+    )
+    # Right wing contains 45-degree diagonal matte stripes
+    wing = menu.right_wing_rect
+    wing_pixels = {
+        surface.get_at((x, wing.top + 14))[:3] for x in range(wing.left + 8, wing.left + 44)
+    }
+    assert COLOR_STRIPE_ALT in wing_pixels
+
+    # Render EXIT focused state -> START turns Stark White with Acid Lime rail; EXIT turns Crimson
+    menu.select_index(1)
+    menu.finish_animations()
+    menu.render(surface, mouse_pos=(0, 0), puzzle_count=2, active_grid_size=3)
+
+    assert (
+        surface.get_at((menu.btn_start_rect.left + 1, menu.btn_start_rect.centery))[:3]
+        == COLOR_ACCENT_LIME
+    )
+    assert (
+        surface.get_at((menu.btn_start_rect.left + 10, menu.btn_start_rect.top + 6))[:3]
+        == COLOR_INVERT_BG
+    )
+    assert (
+        surface.get_at((menu.btn_exit_rect.left + 1, menu.btn_exit_rect.centery))[:3]
+        == COLOR_STATUS_CRIMINAL
+    )
+    assert (
+        surface.get_at((menu.btn_exit_rect.left + 10, menu.btn_exit_rect.top + 6))[:3]
+        == COLOR_STATUS_CRIMINAL_BG
+    )
+
+    # Reset restores START focus and restarts intro wipe
+    menu.reset()
+    assert menu.selected_index == 0
+    assert menu.intro_progress == 0.0
+
+
+def test_app_start_menu_isolation_transitions_and_exit():
+    """GriductiveApp isolates gameplay while in Start Menu, enters game on START, exits on EXIT."""
+    app = _build_menu_app(show_start_menu=True)
+    app.is_running = True
+
+    assert app.is_in_menu
+    assert app.screen_mode == "menu"
+
+    # Gameplay shortcuts and board clicks must NOT leak through while in Start Menu
+    app.handle_key_event(pygame.K_l)
+    assert not app.overlay.is_open
+    app.handle_key_event(pygame.K_h)
+    assert app.hinted_cell is None
+    app.handle_key_event(pygame.K_a)
+    assert not app.is_auto_solving
+
+    # Session timer does not tick while waiting on the Start Menu
+    app.update_animations(dt=3.0, mouse_pos=(0, 0))
+    assert app._session_elapsed_s == 0.0
+
+    # Clicking START transitions cleanly into gameplay mode
+    app.handle_click_event(app.start_menu.btn_start_rect.center)
+    assert not app.is_in_menu
+    assert app.screen_mode == "game"
+    assert app.is_running is True
+
+    # Gameplay controls work normally after entering game
+    app.handle_key_event(pygame.K_RIGHT)
+    assert app.selected_cell == "A1"
+    app.update_animations(dt=1.0, mouse_pos=(0, 0))
+    assert app._session_elapsed_s >= 1.0
+
+    # Returning to Start Menu pauses Auto Solve and closes overlays
+    app.open_load_picker()
+    assert app.overlay.is_open
+    app.open_start_menu()
+    assert app.is_in_menu
+    assert not app.overlay.is_open
+    assert app.start_menu.selected_index == 0
+
+    # Keyboard Enter on START enters gameplay; returning and pressing Esc exits cleanly
+    app.handle_key_event(pygame.K_RETURN)
+    assert app.screen_mode == "game"
+
+    app.open_start_menu()
+    app.handle_key_event(pygame.K_ESCAPE)
+    assert app.is_running is False
+
+    # Clicking EXIT on Start Menu also exits cleanly
+    app.is_running = True
+    app.open_start_menu()
+    app.handle_click_event(app.start_menu.btn_exit_rect.center)
+    assert app.is_running is False
+
+
+def test_start_menu_headless_smoke_loop_main_wiring_and_boundary_4(monkeypatch):
+    """Runs 60 FPS headless frames in Start Menu, checks main() menu flag, and checks Boundary 4."""
+    app = _build_menu_app(show_start_menu=True)
+    app.run(max_frames=15)
+    assert app.start_menu.intro_progress == 1.0
+
+    # Verify Source/main.py launches GriductiveApp with show_start_menu=True
+    captured: dict[str, object] = {}
+
+    class _StubApp:
+        def __init__(self, **kwargs):
+            captured.update(kwargs)
+
+        def run(self) -> None:
+            captured["ran"] = True
+
+    monkeypatch.setattr(main_entry, "GriductiveApp", _StubApp)
+    assert main_entry.main() == 0
+    assert captured.get("show_start_menu") is True
+    assert captured.get("ran") is True
+
+    # Boundary 4: StartMenu must never import CNF encoder or DPLL solver
+    import griductive.gui.menu  # noqa: F401
+
+    loaded_modules = set(sys.modules.keys())
+    assert "griductive.logic" not in loaded_modules
+    assert "griductive.logic.dpll" not in loaded_modules
+    assert "griductive.logic.encoder" not in loaded_modules

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 import threading
 from collections.abc import Callable, Sequence
-from typing import Any
+from typing import Any, Literal
 
 import pygame
 
@@ -19,6 +19,7 @@ from griductive.core.contracts import (
 )
 from griductive.gui.board import BoardRenderer
 from griductive.gui.controls import ControlsBar
+from griductive.gui.menu import MenuAction, StartMenu
 from griductive.gui.overlays import ModalOverlay, PuzzleOption, SolvedStats
 from griductive.gui.primitives import draw_crosshairs, draw_keycap
 from griductive.gui.theme import (
@@ -48,9 +49,11 @@ from griductive.gui.theme import (
 )
 from griductive.gui.verdict_panel import VerdictPanel
 
+ScreenMode = Literal["menu", "game"]
+
 
 class GriductiveApp:
-    """Pygame application displaying the Griductive game board and controls."""
+    """Pygame application displaying the Griductive start menu, game board, and controls."""
 
     def __init__(
         self,
@@ -60,8 +63,9 @@ class GriductiveApp:
         puzzles: Sequence[PuzzleOption] | None = None,
         active_puzzle_id: str | None = None,
         on_select_puzzle: Callable[[PuzzleOption], None] | None = None,
+        show_start_menu: bool = False,
     ) -> None:
-        """Initialises Pygame window, board renderer, verdict panel, controls, and overlays.
+        """Initialises Pygame window, start menu, board renderer, verdict panel, controls, overlays.
 
         Args:
             state: Initial PublicState to render.
@@ -70,6 +74,7 @@ class GriductiveApp:
             puzzles: Optional catalog of selectable puzzles for the Load Picker overlay.
             active_puzzle_id: Identifier of the initially loaded puzzle in ``puzzles``.
             on_select_puzzle: Optional callback invoked when the user picks a puzzle option.
+            show_start_menu: When True, opens on the Graphic Realism Start Menu before gameplay.
         """
         pygame.init()
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -108,6 +113,8 @@ class GriductiveApp:
         self.verdict_panel = VerdictPanel(pygame.Rect(800, 212, INSPECTOR_PANEL_WIDTH, 496))
         self.controls_bar = ControlsBar(pygame.Rect(0, 0, WINDOW_WIDTH, HEADER_HEIGHT))
         self.overlay = ModalOverlay(pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT))
+        self.start_menu = StartMenu(pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT))
+        self.screen_mode: ScreenMode = "menu" if show_start_menu else "game"
 
         self.selected_cell: Cell | None = None
         self.selected_clue: Clue | None = None
@@ -131,6 +138,24 @@ class GriductiveApp:
 
         # Bundled Graphic Realism display font for empty-state placeholder
         self._font_title = load_font("display", 22)
+
+    @property
+    def is_in_menu(self) -> bool:
+        """Returns True while the application is displaying the Start Menu."""
+        return self.screen_mode == "menu"
+
+    def start_game(self) -> None:
+        """Transitions from the Start Menu into the active deduction board."""
+        self.screen_mode = "game"
+        self._session_elapsed_s = 0.0
+        self.start_menu.finish_animations()
+
+    def open_start_menu(self) -> None:
+        """Returns to the Start Menu, pausing Auto Solve and dismissing active overlays."""
+        self.stop_auto_solve()
+        self.overlay.close()
+        self.start_menu.reset()
+        self.screen_mode = "menu"
 
     @property
     def puzzle_options(self) -> tuple[PuzzleOption, ...]:
@@ -594,6 +619,10 @@ class GriductiveApp:
         elapsed = max(0.0, float(dt))
         cursor = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
 
+        if self.is_in_menu:
+            self.start_menu.update_animations(dt=elapsed, mouse_pos=cursor)
+            return
+
         # When a modal overlay is open, suppress hover states behind the backdrop
         bg_cursor = (-1, -1) if self.overlay.is_open else cursor
 
@@ -622,7 +651,8 @@ class GriductiveApp:
             self.overlay.update_animations(dt=elapsed, mouse_pos=cursor)
 
     def finish_animations(self) -> None:
-        """Immediately completes/clears active animations across board, panel, header, and modal."""
+        """Immediately completes/clears active animations across menu, board, panel, and modal."""
+        self.start_menu.finish_animations()
         self.board_renderer.finish_animations()
         self.verdict_panel.finish_animations()
         self.controls_bar.finish_animations()
@@ -632,6 +662,18 @@ class GriductiveApp:
         """Draws a single frame to the screen surface and advances deterministic animations."""
         frame_dt = (1.0 / FPS) if dt is None else max(0.0, float(dt))
         mouse_pos = pygame.mouse.get_pos()
+
+        if self.is_in_menu:
+            self.start_menu.render(
+                self.screen,
+                mouse_pos=mouse_pos,
+                puzzle_count=len(self._puzzle_options),
+                active_grid_size=self.state.n if self.state is not None else None,
+            )
+            pygame.display.flip()
+            self.update_animations(dt=frame_dt, mouse_pos=mouse_pos)
+            return
+
         bg_mouse_pos = (-1, -1) if self.overlay.is_open else mouse_pos
 
         self.screen.fill(COLOR_BG)
@@ -860,6 +902,13 @@ class GriductiveApp:
         rect = msg.get_rect(center=self.workspace_rect.center)
         self.screen.blit(msg, rect)
 
+    def _dispatch_menu_action(self, action: MenuAction | None) -> None:
+        """Executes an action returned by ``StartMenu.handle_key`` or ``handle_click``."""
+        if action == "start":
+            self.start_game()
+        elif action == "exit":
+            self.is_running = False
+
     def _dispatch_overlay_action(self, action: str | None) -> None:
         """Executes an action returned by ``ModalOverlay.handle_key`` or ``handle_click``."""
         if action is None or action == "select_option":
@@ -902,7 +951,11 @@ class GriductiveApp:
                 self.start_auto_solve()
 
     def handle_key_event(self, key: int, mod: int = 0) -> None:
-        """Routes a single keyboard press across active overlays, grid navigation, and shortcuts."""
+        """Routes a single keyboard press across start menu, overlays, grid nav, and shortcuts."""
+        if self.is_in_menu:
+            self._dispatch_menu_action(self.start_menu.handle_key(key))
+            return
+
         if self.overlay.is_open:
             self._dispatch_overlay_action(self.overlay.handle_key(key))
             return
@@ -950,7 +1003,11 @@ class GriductiveApp:
                 self.submit_verdict(self.selected_cell, action)
 
     def handle_click_event(self, pos: tuple[int, int]) -> None:
-        """Routes a left-mouse click across active overlays, toolbar, board, and verdict panel."""
+        """Routes a left-mouse click across start menu, overlays, toolbar, board, and panel."""
+        if self.is_in_menu:
+            self._dispatch_menu_action(self.start_menu.handle_click(pos))
+            return
+
         if self.overlay.is_open:
             self._dispatch_overlay_action(self.overlay.handle_click(pos))
             return
@@ -1017,6 +1074,7 @@ def launch_gui(
     puzzles: Sequence[PuzzleOption] | None = None,
     active_puzzle_id: str | None = None,
     on_select_puzzle: Callable[[PuzzleOption], None] | None = None,
+    show_start_menu: bool = True,
 ) -> None:
     """Helper entry point to launch the GUI."""
     app = GriductiveApp(
@@ -1026,6 +1084,7 @@ def launch_gui(
         puzzles=puzzles,
         active_puzzle_id=active_puzzle_id,
         on_select_puzzle=on_select_puzzle,
+        show_start_menu=show_start_menu,
     )
     app.run()
 

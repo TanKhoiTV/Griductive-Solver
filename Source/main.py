@@ -485,6 +485,7 @@ def main() -> int:
         agent=agent,
         puzzles=options,
         active_puzzle_id=options[0].puzzle_id if options else None,
+        show_start_menu=True,
     )
     app.run()
     return 0

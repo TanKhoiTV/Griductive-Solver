@@ -251,6 +251,20 @@ Styled as a floating **Obsidian Inspector Card** (`Rect(800, 88, 270, 628)`, fil
   - Full-width horizontal `#0B0C0E` band (`height 220px` for standard banners; `292px` for the interactive `LOAD PUZZLE` archive picker) with a `4px` semantic left accent rail (Signal Mint / Electric Cyan / Hazard Amber / Signal Crimson), subtle `45°` matte diagonal stripes (`#14171F`) + technical status stamp along the right third, and top & bottom `1px` hairlines (`#2A2F3D`).
   - Left-aligned large Tech Display (`Oxanium Bold`) headline (`PUZZLE SOLVED`, `LOAD PUZZLE`, `EXIT TO DESKTOP`, `RESTART PUZZLE`), two-tone silver completion telemetry chips (`BOARD`, `STEPS`, `TIME`, `CLUES`) or reticle-highlighted archive list, and adjacent inverted dual buttons: **Primary Stark White `#ECEEF2`** (hovering to Acid Lime `#C8FF00`, e.g. `LOAD NEXT` / `LOAD SELECTED` / `EXIT` / `RESTART`) + **Secondary Charcoal `#242834`** (`RESTART` / `CANCEL`), plus an `[Esc] Inspect Board` dismiss hint on `PUZZLE SOLVED`.
 
+### 5.5 Start Menu Screen (`menu.py`)
+
+Displayed on game launch (`show_start_menu=True`) inside the same `1100 × 760` Graphic Realism viewport with strict Boundary 4 isolation (zero puzzle truth leaked):
+
+- **Top Status Strip (`Rect(0, 0, 1100, 48)`):** Matte `#0F1115` bar with `1px` `#262A34` bottom hairline, left `6×6` Acid Lime live pip + `GRIDUCTIVE // TERMINAL | BOOT SEQUENCE`, and right `7×7` Acid Lime pixel-matrix heartbeat (`120 ms` clock) beside `SYSTEM READY`.
+- **Left Editorial & Command Stage (`700px` wide):**
+  - Corner `+` registration crosshairs and a `3px` vertical Acid Lime accent bar anchoring the typographic stack: Electric Cyan `TACTICAL DEDUCTION SYSTEM // DPLL-SAT` eyebrow, towering `92px` `Barlow Condensed ExtraBold` `GRIDUCTIVE` wordmark, `Oxanium Bold` `SOLVER // FORMAL LOGIC PROOF ENGINE` strip, `Playfair Display` `26px` Editorial Serif tagline (`Deduction Without Guesswork.`), and concise monospace rules copy.
+  - **Command Buttons (`380 × 56 px`, `14px` gap, `2px` radius, `120 ms` 4-corner bracket reticle lock-on snap):**
+    - **`01 | START [Enter]` (Hero CTA):** Solid **Acid Lime `#C8FF00`** (brightening to `#DBFF52` on hover) when focused, or Stark White `#ECEEF2` with a `4px` Acid Lime left rail when unfocused; pitch-black `#0B0C0E` ink and inverted dark `[Enter]` keycap.
+    - **`02 | EXIT [Esc]` (Tactical Secondary):** Matte elevated slate `#1A1D25` at rest; transitions over `70 ms` to tinted crimson `#2D0E14` with `1px` **Signal Crimson `#FF2A42`** border, `4px` crimson left rail, and crimson `[Esc]` keycap when focused or hovered.
+- **Right Architectural Wing (`400px` wide):**
+  - Clipped `45°` matte diagonal stripes (`#14171F` over `#0C0E12`, `16px → 0px` intro slide) housing a centered floating Obsidian Schematic & Readiness Card (`#101218`, `1px #262A34` border, corner `+` ticks) with a purely decorative procedural `3×3` tactical deduction blueprint legend (Mint / Crimson / Cyan / Acid Lime + micro-reticle) and four two-tone silver split-rows (`ARCHIVE`, `ACTIVE BOARD`, `SOLVER CORE`, `STATUS`).
+- **Bottom Utility Bar (`Rect(0, 728, 1100, 32)`):** Matches the in-game footer with inverted keycaps `[ARROWS] Navigate`, `[Enter] Confirm`, `[LMB] Select`, `[Esc] Exit`, and right-aligned `DPLL // BOUNDARY-4`.
+
 ---
 
 ## 6. Motion & Animation System (60 FPS Pygame Spec)
@@ -295,7 +309,8 @@ All six phases of this design system are implemented and verified in `Source/gri
    - Draw helpers: `draw_reticle()`, `draw_crosshairs()`, `draw_keycap()`, `draw_diagonal_stripes()`, `draw_pixel_loader()`.
    - Procedural gender-aware character portraits (`avatar.py`): `GenderPredictor` (`gender-guesser` with configurable fallbacks), deterministic `AvatarProfile` trait seeding from `theme.py` tokens, and `2×` supersampled geometric `AvatarRenderer` with bounded LRU caching.
    - Deterministic 60 FPS easing, interpolation, flash seam, shake, pulse, and breathing curves in `Source/griductive/gui/fx.py`.
-3. **Component Architecture (`controls.py`, `board.py`, `verdict_panel.py`, `overlays.py`, `app.py`):**
+3. **Component Architecture (`menu.py`, `controls.py`, `board.py`, `verdict_panel.py`, `overlays.py`, `app.py`):**
+   - `menu.py`: Full-viewport Graphic Realism Start Menu with Swiss-poster `GRIDUCTIVE // SOLVER` identity, Editorial Serif tagline, `START` (Acid Lime CTA) & `EXIT` (crimson-accented control) with `120 ms` reticle lock-on snap, `180 ms` intro wipe & stripe slide, decorative `3×3` blueprint schematic, and readiness telemetry.
    - `controls.py`: Acid Lime `AUTO SOLVE` CTA, tactical `HINT`, inverted keycaps, quantized `120 ms` pixel-matrix loader, bottom header ticker.
    - `board.py`: Top semantic color bands on revealed cards, face-down `+` crosshair slots, `120 ms` reticle lock-on snap, `160 ms` cyan scan-in for `Clue.region_cells`, `260 ms` card flip with midpoint optical flash seam and `200 ms` proof pulse.
    - `verdict_panel.py` & `app.py`: Split silver telemetry rows, Editorial Serif character title, adjacent dual verdict buttons, distinct `NOT_PROVABLE` vs `CONTRADICTED` feedback animations, Arrow/`Shift+WASD` grid navigation, and bottom utility bar.

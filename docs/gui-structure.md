@@ -34,6 +34,7 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | `Source/griductive/gui/theme.py` | Centralized window config, Graphic Realism color tokens, layout constants, and cached `load_font()` loader with `SysFont` fallback. |
 | `Source/griductive/gui/primitives.py` | Procedural Pygame drawing helpers (`draw_crosshair`, `draw_crosshairs`, `draw_reticle`, `draw_keycap`, `draw_diagonal_stripes`, `draw_pixel_loader`). |
 | `Source/griductive/gui/fx.py` | Deterministic 60 FPS mechanical-optical animation helpers: easing (`ease_out_expo`, `ease_out_cubic`, `quantized_step`), interpolation, card-flip/flash seam, shake, amber pulse, and breathing math. |
+| `Source/griductive/gui/menu.py` | Full-viewport Graphic Realism Start Menu (`StartMenu`, `MenuAction`) with `START` and `EXIT` controls, Swiss-poster wordmark, right-wing diagonal stripes, procedural 3×3 deduction blueprint schematic, and readiness telemetry. |
 | `Source/griductive/gui/overlays.py` | Full-width Marathon-style modal banners (`ModalOverlay`, `PuzzleOption`, `SolvedStats`): Puzzle Solved, Load Puzzle Picker, Confirm Exit, and Confirm Restart with `180 ms` wipe animation. |
 | `Source/griductive/gui/assets/fonts/` | Bundled static Google Font `.ttf` files (5 families, 11 weights) wired into `theme.load_font()`. |
 | `Source/main.py` | Playable application entry point; auto-wires official `GameEngine` (Role A) & `LogicAgent` (Role E) when present on `main`, with built-in 3×3 and 4×4 deduction chains (`DemoEngine`, `DemoAgent`, `build_runtime()`) as fallback. |
@@ -49,6 +50,7 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | `tests/test_gui_controls.py` | Tests Load, Restart, Hint, and Auto Solve buttons, keyboard shortcuts, and state resets. |
 | `tests/test_gui_fx_animations.py` | Tests Phase 5 `fx.py` easing/math, midpoint flash seam & proof pulse, 120 ms reticle lock-on snap, 160 ms clue scan-in & 1.8 s breathing, refusal micro-feedback, 120 ms pixel-matrix clock, and 70 ms hover transitions. |
 | `tests/test_gui_overlays_nav.py` | Tests Phase 6 `overlays.py` 180 ms wipe & stripe slide, all 4 modal kinds, Puzzle Solved manual/Auto Solve triggers, Load Picker 3×3↔4×4 switching, Confirm Exit/Restart guards, Arrow/WASD reticle-synced navigation, 60 FPS headless smoke loop, and Boundary 4 isolation. |
+| `tests/test_gui_menu.py` | Tests `menu.py` Start Menu layout, `START`/`EXIT` click & keyboard navigation (`↑/↓`, `W/S`, `Enter`, `Space`, `Esc`), 180 ms entry wipe & stripe slide, 120 ms reticle lock-on snap, 70 ms hover blend, 120 ms pixel loader, Graphic Realism pixel tokens, `GriductiveApp` input isolation & transitions, `main()` startup wiring, and Boundary 4 isolation. |
 
 ---
 
@@ -78,7 +80,11 @@ The application renders into a fixed `1100 × 760` window at `60 FPS` (`WINDOW_W
 |  [LMB] Select [ARROWS] Move [I] [C] [H] [A] [R] [Esc] Exit | DPLL//B4       |
 +-----------------------------------------------------------------------------+
 (Full-width ModalOverlay layer renders centered over Rect(0, 0, 1100, 760)
- when Puzzle Solved, Load Puzzle Picker, Confirm Exit, or Confirm Restart is open.)
+ when Puzzle Solved, Load Puzzle Picker, Confirm Exit, or Confirm Restart is open.
+ On game launch with `show_start_menu=True`, StartMenu renders full-viewport
+ over Rect(0, 0, 1100, 760) with a 48px top status strip, left editorial command
+ stage (`START` / `EXIT`), right 400px diagonal-striped schematic wing, and 32px
+ bottom utility bar.)
 ```
 
 ---
@@ -90,7 +96,8 @@ Re-exports the public GUI API:
 - `AvatarProfile`, `AvatarRenderer`, `FallbackStrategy`, `Gender`, `GenderPredictor`
 - `BoardRenderer`
 - `ControlsBar`
-- `GriductiveApp`
+- `GriductiveApp`, `ScreenMode`
+- `MenuAction`, `StartMenu`
 - `ModalOverlay`
 - `OverlayKind`
 - `PuzzleOption`
@@ -102,14 +109,18 @@ Re-exports the public GUI API:
 ### 4.2 `Source/griductive/gui/app.py`
 Main orchestrator owning the Pygame window, event loop, and sub-components.
 
-- **Class `GriductiveApp(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None)`**
-  - **Sub-components & Layout Rects:** `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`), `overlay` (`ModalOverlay`), `workspace_rect`, `side_panel_rect`, `telemetry_row_rects` (`SOLVED`, `UNSOLVED`, `CLUES` 65%/35% split-row rects), `bottom_bar_rect`.
+- **Type `ScreenMode = Literal["menu", "game"]`**
+- **Class `GriductiveApp(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=False)`**
+  - **Sub-components & Layout Rects:** `start_menu` (`StartMenu`), `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`), `overlay` (`ModalOverlay`), `workspace_rect`, `side_panel_rect`, `telemetry_row_rects` (`SOLVED`, `UNSOLVED`, `CLUES` 65%/35% split-row rects), `bottom_bar_rect`.
   - **State attributes:**
+    - `screen_mode: ScreenMode` (`"menu"` when `show_start_menu=True`, else `"game"`), `is_in_menu` property
     - `state: PublicState | None`, `_initial_state: PublicState | None`
     - `selected_cell: Cell | None`, `selected_clue: Clue | None`, `highlight_cells: set[str]`, `hinted_cell: Cell | None`
     - `hint_message: str | None`, `is_auto_solving: bool`, `is_running: bool`
     - `puzzle_options: tuple[PuzzleOption, ...]`, `active_puzzle_id: str | None`, `_session_steps`, `_session_elapsed_s`, `_solved_banner_shown`
   - **State & Interaction Methods:**
+    - `start_game()` — transitions from `"menu"` to `"game"`, resets session timer, and completes menu animations.
+    - `open_start_menu()` — stops Auto Solve, closes overlays, resets `start_menu`, and returns to `"menu"` mode.
     - `set_state(state)` — updates displayed `PublicState` and captures initial baseline if unset.
     - `set_puzzles(puzzles, active_puzzle_id=None)` — registers selectable archive entries for the Load Picker overlay.
     - `select_cell(cell)` — selects a card, syncs `verdict_panel`, and sets `highlight_cells` to `set(clue.region_cells)` if revealed or `{cell}` otherwise.
@@ -124,12 +135,12 @@ Main orchestrator owning the Pygame window, event loop, and sub-components.
     - `request_hint()` — queries `agent.hint(state)` (supports tuple, dataclass with `outcome`/`cell`/`forced_cell`, or dict), highlights the forced cell without modifying game state, and sets `hint_message`.
     - `step_auto_solve() -> bool` — advances one solver step via `solver.step(...)`.
     - `start_auto_solve()` / `stop_auto_solve()` — spawns a daemon `threading.Thread` invoking `solver.solve(state, on_step=...)` (falls back to `step_auto_solve()` if only `step` exists).
-    - `handle_key_event(key, mod=0)` / `handle_click_event(pos)` — unified event routers enforcing modal input isolation, Arrow/WASD navigation, top controls, board selection, and verdict submission.
-    - `update_animations(dt=1/FPS, mouse_pos=None)` / `finish_animations()` — deterministically advances or completes active animations across `controls_bar`, `verdict_panel`, `board_renderer`, and `overlay` (plus deterministic session elapsed timer while unsolved).
+    - `handle_key_event(key, mod=0)` / `handle_click_event(pos)` — unified event routers enforcing Start Menu isolation (`is_in_menu`), modal input isolation, Arrow/WASD navigation, top controls, board selection, and verdict submission.
+    - `update_animations(dt=1/FPS, mouse_pos=None)` / `finish_animations()` — deterministically advances or completes active animations across `start_menu`, `controls_bar`, `verdict_panel`, `board_renderer`, and `overlay` (pausing session elapsed timer while on Start Menu or inside overlays).
   - **Rendering & Loop:**
     - `render_frame(dt=None)`, `_build_board_meta()`, `_build_telemetry_row_rects()`, `_render_header(mouse_pos=None)`, `_render_side_panel(mouse_pos=None)`, `_render_bottom_bar()`, `_render_empty_state()`
     - `run(max_frames=None)` — processes `QUIT`, `KEYDOWN`, and left-click `MOUSEBUTTONDOWN` events through `handle_key_event` / `handle_click_event`, passes clamped frame `dt` to `render_frame(dt=...)`, and ticks `FPS`.
-- **Helper `launch_gui(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None)`** — instantiates `GriductiveApp` and calls `run()`.
+- **Helper `launch_gui(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=True)`** — instantiates `GriductiveApp` (defaulting to the Start Menu) and calls `run()`.
 
 ### 4.3 `Source/griductive/gui/board.py`
 Renders the $N \times N$ board, axes, cards, highlights, and flip animations purely from `PublicState`.
@@ -232,7 +243,15 @@ Deterministic 60 FPS mechanical-optical animation math and timing budgets (`DESI
 - **Interpolation & Motion:** `lerp(a, b, t)`, `lerp_color(c1, c2, t)`, `lerp_rect(r1, r2, t)`, `step_towards(current, target, max_delta)`.
 - **Effect Curves:** `flip_scale(t)`, `is_flip_flash_frame(t)`, `damped_shake_offset(t)`, `amber_pulse_alpha(t)`, `breathing_alpha(elapsed_s)`.
 
-### 4.10 `Source/griductive/gui/overlays.py`
+### 4.10 `Source/griductive/gui/menu.py`
+Full-viewport Graphic Realism Start Menu rendered on game launch (`DESIGN.md` §5.5, §6):
+- **Type:** `MenuAction = Literal["start", "exit"]`
+- **Class `StartMenu(viewport)`**
+  - **Layout Rects:** `top_bar_rect` (`48px` obsidian status strip with Acid Lime pip + `7×7` pixel-matrix loader), `bottom_bar_rect` (`32px` shortcut footer), `left_stage_rect` (`700px` Swiss-poster wordmark, Editorial Serif tagline, and command block), `right_wing_rect` (`400px` `45°` diagonal matte stripes), `dossier_card_rect` (floating Obsidian readiness card), `schematic_rect` (purely decorative 3×3 deduction visual legend — zero puzzle state leaked), `btn_start_rect` (`01 | START [Enter]`), `btn_exit_rect` (`02 | EXIT [Esc]`).
+  - **Properties & Animation API:** `selected_index`, `selected_action`, `intro_progress`, `loader_phase`, `is_animating()`, `is_reticle_snapping()`, `hover_progress(key)`, `current_stripe_offset()`, `get_reticle_state()`, `reset()`, `select_index(index)`, `update_animations(dt=1/FPS, mouse_pos=None)`, `finish_animations()`.
+  - **Input & Render API:** `handle_click(pos) -> MenuAction | None`, `handle_key(key) -> MenuAction | None`, `render(surface, mouse_pos=(0, 0), puzzle_count=0, active_grid_size=None)`.
+
+### 4.11 `Source/griductive/gui/overlays.py`
 Full-width Marathon-style modal banner overlays with `180 ms` vertical unfold wipe and `16px` diagonal stripe slide (`DESIGN.md` §5.4, §6.2 #9):
 - **Types & Helpers:**
   - `OverlayKind = Literal["puzzle_solved", "load_picker", "confirm_exit", "confirm_restart"]`
@@ -244,7 +263,7 @@ Full-width Marathon-style modal banner overlays with `180 ms` vertical unfold wi
   - **Lifecycle & Animation API:** `active_kind`, `is_open`, `wipe_progress`, `is_animating()`, `current_band_rect()`, `current_stripe_offset()`, `hover_progress(key)`, `open_solved(stats)`, `open_load_picker(options, active_puzzle_id=None)`, `open_confirm_exit()`, `open_confirm_restart()`, `close()`, `update_animations(dt=1/FPS, mouse_pos=None)`, `finish_animations()`.
   - **Input & Render API:** `handle_click(pos) -> str | None`, `handle_key(key) -> str | None`, `render(surface, mouse_pos=(0, 0))`.
 
-### 4.11 `Source/griductive/gui/avatar.py`
+### 4.12 `Source/griductive/gui/avatar.py`
 Reusable gender-aware procedural character avatar generator and cached Pygame geometric renderer (`docs/avatar-system.md`):
 - **Types & Pools:** `Gender = Literal["male", "female", "neutral"]`, `FallbackStrategy = Literal["neutral", "male", "female", "seeded"]`, `HAIR_STYLES_BY_GENDER` (15 styles), `SHIRT_STYLES_BY_GENDER` (9 cuts), `SHIRT_PALETTES_BY_GENDER` (theme-tokenized).
 - **Dataclass `AvatarProfile` (frozen):** `name`, `gender`, `hair_style`, `hair_color`, `skin_color`, `shirt_style`, `shirt_color`, `shirt_accent`, `seed`.
@@ -252,7 +271,7 @@ Reusable gender-aware procedural character avatar generator and cached Pygame ge
 - **Class `AvatarRenderer(predictor=None, max_cache_size=256, supersample=2)`:** Draws minimalist, faceless geometric user icons (circular medallion + circular head + flat hair silhouette + domed shoulders clipped to the medallion with a 1-shape neckline cue; zero external images) on a `2×` supersampled alpha surface with `smoothscale` anti-aliasing, native-resolution `1px` Graphic Realism frame, and bounded LRU surface cache (`render_profile()`, `render_name()`, `draw()`, `clear_cache()`).
 - **Convenience Helpers:** `extract_first_name()`, `derive_seed()`, `predict_gender()`, `generate_avatar_profile()`, `render_avatar_surface()`, `draw_avatar()`, `clear_avatar_cache()` (auto-cleared on `pygame.quit()`).
 
-### 4.12 `Source/griductive/gui/assets/fonts/`
+### 4.13 `Source/griductive/gui/assets/fonts/`
 Static `.ttf` font assets bundled for the Graphic Realism visual design system (`DESIGN.md`, Section 3.2) and loaded through `theme.load_font()`:
 - **Tech Display:** `Oxanium-SemiBold.ttf`, `Oxanium-Bold.ttf`
 - **Condensed Wordmark:** `BarlowCondensed-Bold.ttf`, `BarlowCondensed-ExtraBold.ttf`
@@ -271,7 +290,7 @@ Static `.ttf` font assets bundled for the Graphic Realism visual design system (
 - `DemoEngine` — generalized interactive engine implementing `from_spec()`, `public_state()`, `restart()`, `load_puzzle()`, and single-reveal `submit_verdict()` with `ACCEPTED`, `CONTRADICTED`, and `NOT_PROVABLE` outcomes.
 - `DemoAgent` — implements `hint()`, `step()`, and non-blocking `solve(state, on_step=...)`.
 - `_discover_core_puzzle_files()`, `_try_build_production_runtime()`, `build_runtime()` — detects official `griductive.core.engine.GameEngine` / `griductive.logic.agent.LogicAgent` + puzzle files, returning `(initial_state, engine, agent, options)` for `GriductiveApp`.
-- `main()` — launches `GriductiveApp` with the discovered runtime and puzzle catalog.
+- `main()` — launches `GriductiveApp` with `show_start_menu=True` and the discovered runtime and puzzle catalog.
 
 ---
 
@@ -279,6 +298,9 @@ Static `.ttf` font assets bundled for the Graphic Realism visual design system (
 
 | Input | Action | Target Component |
 | :--- | :--- | :--- |
+| Start Menu: `↑`/`↓` or `W`/`S` | Move 4-corner bracket reticle focus between `START` and `EXIT` | `StartMenu.handle_key` |
+| Start Menu: Left-click `START` / `Enter` / `Space` (on `START`) | Launch deduction session and enter active game board | `StartMenu` → `GriductiveApp.start_game` |
+| Start Menu: Left-click `EXIT` / `Enter` (on `EXIT`) / `Esc` | Terminate application immediately | `StartMenu` → `GriductiveApp` |
 | Left-click on board cell | Select card (and highlight `Clue.region_cells` if revealed) | `BoardRenderer` → `GriductiveApp.select_cell` |
 | Arrow keys (`↑ ↓ ← →`) or `W`/`S`/`D` / `Shift+A` | Move selected cell across grid (synced with 120 ms reticle snap; bare `A` stays Auto Solve) | `GriductiveApp.move_selection` |
 | Left-click `INNOCENT (I)` / Key `I` | Submit `innocent` verdict for selected unsolved card | `VerdictPanel` → `GriductiveApp.submit_verdict` |
@@ -316,3 +338,4 @@ The GUI depends only on the frozen core data structures:
 | `tests/test_gui_controls.py` | Hit-testing & shortcuts for all 4 controls, clean restart with no residual trace, hint surfacing (forced & stalled/unknown), Auto Solve stepping, puzzle load reset, 74px header/hover/loader/ticker rendering, 32px bottom bar & workspace geometry, Boundary 4 check. |
 | `tests/test_gui_fx_animations.py` | `fx.py` easing/quantization/interpolation/effect curves, 260 ms card flip midpoint flash seam & 200 ms Signal Mint proof pulse, 120 ms reticle lock-on snap & padding contraction, 160 ms clue scan-in & 1.8 s breathing loop, `NOT_PROVABLE` amber pulse vs `CONTRADICTED` damped shake & card flash, 120 ms pixel-matrix step clock, 70 ms hover transitions, `app.restart()` animation reset, and Boundary 4 isolation. |
 | `tests/test_gui_overlays_nav.py` | `overlays.py` 180 ms vertical wipe & 16px stripe slide, 70 ms button hover inversion, semantic accent rails for all 4 overlay kinds, automatic `PUZZLE SOLVED` banner on manual & Auto Solve completion, `LOAD PUZZLE` 3×3↔4×4 switching, full 4×4 6-clue-kind chain, `CONFIRM EXIT` & `CONFIRM RESTART` input isolation, Arrow/WASD reticle-synced grid navigation, 60 FPS headless smoke loop, and Boundary 4 isolation. |
+| `tests/test_gui_menu.py` | `menu.py` Start Menu layout & hit-testing, `START`/`EXIT` mouse and keyboard navigation (`↑/↓`, `W/S`, `Enter`, `Space`, `Esc`), 180 ms entry wipe & 16px stripe slide, 120 ms reticle lock-on snap, 70 ms hover transition, 120 ms pixel loader clock, Acid Lime / Stark White / Signal Crimson visual token rendering, `GriductiveApp` Start Menu input isolation & timer pause, `main()` `show_start_menu=True` wiring, 60 FPS headless smoke loop, and Boundary 4 isolation. |
