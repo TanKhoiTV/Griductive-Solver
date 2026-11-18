@@ -57,13 +57,15 @@ The application renders into a fixed `1100 × 760` window at `60 FPS` (`WINDOW_W
 +---------------------------------------------------+-------------------------+
 | +  Workspace Frame (Rect(0, 74, 1100, 654))       | Side Panel Container  + |
 |  BoardRenderer                                    | Rect(800, 88, 270, 628) |
-|  Rect(40, 88, 740, 628)                           |  - Game Telemetry (top) |
-|                                                   |  - Divider (y = 176)    |
-|  - Column headers: A, B, C, ...                   |  - VerdictPanel         |
-|  - Row headers:    1, 2, 3, ...                   |    Rect(800,184,270,524)|
-|  - N x N Character Cards (name, profession,       |    * Selected card info |
-|    coord, status badge, clue / face-down box)     |    * INNOCENT/CRIMINAL  |
-| +                                                 |    * Feedback box     + |
+|  Rect(40, 88, 740, 628)                           |  - Obsidian #101218     |
+|                                                   |  - Telemetry Split-Rows |
+|  - Column headers: A, B, C, ...                   |    (SOLVED/UNSOLVED/KB) |
+|  - Row headers:    1, 2, 3, ...                   |  - Divider (y = 208)    |
+|  - N x N Character Cards (name, profession,       |  - VerdictPanel         |
+|    coord, status badge, clue / face-down box)     |    Rect(800,212,270,496)|
+|                                                   |    * Dossier Inspector  |
+|                                                   |    * [I] / [C] Bar      |
+| +                                                 |    * Terminal Feedback+ |
 +---------------------------------------------------+-------------------------+
 | Bottom Utility Bar                                   Rect(0, 728, 1100, 32) |
 |  [LMB] Select [I] Innocent [C] Criminal [H] Hint [A] Auto [R] [Esc] | DPLL  |
@@ -88,7 +90,7 @@ Re-exports the public GUI API:
 Main orchestrator owning the Pygame window, event loop, and sub-components.
 
 - **Class `GriductiveApp(state=None, engine=None, agent=None)`**
-  - **Sub-components & Layout Rects:** `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`), `workspace_rect`, `side_panel_rect`, `bottom_bar_rect`.
+  - **Sub-components & Layout Rects:** `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`), `workspace_rect`, `side_panel_rect`, `telemetry_row_rects` (`SOLVED`, `UNSOLVED`, `CLUES` 65%/35% split-row rects), `bottom_bar_rect`.
   - **State attributes:**
     - `state: PublicState | None`, `_initial_state: PublicState | None`
     - `selected_cell: Cell | None`, `selected_clue: Clue | None`, `highlight_cells: set[str]`, `hinted_cell: Cell | None`
@@ -105,7 +107,7 @@ Main orchestrator owning the Pygame window, event loop, and sub-components.
     - `step_auto_solve() -> bool` — advances one solver step via `solver.step(...)`.
     - `start_auto_solve()` / `stop_auto_solve()` — spawns a daemon `threading.Thread` invoking `solver.solve(state, on_step=...)` (falls back to `step_auto_solve()` if only `step` exists).
   - **Rendering & Loop:**
-    - `render_frame()`, `_build_board_meta()`, `_render_header()`, `_render_side_panel()`, `_render_bottom_bar()`, `_render_empty_state()`
+    - `render_frame()`, `_build_board_meta()`, `_build_telemetry_row_rects()`, `_render_header()`, `_render_side_panel()`, `_render_bottom_bar()`, `_render_empty_state()`
     - `run(max_frames=None)` — processes `QUIT`, `KEYDOWN`, and left-click `MOUSEBUTTONDOWN` events, renders each frame, and ticks `FPS`.
 - **Helper `launch_gui(state=None, engine=None, agent=None)`** — instantiates `GriductiveApp` and calls `run()`.
 
@@ -134,19 +136,23 @@ Renders the $N \times N$ board, axes, cards, highlights, and flip animations pur
       - *Overlays:* Electric Cyan `2px` perimeter + translucent wash + corner targeting dots on `Clue.region_cells`; Acid Lime `2px` outline + `FORCED` micro-tag on `hint_cell`.
 
 ### 4.4 `Source/griductive/gui/verdict_panel.py`
-Handles verdict accusation inputs and visually distinguishes the three engine outcomes.
+Renders the Selected Dossier Inspector, adjacent dual verdict action bar, and structured terminal feedback log inside the right Obsidian Inspector panel (`DESIGN.md` §5.3).
 
 - **Dataclass `VerdictFeedback` (frozen)**
   - Fields: `cell`, `character_name`, `status`, `verdict`.
-  - Computed properties: `title`, `badge_icon`, `message`, `explanation`, `color_border`, `color_bg`.
+  - Computed properties: `title`, `header_prefix`, `header_label`, `badge_icon`, `state_note`, `message`, `explanation`, `color_border`, `color_bg`, `header_ink`.
   - Distinct semantics:
-    - `ACCEPTED` → Green (`VERDICT ACCEPTED` / `[PROVEN]`)
-    - `NOT_PROVABLE` → Amber (`REFUSAL: NOT PROVABLE` / `[SPECULATIVE]`)
-    - `CONTRADICTED` → Crimson (`REFUSAL: CONTRADICTED` / `[CONTRADICTION]`)
+    - `ACCEPTED` → Signal Mint (`[✓] VERDICT ACCEPTED` / `[PROVEN]` / `CARD REVEALED`)
+    - `NOT_PROVABLE` → Hazard Amber + diagonal amber hatch accent (`[!] REFUSAL: NOT PROVABLE` / `[SPECULATIVE]` / `STATE UNCHANGED`)
+    - `CONTRADICTED` → Signal Crimson (`[✕] REFUSAL: CONTRADICTED` / `[CONTRADICTION]` / `STATE UNCHANGED`)
 - **Class `VerdictPanel(bounds)`**
-  - Buttons: `btn_innocent_rect`, `btn_criminal_rect` (enabled only when `selected_cell` is in `state.unsolved` and not in `state.proved`).
+  - Layout rects: `dossier_rect`, `btn_innocent_rect`, `btn_criminal_rect` (`44px` tall, `4px` center gap, enabled only when `selected_cell` is in `state.unsolved` and not in `state.proved`), `feedback_rect`, `feedback_header_rect` (`22px` solid status header).
+  - Visual structure:
+    - *Selected Dossier Inspector:* Electric Cyan `TARGET // CELL <COORD>` eyebrow, `Playfair Display` `24px` editorial serif character name, tracked uppercase `JetBrains Mono` profession, and public status pill (`UNSOLVED`, `INNOCENT`, `CRIMINAL` — Boundary 4).
+    - *Adjacent Dual Verdict Action Bar:* `[I] INNOCENT` (Signal Mint) and `[C] CRIMINAL` (Signal Crimson) buttons with embedded inverted keycaps, dark-tinted rest fills, solid color inversion on hover, and muted disabled styling for proved/unselected states.
+    - *Structured `VerdictFeedback` Terminal Card:* Solid `22px` colored status header (with diagonal amber hatch accent & `5px` hazard stripe rail for `NOT_PROVABLE`), pitch-black `#0D0E12` monospace explanation body, and tinted semantic badge footer.
   - Methods: `set_selected_cell(cell)`, `set_feedback(feedback)`, `create_feedback(cell, character_name, status, result)`, `handle_click(pos, is_unsolved)`, `handle_key(key, is_unsolved)`, `render(surface, state, mouse_pos)`.
-  - Private render helpers: `_render_selected_details`, `_render_action_buttons`, `_render_feedback_box`, `_render_wrapped_text`.
+  - Private render helpers: `_render_selected_details`, `_render_status_row`, `_render_action_buttons`, `_draw_verdict_button`, `_render_feedback_box`, `_render_feedback_header_label`, `_render_wrapped_text`.
 
 ### 4.5 `Source/griductive/gui/controls.py`
 Renders and dispatches the Graphic Realism top `74px` HUD header, four mandatory controls, and lower `22px` telemetry ticker strip.
@@ -245,7 +251,7 @@ The GUI depends only on the frozen core data structures:
 | :--- | :--- |
 | `tests/test_gui_theme_primitives.py` | Graphic Realism palette tokens, layout constants, `load_font()` across all 11 bundled `.ttf` roles, cache & `SysFont` fallback, headless primitive drawing & clipping, and Boundary 4 check. |
 | `tests/test_gui_board.py` | 3×3, 4×4, and 5×5 cell layout & rendering, `cell_at` hit-testing, semantic bands, reticle & Acid Lime hint overlay, `format_clue_text` & `wrap_clue_lines`, and no `logic` import check. |
-| `tests/test_gui_verdict.py` | `VerdictFeedback` messaging/colors for all 3 verdicts, engine submission behavior, button hit-testing, `I`/`C` shortcuts, and Boundary 4 isolation. |
+| `tests/test_gui_verdict.py` | `VerdictFeedback` messaging/colors/headers for all 3 verdicts, engine submission behavior, button hit-testing & `I`/`C` shortcuts, Obsidian Inspector & telemetry split-rows (`SOLVED`, `UNSOLVED`, `CLUES`), dossier states, dual verdict button rest/hover/disabled pixel inversion, terminal feedback cards with amber diagonal stripes, and Boundary 4 isolation. |
 | `tests/test_gui_card_reveal.py` | Single reveal path on manual play & Auto Solve, zero reveals on rejected verdicts, card-flip animation progression (`0.0 → 1.0`), no duplicate reveals, Boundary 4 check. |
 | `tests/test_gui_clue_highlight.py` | Region highlighting for binary, counting, and fact clues; `select_clue` direct API; unrevealed card protection; deselection; Electric Cyan region & Acid Lime clue-source pip render verification; no grammar parsing in GUI. |
 | `tests/test_gui_controls.py` | Hit-testing & shortcuts for all 4 controls, clean restart with no residual trace, hint surfacing (forced & stalled/unknown), Auto Solve stepping, puzzle load reset, 74px header/hover/loader/ticker rendering, 32px bottom bar & workspace geometry, Boundary 4 check. |

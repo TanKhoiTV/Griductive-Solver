@@ -83,20 +83,20 @@ Overhaul the $N \times N$ board and cards for razor-sharp scanability across 3×
 
 Upgrade the right sidebar into a high-contrast tactical dossier inspector with unmistakable verdict feedback.
 
-- [ ] **Top Telemetry Split-Rows (`app.py`)**
-  - [ ] Render two-tone split rows (`#1A1D25` label left | `#B8BDC7` silver value chip with dark ink right) for `SOLVED`, `UNSOLVED`, and `CLUES`.
-- [ ] **Selected Dossier Inspector (`verdict_panel.py`)**
-  - [ ] Eyebrow `TARGET // CELL <COORD>` in Electric Cyan.
-  - [ ] Character display name in **Editorial Serif (`Playfair Display`)** paired with tracked uppercase `JetBrains Mono` profession and public status pill.
-- [ ] **Adjacent Dual Verdict Action Bar**
-  - [ ] Side-by-side `[I] INNOCENT` (Signal Mint) and `[C] CRIMINAL` (Signal Crimson) buttons with dark-tinted rest state, solid color inversion on hover, and muted disabled state for already-proved cells.
-- [ ] **Structured `VerdictFeedback` Terminal Card**
-  - [ ] Solid `22px` colored status header + `#0D0E12` monospace explanation box:
-    - [ ] `ACCEPTED` → Signal Mint (`[✓] VERDICT ACCEPTED`).
-    - [ ] `NOT_PROVABLE` → Hazard Amber + diagonal amber accent (`[!] REFUSAL: NOT PROVABLE`).
-    - [ ] `CONTRADICTED` → Signal Crimson (`[✕] REFUSAL: CONTRADICTED`).
-- [ ] **Phase 4 Verification**
-  - [ ] Verify `tests/test_gui_verdict.py` passes.
+- [x] **Top Telemetry Split-Rows (`app.py`)**
+  - [x] Render two-tone split rows (`#1A1D25` label left | `#B8BDC7` silver value chip with dark ink right) for `SOLVED`, `UNSOLVED`, and `CLUES`.
+- [x] **Selected Dossier Inspector (`verdict_panel.py`)**
+  - [x] Eyebrow `TARGET // CELL <COORD>` in Electric Cyan.
+  - [x] Character display name in **Editorial Serif (`Playfair Display`)** paired with tracked uppercase `JetBrains Mono` profession and public status pill.
+- [x] **Adjacent Dual Verdict Action Bar**
+  - [x] Side-by-side `[I] INNOCENT` (Signal Mint) and `[C] CRIMINAL` (Signal Crimson) buttons with dark-tinted rest state, solid color inversion on hover, and muted disabled state for already-proved cells.
+- [x] **Structured `VerdictFeedback` Terminal Card**
+  - [x] Solid `22px` colored status header + `#0D0E12` monospace explanation box:
+    - [x] `ACCEPTED` → Signal Mint (`[✓] VERDICT ACCEPTED`).
+    - [x] `NOT_PROVABLE` → Hazard Amber + diagonal amber accent (`[!] REFUSAL: NOT PROVABLE`).
+    - [x] `CONTRADICTED` → Signal Crimson (`[✕] REFUSAL: CONTRADICTED`).
+- [x] **Phase 4 Verification**
+  - [x] Verify `tests/test_gui_verdict.py` passes.
 
 ---
 
