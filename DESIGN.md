@@ -229,12 +229,12 @@ Styled as a floating **Obsidian Inspector Card** (`Rect(800, 88, 270, 628)`, fil
 
 - **Bottom Utility Bar (`Rect(0, 728, 1100, 32)`):**
   - Fill `#0D0E12`, top `1px` hairline `#262A34`.
-  - Left-to-right shortcut chips using inverted keycaps: `[LMB] Select`, `[I] Innocent`, `[C] Criminal`, `[H] Hint`, `[A] Auto Solve`, `[R] Restart`, `[Esc] Quit`.
-  - Right-aligned build/engine mode tag (e.g., `DPLL // BOUNDARY-4`).
-- **Full-Width Banner Overlay (Puzzle Solved / Confirm Exit / Load Picker — inspired by Marathon's `EXIT TO DESKTOP` modal):**
-  - Dimmed backdrop `(8, 9, 12, 200)` covering the board.
-  - Full-width horizontal `#0B0C0E` band (`height 220px`) with subtle `45°` matte diagonal stripes (`#14171F`) along the right third, top & bottom `1px` hairlines (`#2A2F3D`).
-  - Left-aligned large Tech Display / Editorial Serif headline (e.g., `PUZZLE SOLVED`), monospace summary stats (steps, time, board size), and adjacent inverted dual buttons: **Primary Stark White `#ECEEF2`** (`NEXT PUZZLE` / `CONFIRM`) + **Secondary Charcoal `#242834`** (`RESTART` / `CANCEL`).
+  - Left-to-right shortcut chips using inverted keycaps: `[LMB] Select`, `[ARROWS] Move`, `[I] Innocent`, `[C] Criminal`, `[H] Hint`, `[A] Auto Solve`, `[R] Restart`, `[Esc] Exit`.
+  - Right-aligned build/engine mode tag (`DPLL // BOUNDARY-4`).
+- **Full-Width Banner Overlay (`overlays.py` — Puzzle Solved / Load Picker / Confirm Exit / Confirm Restart — inspired by Marathon's `EXIT TO DESKTOP` modal):**
+  - Dimmed backdrop `(8, 9, 12, 200)` covering the full viewport.
+  - Full-width horizontal `#0B0C0E` band (`height 220px` for standard banners; `292px` for the interactive `LOAD PUZZLE` archive picker) with a `4px` semantic left accent rail (Signal Mint / Electric Cyan / Hazard Amber / Signal Crimson), subtle `45°` matte diagonal stripes (`#14171F`) + technical status stamp along the right third, and top & bottom `1px` hairlines (`#2A2F3D`).
+  - Left-aligned large Tech Display (`Oxanium Bold`) headline (`PUZZLE SOLVED`, `LOAD PUZZLE`, `EXIT TO DESKTOP`, `RESTART PUZZLE`), two-tone silver completion telemetry chips (`BOARD`, `STEPS`, `TIME`, `CLUES`) or reticle-highlighted archive list, and adjacent inverted dual buttons: **Primary Stark White `#ECEEF2`** (hovering to Acid Lime `#C8FF00`, e.g. `LOAD NEXT` / `LOAD SELECTED` / `EXIT` / `RESTART`) + **Secondary Charcoal `#242834`** (`RESTART` / `CANCEL`), plus an `[Esc] Inspect Board` dismiss hint on `PUZZLE SOLVED`.
 
 ---
 
@@ -269,19 +269,21 @@ Marathon's motion language is **digital-optical and mechanical**: fast ease-out 
 
 ---
 
-## 7. Implementation Roadmap (For Future PRs)
+## 7. Implementation Status (Synced with Codebase)
 
-When ready to implement this design system in code:
+All six phases of this design system are implemented and verified in `Source/griductive/gui/`:
 
 1. **Assets & Tokens (`theme.py`):**
-   - Wire the 11 bundled `.ttf` fonts in `Source/griductive/gui/assets/fonts/` via a cached `load_font(role, size)` helper with `SysFont` fallback.
-   - Update color constants and `CARD_CORNER_RADIUS = 2` in `Source/griductive/gui/theme.py`.
-2. **Procedural Primitives (`Source/griductive/gui/primitives.py` — optional helper):**
-   - Reusable draw helpers: `draw_reticle()`, `draw_crosshairs()`, `draw_keycap()`, `draw_diagonal_stripes()`, `draw_pixel_loader()`.
-3. **Component Restyling:**
-   - `controls.py`: Acid Lime `AUTO SOLVE` CTA, tactical `HINT`, inverted keycaps, pixel-matrix loader, bottom header ticker.
-   - `board.py`: Top semantic color bands on revealed cards, face-down `+` crosshair slots, animated reticle snap, cyan scan-in for `Clue.region_cells`, midpoint flash on card flip.
-   - `verdict_panel.py` & `app.py`: Split silver telemetry rows, Editorial Serif character title, adjacent dual verdict buttons, distinct `NOT_PROVABLE` vs `CONTRADICTED` feedback animations, and bottom utility bar.
+   - Wired all 11 bundled `.ttf` fonts in `Source/griductive/gui/assets/fonts/` via cached `load_font(role, size)` with `SysFont` fallback.
+   - Applied Graphic Realism color tokens and `CARD_CORNER_RADIUS = 2` in `Source/griductive/gui/theme.py`.
+2. **Procedural Primitives & Motion (`primitives.py`, `fx.py`):**
+   - Draw helpers: `draw_reticle()`, `draw_crosshairs()`, `draw_keycap()`, `draw_diagonal_stripes()`, `draw_pixel_loader()`.
+   - Deterministic 60 FPS easing, interpolation, flash seam, shake, pulse, and breathing curves in `Source/griductive/gui/fx.py`.
+3. **Component Architecture (`controls.py`, `board.py`, `verdict_panel.py`, `overlays.py`, `app.py`):**
+   - `controls.py`: Acid Lime `AUTO SOLVE` CTA, tactical `HINT`, inverted keycaps, quantized `120 ms` pixel-matrix loader, bottom header ticker.
+   - `board.py`: Top semantic color bands on revealed cards, face-down `+` crosshair slots, `120 ms` reticle lock-on snap, `160 ms` cyan scan-in for `Clue.region_cells`, `260 ms` card flip with midpoint optical flash seam and `200 ms` proof pulse.
+   - `verdict_panel.py` & `app.py`: Split silver telemetry rows, Editorial Serif character title, adjacent dual verdict buttons, distinct `NOT_PROVABLE` vs `CONTRADICTED` feedback animations, Arrow/`Shift+WASD` grid navigation, and bottom utility bar.
+   - `overlays.py`: Full-width `180 ms` unfolding banners for `PUZZLE SOLVED`, `LOAD PUZZLE` archive picker, `EXIT TO DESKTOP`, and `RESTART PUZZLE`.
 4. **Sync & Verification (Mandatory per `AGENTS.md`):**
-   - Update `docs/gui-structure.md` in the same PR as any GUI module/constant change.
-   - Verify with `pytest -q`, `ruff check .`, and `python tools/verify_submission.py .`.
+   - `docs/gui-structure.md` and `DESIGN.md` updated in sync with implementation.
+   - Verified with `pytest -q`, `ruff check .`, and `python tools/verify_submission.py .`.

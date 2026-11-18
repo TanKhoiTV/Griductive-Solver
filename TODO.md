@@ -122,15 +122,15 @@ Add snappy, deterministic, digital-optical animations (zero cartoony bounce) whi
 
 Complete the game loop with full-width Marathon-style overlays, keyboard navigation, and final submission checks.
 
-- [ ] **Create `Source/griductive/gui/overlays.py`**
-  - [ ] **Puzzle Solved Banner:** Full-width `#0B0C0E` band over dimmed board with `45°` diagonal matte stripes on the right wing, `PUZZLE SOLVED` headline, completion stats, and adjacent inverted buttons (`LOAD NEXT` / `RESTART`).
-  - [ ] **Load Puzzle Picker Overlay:** Allow selecting between available built-in / file-based puzzles (3×3, 4×4, and core loader puzzles once Role A merges).
-  - [ ] **Optional Confirm Exit / Restart Overlay** (`Esc` confirmation banner).
-- [ ] **Input & Quality-of-Life Polish**
-  - [ ] Add Arrow-key / WASD board navigation synced with the animated selection reticle.
-  - [ ] Wire official `GameEngine` (Role A) and `LogicAgent` (Role E) in `Source/main.py` once available on `main`.
-- [ ] **Documentation Sync & Final Verification**
-  - [ ] Update [`docs/gui-structure.md`](docs/gui-structure.md) to reflect all new/updated modules, constants, rects, animations, and tests.
-  - [ ] Cross-check and update [`DESIGN.md`](DESIGN.md) with any deliberate adjustments made during implementation.
-  - [ ] Run full pre-flight suite: `pytest -q`, `ruff check .`, `python tools/verify_submission.py .`.
-  - [ ] Smoke-test recording readiness at `60 FPS` for the §4.7 demonstration video.
+- [x] **Create `Source/griductive/gui/overlays.py`**
+  - [x] **Puzzle Solved Banner:** Full-width `#0B0C0E` band over dimmed board with `45°` diagonal matte stripes on the right wing, `PUZZLE SOLVED` headline, completion stats, and adjacent inverted buttons (`LOAD NEXT` / `RESTART`).
+  - [x] **Load Puzzle Picker Overlay:** Allow selecting between available built-in / file-based puzzles (3×3, 4×4, and core loader puzzles once Role A merges).
+  - [x] **Optional Confirm Exit / Restart Overlay** (`Esc` confirmation banner).
+- [x] **Input & Quality-of-Life Polish**
+  - [x] Add Arrow-key / WASD board navigation synced with the animated selection reticle.
+  - [x] Wire official `GameEngine` (Role A) and `LogicAgent` (Role E) in `Source/main.py` once available on `main` *(auto-detected via `_try_build_production_runtime()` with seamless 3×3 + 4×4 fallback until Role A/E merge)*.
+- [x] **Documentation Sync & Final Verification**
+  - [x] Update [`docs/gui-structure.md`](docs/gui-structure.md) to reflect all new/updated modules, constants, rects, animations, and tests.
+  - [x] Cross-check and update [`DESIGN.md`](DESIGN.md) with any deliberate adjustments made during implementation.
+  - [x] Run full pre-flight suite: `pytest -q`, `ruff check .`, `python tools/verify_submission.py .`.
+  - [x] Smoke-test recording readiness at `60 FPS` for the §4.7 demonstration video.
