@@ -114,6 +114,8 @@ class PuzzleSelectorMenu:
         viewport: pygame.Rect,
         options: Sequence[PuzzleOption] = (),
         active_puzzle_id: str | None = None,
+        *,
+        skip_intro: bool = False,
     ) -> None:
         self.viewport = viewport.copy()
         self._options: tuple[PuzzleOption, ...] = tuple(options)
@@ -121,7 +123,8 @@ class PuzzleSelectorMenu:
         self._selected_index: int = 0
         self._scroll_offset: int = 0
 
-        self._intro_progress: float = 0.0
+        self._intro_seen: bool = bool(skip_intro)
+        self._intro_progress: float = 1.0 if skip_intro else 0.0
         self._hover_progress: dict[str, float] = {"deploy": 0.0, "back": 0.0}
         self._row_hover_progress: dict[int, float] = {}
         self._hover_driven: bool = False
@@ -284,6 +287,15 @@ class PuzzleSelectorMenu:
         return self._intro_progress
 
     @property
+    def intro_seen(self) -> bool:
+        """Returns True once the selector entrance cascade has played in this session."""
+        return self._intro_seen
+
+    def mark_intro_seen(self) -> None:
+        """Marks the selector entrance cascade as seen for the remainder of this session."""
+        self._intro_seen = True
+
+    @property
     def schematic_scan_progress(self) -> float:
         """Progress of the optical cyan scanline sweep across the wireframe (0.0 -> 1.0)."""
         return self._schematic_scan_progress
@@ -349,8 +361,13 @@ class PuzzleSelectorMenu:
         self._click_pulse_target = target
         self._click_pulse_progress = 0.0
 
-    def reset(self, active_puzzle_id: str | None = None) -> None:
-        """Resets intro animation and highlights ``active_puzzle_id`` (if provided)."""
+    def reset(
+        self,
+        active_puzzle_id: str | None = None,
+        *,
+        replay_intro: bool = False,
+    ) -> None:
+        """Restores selector state; only replays the intro cascade when unseen or forced."""
         if active_puzzle_id is not None:
             self._active_puzzle_id = active_puzzle_id
             for idx, opt in enumerate(self._options):
@@ -359,7 +376,11 @@ class PuzzleSelectorMenu:
                     break
         self._clamp_scroll()
         self._recalculate_layout()
-        self._intro_progress = 0.0
+        if replay_intro:
+            self._intro_seen = False
+            self._intro_progress = 0.0
+        else:
+            self._intro_progress = 1.0 if self._intro_seen else 0.0
         self._hover_progress = {"deploy": 0.0, "back": 0.0}
         self._row_hover_progress.clear()
         self._hover_driven = False
@@ -404,6 +425,8 @@ class PuzzleSelectorMenu:
                 1.0,
                 self._intro_progress + (elapsed / SELECTOR_INTRO_DURATION_S),
             )
+            if self._intro_progress >= 1.0:
+                self.mark_intro_seen()
 
         if self._reticle_progress < 1.0:
             self._reticle_progress = min(
@@ -466,6 +489,7 @@ class PuzzleSelectorMenu:
     def finish_animations(self) -> None:
         """Immediately completes all active selector animations."""
         self._intro_progress = 1.0
+        self.mark_intro_seen()
         self._sync_reticle_immediate()
         self._schematic_scan_progress = 1.0
         self._telemetry_flash_progress = 1.0

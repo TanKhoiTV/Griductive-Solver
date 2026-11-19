@@ -106,13 +106,28 @@ def test_puzzle_selector_layout_navigation_animations_and_render():
 
     # 450 ms entrance cascade & 16px stripe slide
     assert selector.intro_progress == 0.0
+    assert selector.intro_seen is False
     assert selector.current_stripe_offset() == 16
     # Surface render at intro_progress == 0.0 executes cleanly (hidden rows skipped)
     pre_surf = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
     selector.render(pre_surf, mouse_pos=(0, 0))
     selector.update_animations(dt=SELECTOR_INTRO_DURATION_S, mouse_pos=(0, 0))
     assert selector.intro_progress == 1.0
+    assert selector.intro_seen is True
     assert selector.current_stripe_offset() == 0
+
+    # Once intro has been seen, reset() keeps selector settled (plays strictly once per launch)
+    selector.reset()
+    assert selector.intro_seen is True
+    assert selector.intro_progress == 1.0
+
+    # Explicit replay_intro=True resets intro progress for opt-in replay
+    selector.reset(replay_intro=True)
+    assert selector.intro_seen is False
+    assert selector.intro_progress == 0.0
+    selector.finish_animations()
+    assert selector.intro_seen is True
+    assert selector.intro_progress == 1.0
 
     # Keyboard down triggers 120 ms reticle snap to row 1
     assert selector.handle_key(pygame.K_DOWN) == "select_option"
@@ -483,6 +498,45 @@ def test_full_navigation_flow_transitions_and_pause_menu():
     app.run(max_frames=35)
     assert not app.is_transitioning
     assert app.screen_mode == "selector"
+
+
+def test_puzzle_selector_intro_plays_once_per_app_launch():
+    """Puzzle Selector entrance cascade plays strictly once per launch session."""
+    app = _build_app(show_start_menu=True)
+    assert app.is_in_menu
+    assert app.puzzle_selector.intro_seen is False
+
+    # 1. First visit to Puzzle Selector: cascade begins from 0.0
+    app.open_puzzle_selector(animate=False)
+    assert app.is_in_selector
+    assert app.puzzle_selector.intro_seen is False
+    assert app.puzzle_selector.intro_progress == 0.0
+
+    # Advancing by SELECTOR_INTRO_DURATION_S settles the cascade and marks it seen
+    app.update_animations(dt=SELECTOR_INTRO_DURATION_S, mouse_pos=(0, 0))
+    assert app.puzzle_selector.intro_progress == 1.0
+    assert app.puzzle_selector.intro_seen is True
+
+    # 2. Deploy puzzle into gameplay
+    app.handle_key_event(pygame.K_RETURN)
+    app.finish_animations()
+    assert app.screen_mode == "game"
+
+    # 3. Return to Puzzle Selector from Pause Menu: already seen -> opens immediately settled (1.0)
+    app.handle_key_event(pygame.K_ESCAPE)
+    assert app.overlay.is_open
+    app.open_puzzle_selector(animate=False)
+    assert app.is_in_selector
+    assert app.puzzle_selector.intro_seen is True
+    assert app.puzzle_selector.intro_progress == 1.0
+
+    # 4. Return to Main Menu and open Puzzle Selector again: remains settled at 1.0
+    app.open_start_menu(animate=False)
+    assert app.is_in_menu
+    app.open_puzzle_selector(animate=False)
+    assert app.is_in_selector
+    assert app.puzzle_selector.intro_seen is True
+    assert app.puzzle_selector.intro_progress == 1.0
 
 
 def test_selector_and_transitions_boundary_4_isolation():
