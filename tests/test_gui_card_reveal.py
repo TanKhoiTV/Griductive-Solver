@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 import pygame
+from _boundary import assert_gui_is_solver_free
 
 from griductive.core.contracts import (
     Cell,
@@ -252,14 +253,9 @@ def test_no_duplicate_reveal_guarantee():
 
 
 def test_gui_boundary_b4_no_cnf_or_dpll():
-    """Boundary 4: GUI must never import CNF encoder or DPLL solver."""
-    import sys
+    """Boundary 4: importing the GUI must not pull in the CNF encoder or the DPLL solver.
 
-    # Ensure app and board are imported
-    import griductive.gui.app  # noqa: F401
-    import griductive.gui.board  # noqa: F401
-
-    loaded_modules = set(sys.modules.keys())
-    assert "griductive.logic" not in loaded_modules
-    assert "griductive.logic.dpll" not in loaded_modules
-    assert "griductive.logic.encoder" not in loaded_modules
+    Probed in a clean interpreter: see ``tests/_boundary.py`` for why the assertion cannot be
+    made against this process's ``sys.modules``.
+    """
+    assert_gui_is_solver_free("griductive.gui.app", "griductive.gui.board")
