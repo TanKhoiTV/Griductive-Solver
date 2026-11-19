@@ -295,6 +295,28 @@ def test_r6_a_region_that_leaves_the_grid_is_rejected(region: dict[str, object],
     assert caught.value.key == f"cells[2].clue.{key}"
 
 
+# -- R7: no region repeats a cell ------------------------------------------------------------
+
+
+def test_r7_a_region_may_not_repeat_a_cell() -> None:
+    # |R| is what R4 bounds k by, so a repeated cell would make an impossible k look legal.
+    with pytest.raises(PuzzleError) as caught:
+        load(cells=cells(A2={"clue": {"type": "at_most", "k": 1, "region": {
+            "type": "cells", "cells": ["A2", "B2", "A2"]}}}))
+
+    assert caught.value.key == "cells[2].clue.region.cells[2]"
+    assert caught.value.message == "duplicate cell 'A2' in region"
+
+
+def test_r7_a_repeated_cell_cannot_widen_the_k_range() -> None:
+    # Two cells spelled three times must still not admit k=3, which is the defect R7 prevents.
+    with pytest.raises(PuzzleError) as caught:
+        load(cells=cells(A2={"clue": {"type": "at_most", "k": 3, "region": {
+            "type": "cells", "cells": ["A2", "B2", "A2"]}}}))
+
+    assert "duplicate cell" in caught.value.message
+
+
 # -- ADR-003: display names are unique -------------------------------------------------------
 
 

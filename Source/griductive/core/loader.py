@@ -14,6 +14,7 @@ R3    every referenced cell exists (``face_up``, clue cells, region members)
 R4    every ``k`` is an integer with ``0 <= k <= |R|`` (§3.2)
 R5    every ``face_up`` entry names a real cell
 R6    regions resolve inside the grid, and a ``neighbors`` region excludes its own cell (§2.1)
+R7    no region repeats a cell, or ``|R|`` is not the size of anything
 ADR   display names are unique, or ``primary_order`` is not a total order (ADR-003)
 ===== =============================================================================
 
@@ -339,10 +340,16 @@ def _resolve_region(
 
     if kind == "cells":
         entries = _as_list(_require(data, "cells", where, source), f"{where}.cells", source)
-        resolved = [
-            _cell_value(entry, position, key=f"{where}.cells[{index}]", source=source)
-            for index, entry in enumerate(entries)
-        ]
+        resolved: list[Cell] = []
+        for index, entry in enumerate(entries):
+            key = f"{where}.cells[{index}]"
+            cell = _cell_value(entry, position, key=key, source=source)
+            # A repeated cell is not a longer region: it would inflate |R|, which is what R4
+            # bounds k by, and the encoder would receive one literal twice. Same rule as
+            # face_up, for the same reason.
+            if cell in resolved:
+                raise PuzzleError(source, key, f"duplicate cell {cell!r} in region")
+            resolved.append(cell)
         if not resolved:
             raise PuzzleError(source, f"{where}.cells", "expected at least one cell")
         return _row_major(resolved, position)
