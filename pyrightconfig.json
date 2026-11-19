@@ -1,0 +1,7 @@
+{
+  "include": ["Source", "tests", "tools"],
+  "pythonVersion": "3.11",
+  "executionEnvironments": [
+    { "root": ".", "extraPaths": ["Source"] }
+  ]
+}
