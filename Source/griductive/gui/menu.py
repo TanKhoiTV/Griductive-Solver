@@ -11,8 +11,8 @@ Renders the full-viewport tactical title screen shown at game launch with:
     cleanly before the next begins: (1) progressive left-to-right ``GRIDUCTIVE`` title
     reveal, (2) subheading & rules glide-in, (3) ``START`` then ``EXIT`` entering smoothly
     from top to bottom, and (4) calm settle of the right-wing matrix card and utility footer.
-  - ``70 ms`` hover blend, inner micro-slide & rail expansion, ``280 ms`` smooth optical
-    hover sheen, ``120 ms`` 4-corner bracket reticle lock-on snap, tactile press recoil,
+  - ``70 ms`` hover blend, stationary typographic alignment unified with keyboard navigation,
+    ``120 ms`` 4-corner bracket reticle lock-on snap, tactile press recoil,
     and ``180 ms`` optical click/confirm perimeter pulse.
   - Calm ambient life: ``120 ms`` quantized ``7x7`` pixel-matrix heartbeat, ``1.8 s`` live
     status pip breathing, and ``2.4 s`` minimalist 3×3 deduction patrol with cyan scanline.
@@ -1056,8 +1056,8 @@ class StartMenu:
         pygame.draw.rect(surface, bg, rect, border_radius=CONTROL_CORNER_RADIUS)
         pygame.draw.rect(surface, border, rect, width=1, border_radius=CONTROL_CORNER_RADIUS)
 
-        # Left tactical rail expands subtly 4px -> 6px on hover
-        rail_w = int(round(lerp(4.0, 6.0, hover_t)))
+        # Left tactical rail fixed at 4px (unified with keyboard focus UX)
+        rail_w = 4
         pygame.draw.rect(
             surface,
             rail_color,
@@ -1066,31 +1066,13 @@ class StartMenu:
             border_bottom_left_radius=CONTROL_CORNER_RADIUS,
         )
 
-        # Optical hover sheen sweeping across START on hover entry (disabled on EXIT)
-        sheen_p = self._sheen_progress.get(action, 1.0)
-        if action != "exit" and 0.0 < sheen_p < 1.0:
-            sheen_eased = ease_out_cubic(sheen_p)
-            band_x = int(round(lerp(-36.0, float(rect.width + 36), sheen_eased)))
-            sheen_surf = pygame.Surface(rect.size, pygame.SRCALPHA)
-            pts = (
-                (band_x - 14, rect.height),
-                (band_x + 4, rect.height),
-                (band_x + 20, 0),
-                (band_x + 2, 0),
-            )
-            pygame.draw.polygon(sheen_surf, sheen_color, pts)
-            surface.blit(sheen_surf, rect.topleft)
-
-        # Subtle +4px rightward micro-nudge on hover for crisp mechanical tactility
-        nudge_x = int(round(lerp(0.0, 4.0, hover_t)))
-
-        # Index number column ("01" / "02")
+        # Index number column ("01" / "02") fixed without push-out shift
         font_idx = load_font("mono_bold", 12)
         idx_surf = font_idx.render(index_tag, True, idx_color)
-        idx_rect = idx_surf.get_rect(center=(rect.left + 28 + nudge_x // 2, rect.centery))
+        idx_rect = idx_surf.get_rect(center=(rect.left + 28, rect.centery))
         surface.blit(idx_surf, idx_rect)
 
-        sep_x = rect.left + 50 + nudge_x // 2
+        sep_x = rect.left + 50
         pygame.draw.line(
             surface,
             sep_color,
@@ -1105,7 +1087,7 @@ class StartMenu:
         lbl_surf = font_lbl.render(label, True, text_color)
         sub_surf = font_sub.render(subtitle, True, sub_color)
 
-        text_x = sep_x + 16 + nudge_x // 2
+        text_x = sep_x + 16
         surface.blit(lbl_surf, (text_x, rect.top + 10))
         surface.blit(sub_surf, (text_x, rect.top + 33))
 
