@@ -29,6 +29,8 @@ guarantee.
 
 `Source/` is the single import root and `pytest.ini` is the one place that puts it on `sys.path`. Do
 not add a `conftest.py` that does it again, and do not touch `sys.path` from a module.
+`pyrightconfig.json` repeats the same root for the type checker, which cannot read `pytest.ini`; it
+is editor-side only and is not part of CI.
 
 Import direction is one way: `core` ← `logic` ← `bench` ← `gui`. Where code sits is part of the
 contract, and the test suite in `#2` asserts it.
