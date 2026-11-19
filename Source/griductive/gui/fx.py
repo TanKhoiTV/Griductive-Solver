@@ -26,6 +26,7 @@ AUTO_SOLVE_TICK_S: float = 0.120  # 120 ms quantized pixel-matrix step clock
 HOVER_DURATION_S: float = 0.070  # 70 ms (~4 frames, crisp hover inversion)
 MODAL_WIPE_DURATION_S: float = 0.180  # 180 ms (~11 frames, full-width banner wipe)
 MENU_INTRO_DURATION_S: float = 2.400  # 2.4 s (~144 frames, slow sequential Start Menu reveal)
+SELECTOR_INTRO_DURATION_S: float = 0.450  # 450 ms sequential Puzzle Selector entrance cascade
 BUTTON_PRESS_PULSE_DURATION_S: float = 0.180  # 180 ms (~11 frames, optical click/confirm pulse)
 BUTTON_SHEEN_DURATION_S: float = 0.280  # 280 ms (~17 frames, smooth button hover light-sweep)
 MENU_MATRIX_CYCLE_S: float = 2.400  # 2.4 s calm ambient schematic patrol cadence

@@ -29,8 +29,8 @@ from griductive.gui.fx import (
     CLUE_BREATHE_PERIOD_S,
     CLUE_SCAN_DURATION_S,
     HOVER_DURATION_S,
-    MODAL_WIPE_DURATION_S,
     RETICLE_SNAP_DURATION_S,
+    SELECTOR_INTRO_DURATION_S,
     breathing_alpha,
     ease_out_cubic,
     ease_out_expo,
@@ -87,6 +87,23 @@ _RETICLE_START_PADDING = 6
 _RETICLE_END_PADDING = 2
 _RADAR_CYCLE_S = 3.0  # 3.0 s calm wireframe radar sweep cadence
 _TELEMETRY_FLASH_DURATION_S = 0.120  # 120 ms flash on sector switch
+
+
+def _blit_alpha(
+    target: pygame.Surface,
+    surf: pygame.Surface,
+    pos: tuple[int, int] | pygame.Rect,
+    alpha: int,
+) -> None:
+    """Blits ``surf`` onto ``target`` with optional alpha modulation (fast-path at 255)."""
+    if alpha <= 0:
+        return
+    if alpha >= 255:
+        target.blit(surf, pos)
+        return
+    copy = surf.copy()
+    copy.set_alpha(alpha)
+    target.blit(copy, pos)
 
 
 class PuzzleSelectorMenu:
@@ -263,7 +280,7 @@ class PuzzleSelectorMenu:
 
     @property
     def intro_progress(self) -> float:
-        """Normalized entry animation progress ``0.0 -> 1.0`` (180 ms)."""
+        """Normalized entry animation progress ``0.0 -> 1.0`` (450 ms)."""
         return self._intro_progress
 
     @property
@@ -385,7 +402,7 @@ class PuzzleSelectorMenu:
         if self._intro_progress < 1.0:
             self._intro_progress = min(
                 1.0,
-                self._intro_progress + (elapsed / MODAL_WIPE_DURATION_S),
+                self._intro_progress + (elapsed / SELECTOR_INTRO_DURATION_S),
             )
 
         if self._reticle_progress < 1.0:
@@ -625,7 +642,8 @@ class PuzzleSelectorMenu:
         stage = self.left_stage_rect
         draw_crosshairs(surface, stage, inset=18, size=12, color=COLOR_GRID_CROSSHAIR)
 
-        slide_x = int(round(lerp(-12.0, 0.0, ease_out_expo(self._intro_progress))))
+        t_head = ease_out_cubic(sub_progress(self._intro_progress, 0.00, 0.35))
+        slide_x = int(round(lerp(-24.0, 0.0, t_head)))
         x = stage.left + 64 + slide_x
         top = stage.top
 
@@ -633,37 +651,49 @@ class PuzzleSelectorMenu:
         font_headline = load_font("display", 34)
         font_sub = load_font("serif", 18)
 
-        surface.blit(
+        head_alpha = int(round(255 * t_head))
+        _blit_alpha(
+            surface,
             font_eyebrow.render("SYSTEM // SECTOR ARCHIVE", True, COLOR_ACCENT_CYAN),
             (x, top + 34),
+            head_alpha,
         )
-        surface.blit(
+        _blit_alpha(
+            surface,
             font_headline.render("SELECT PUZZLE", True, COLOR_TEXT_PRIMARY),
             (x, top + 54),
+            head_alpha,
         )
-        surface.blit(
+        _blit_alpha(
+            surface,
             font_sub.render("Choose a deduction sector to deploy.", True, COLOR_TEXT_SECONDARY),
             (x, top + 98),
+            head_alpha,
         )
 
         # Structural 1px hairline below header with expanding Electric Cyan accent rail
         div_y = top + 132
-        pygame.draw.line(
-            surface,
-            COLOR_SURFACE_BORDER,
-            (stage.left + 64, div_y),
-            (stage.right - 64, div_y),
-            width=1,
-        )
-        cyan_w = int(round(lerp(0.0, 42.0, ease_out_cubic(self._intro_progress))))
-        if cyan_w > 0:
-            pygame.draw.line(
-                surface,
-                COLOR_ACCENT_CYAN,
-                (stage.left + 64, div_y),
-                (stage.left + 64 + cyan_w, div_y),
-                width=2,
-            )
+        t_line = ease_out_cubic(sub_progress(self._intro_progress, 0.08, 0.45))
+        if t_line > 0.0:
+            full_w = float(stage.width - 128)
+            line_w = int(round(lerp(0.0, full_w, t_line)))
+            if line_w > 0:
+                pygame.draw.line(
+                    surface,
+                    COLOR_SURFACE_BORDER,
+                    (stage.left + 64, div_y),
+                    (stage.left + 64 + line_w, div_y),
+                    width=1,
+                )
+            cyan_w = int(round(lerp(0.0, 42.0, t_line)))
+            if cyan_w > 0:
+                pygame.draw.line(
+                    surface,
+                    COLOR_ACCENT_CYAN,
+                    (stage.left + 64, div_y),
+                    (stage.left + 64 + cyan_w, div_y),
+                    width=2,
+                )
 
         if not self._options:
             font_empty = load_font("mono", 12)
@@ -672,12 +702,98 @@ class PuzzleSelectorMenu:
                 True,
                 COLOR_TEXT_MUTED,
             )
-            surface.blit(empty_surf, (stage.left + 64, top + 180))
+            _blit_alpha(surface, empty_surf, (stage.left + 64, top + 180), head_alpha)
         else:
             self._render_puzzle_rows(surface, mouse_pos=mouse_pos)
 
         # Action buttons: DEPLOY [Enter] & BACK [Esc]
         self._render_action_buttons(surface, mouse_pos=mouse_pos)
+
+    def _paint_row(
+        self,
+        surface: pygame.Surface,
+        row_rect: pygame.Rect,
+        actual_idx: int,
+        opt: PuzzleOption,
+        *,
+        is_selected: bool,
+        is_active: bool,
+    ) -> None:
+        """Paints a single puzzle archive card onto surface (supports local or screen surface)."""
+        font_idx = load_font("mono_bold", 11)
+        font_size = load_font("mono_bold", 11)
+        font_title = load_font("ui_bold", 15)
+        font_sub = load_font("mono", 10)
+
+        h_t = ease_out_cubic(self._row_hover_progress.get(actual_idx, 0.0))
+        if is_selected:
+            bg = lerp_color(COLOR_SURFACE_ELEVATED, COLOR_BTN_CONTROL_HOVER, h_t * 0.5)
+            border = COLOR_ACCENT_LIME
+            rail = COLOR_ACCENT_LIME
+        else:
+            bg = lerp_color(COLOR_SURFACE_INSPECTOR, COLOR_BTN_CONTROL_HOVER, h_t)
+            border = lerp_color(COLOR_SURFACE_BORDER, COLOR_BORDER_STRONG, h_t)
+            rail = lerp_color(COLOR_SURFACE_BORDER, COLOR_BORDER_STRONG, h_t)
+
+        pygame.draw.rect(surface, bg, row_rect, border_radius=CONTROL_CORNER_RADIUS)
+        pygame.draw.rect(
+            surface,
+            border,
+            row_rect,
+            width=1,
+            border_radius=CONTROL_CORNER_RADIUS,
+        )
+        pygame.draw.rect(
+            surface,
+            rail,
+            pygame.Rect(row_rect.left, row_rect.top, 4, row_rect.height),
+            border_top_left_radius=CONTROL_CORNER_RADIUS,
+            border_bottom_left_radius=CONTROL_CORNER_RADIUS,
+        )
+
+        # Row index ("01", "02", ...)
+        idx_color = COLOR_ACCENT_LIME if is_selected else COLOR_TEXT_MUTED
+        idx_surf = font_idx.render(f"{actual_idx + 1:02d}", True, idx_color)
+        surface.blit(
+            idx_surf,
+            idx_surf.get_rect(center=(row_rect.left + 26, row_rect.centery)),
+        )
+
+        # Grid size badge ("3x3", "4x4")
+        badge_rect = pygame.Rect(row_rect.left + 48, row_rect.centery - 13, 46, 26)
+        badge_bg = COLOR_ACCENT_LIME if is_selected else COLOR_SURFACE_BORDER
+        badge_fg = COLOR_INK_DARK if is_selected else COLOR_TEXT_PRIMARY
+        pygame.draw.rect(surface, badge_bg, badge_rect, border_radius=CONTROL_CORNER_RADIUS)
+        size_surf = font_size.render(f"{opt.size}x{opt.size}", True, badge_fg)
+        surface.blit(size_surf, size_surf.get_rect(center=badge_rect.center))
+
+        # Title & subtitle metadata
+        text_x = badge_rect.right + 16
+        title_surf = font_title.render(opt.title, True, COLOR_TEXT_PRIMARY)
+        surface.blit(title_surf, (text_x, row_rect.top + 12))
+
+        sub_text = opt.subtitle or f"{opt.size * opt.size} CELLS"
+        sub_surf = font_sub.render(sub_text, True, COLOR_TEXT_SECONDARY)
+        surface.blit(sub_surf, (text_x, row_rect.top + 36))
+
+        # Right status tag with subtle ambient breathing if active
+        status_text = "ACTIVE" if is_active else ("SELECTED" if is_selected else "READY")
+        if is_active:
+            a = breathing_alpha(
+                self._ambient_clock_s,
+                period_s=CLUE_BREATHE_PERIOD_S,
+                min_alpha=170,
+                max_alpha=255,
+            )
+            status_color = lerp_color(COLOR_SURFACE_BORDER, COLOR_ACCENT_LIME, a / 255.0)
+        elif is_selected:
+            status_color = COLOR_ACCENT_CYAN
+        else:
+            status_color = COLOR_TEXT_MUTED
+
+        st_surf = font_idx.render(status_text, True, status_color)
+        st_rect = st_surf.get_rect(midright=(row_rect.right - 16, row_rect.centery))
+        surface.blit(st_surf, st_rect)
 
     def _render_puzzle_rows(
         self,
@@ -685,128 +801,118 @@ class PuzzleSelectorMenu:
         mouse_pos: tuple[int, int],
     ) -> None:
         """Draws visible selectable puzzle archive cards and the animated selection reticle."""
-        font_idx = load_font("mono_bold", 11)
-        font_size = load_font("mono_bold", 11)
-        font_title = load_font("ui_bold", 15)
-        font_sub = load_font("mono", 10)
-
         for visible_idx, base_rect in enumerate(self.row_rects):
             actual_idx = self._scroll_offset + visible_idx
             if actual_idx >= len(self._options):
                 break
-            opt = self._options[actual_idx]
-            is_selected = actual_idx == self._selected_index
-            is_active = self._active_puzzle_id == opt.puzzle_id
 
-            # Staggered entry cascade
-            row_t = sub_progress(
-                self._intro_progress,
-                min(0.60, visible_idx * 0.08),
-                min(1.0, 0.40 + visible_idx * 0.08),
-            )
-            row_slide_x = int(round(lerp(-20.0, 0.0, ease_out_cubic(row_t))))
+            r_start = 0.10 + visible_idx * 0.08
+            r_end = min(1.0, r_start + 0.32)
+            raw_t = sub_progress(self._intro_progress, r_start, r_end)
+            if raw_t <= 0.0:
+                continue
+
+            row_t = ease_out_cubic(raw_t)
+            row_slide_x = int(round(lerp(-32.0, 0.0, row_t)))
             row_rect = base_rect.move(row_slide_x, 0)
 
             # Pointer press recoil on row
             if self._pressed_action == f"row_{actual_idx}":
                 row_rect = row_rect.move(0, 1)
 
-            h_t = ease_out_cubic(self._row_hover_progress.get(actual_idx, 0.0))
-            if is_selected:
-                bg = lerp_color(COLOR_SURFACE_ELEVATED, COLOR_BTN_CONTROL_HOVER, h_t * 0.5)
-                border = COLOR_ACCENT_LIME
-                rail = COLOR_ACCENT_LIME
-            else:
-                bg = lerp_color(COLOR_SURFACE_INSPECTOR, COLOR_BTN_CONTROL_HOVER, h_t)
-                border = lerp_color(COLOR_SURFACE_BORDER, COLOR_BORDER_STRONG, h_t)
-                rail = lerp_color(COLOR_SURFACE_BORDER, COLOR_BORDER_STRONG, h_t)
+            opt = self._options[actual_idx]
+            is_selected = actual_idx == self._selected_index
+            is_active = self._active_puzzle_id == opt.puzzle_id
 
-            pygame.draw.rect(surface, bg, row_rect, border_radius=CONTROL_CORNER_RADIUS)
-            pygame.draw.rect(
-                surface,
-                border,
-                row_rect,
-                width=1,
-                border_radius=CONTROL_CORNER_RADIUS,
-            )
-            pygame.draw.rect(
-                surface,
-                rail,
-                pygame.Rect(row_rect.left, row_rect.top, 4, row_rect.height),
-                border_top_left_radius=CONTROL_CORNER_RADIUS,
-                border_bottom_left_radius=CONTROL_CORNER_RADIUS,
-            )
-
-            # Row index ("01", "02", ...)
-            idx_color = COLOR_ACCENT_LIME if is_selected else COLOR_TEXT_MUTED
-            idx_surf = font_idx.render(f"{actual_idx + 1:02d}", True, idx_color)
-            surface.blit(idx_surf, idx_surf.get_rect(center=(row_rect.left + 26, row_rect.centery)))
-
-            # Grid size badge ("3x3", "4x4")
-            badge_rect = pygame.Rect(row_rect.left + 48, row_rect.centery - 13, 46, 26)
-            badge_bg = COLOR_ACCENT_LIME if is_selected else COLOR_SURFACE_BORDER
-            badge_fg = COLOR_INK_DARK if is_selected else COLOR_TEXT_PRIMARY
-            pygame.draw.rect(surface, badge_bg, badge_rect, border_radius=CONTROL_CORNER_RADIUS)
-            size_surf = font_size.render(f"{opt.size}x{opt.size}", True, badge_fg)
-            surface.blit(size_surf, size_surf.get_rect(center=badge_rect.center))
-
-            # Title & subtitle metadata
-            text_x = badge_rect.right + 16
-            title_surf = font_title.render(opt.title, True, COLOR_TEXT_PRIMARY)
-            surface.blit(title_surf, (text_x, row_rect.top + 12))
-
-            sub_text = opt.subtitle or f"{opt.size * opt.size} CELLS"
-            sub_surf = font_sub.render(sub_text, True, COLOR_TEXT_SECONDARY)
-            surface.blit(sub_surf, (text_x, row_rect.top + 36))
-
-            # Right status tag with subtle ambient breathing if active
-            status_text = "ACTIVE" if is_active else ("SELECTED" if is_selected else "READY")
-            if is_active:
-                a = breathing_alpha(
-                    self._ambient_clock_s,
-                    period_s=CLUE_BREATHE_PERIOD_S,
-                    min_alpha=170,
-                    max_alpha=255,
+            if row_t < 1.0:
+                local_surf = pygame.Surface(row_rect.size, pygame.SRCALPHA)
+                local_rect = pygame.Rect(0, 0, row_rect.width, row_rect.height)
+                self._paint_row(
+                    local_surf,
+                    local_rect,
+                    actual_idx,
+                    opt,
+                    is_selected=is_selected,
+                    is_active=is_active,
                 )
-                status_color = lerp_color(COLOR_SURFACE_BORDER, COLOR_ACCENT_LIME, a / 255.0)
-            elif is_selected:
-                status_color = COLOR_ACCENT_CYAN
+                local_surf.set_alpha(int(round(255 * row_t)))
+                surface.blit(local_surf, row_rect.topleft)
             else:
-                status_color = COLOR_TEXT_MUTED
-
-            st_surf = font_idx.render(status_text, True, status_color)
-            st_rect = st_surf.get_rect(midright=(row_rect.right - 16, row_rect.centery))
-            surface.blit(st_surf, st_rect)
+                self._paint_row(
+                    surface,
+                    row_rect,
+                    actual_idx,
+                    opt,
+                    is_selected=is_selected,
+                    is_active=is_active,
+                )
 
         # Scroll hint when archive exceeds visible window
         if len(self._options) > _MAX_VISIBLE_ROWS:
-            font_hint = load_font("mono", 10)
-            showing = (
-                f"SHOWING {self._scroll_offset + 1}-"
-                f"{min(len(self._options), self._scroll_offset + _MAX_VISIBLE_ROWS)}"
-                f" OF {len(self._options)}"
-            )
-            surface.blit(
-                font_hint.render(showing, True, COLOR_TEXT_MUTED),
-                (self.row_rects[0].left, self.row_rects[-1].bottom + 8),
-            )
+            hint_raw_t = sub_progress(self._intro_progress, 0.35, 0.80)
+            if hint_raw_t > 0.0:
+                font_hint = load_font("mono", 10)
+                showing = (
+                    f"SHOWING {self._scroll_offset + 1}-"
+                    f"{min(len(self._options), self._scroll_offset + _MAX_VISIBLE_ROWS)}"
+                    f" OF {len(self._options)}"
+                )
+                hint_surf = font_hint.render(showing, True, COLOR_TEXT_MUTED)
+                hint_alpha = int(round(255 * ease_out_cubic(hint_raw_t)))
+                _blit_alpha(
+                    surface,
+                    hint_surf,
+                    (self.row_rects[0].left, self.row_rects[-1].bottom + 8),
+                    hint_alpha,
+                )
 
         # Animated 4-corner stark white bracket reticle around selected row
         reticle_rect, reticle_pad, _ = self.get_reticle_state()
         if reticle_rect is not None:
             sel_vis_idx = self._selected_index - self._scroll_offset
             if 0 <= sel_vis_idx < len(self.row_rects):
-                row_t = sub_progress(
-                    self._intro_progress,
-                    min(0.60, sel_vis_idx * 0.08),
-                    min(1.0, 0.40 + sel_vis_idx * 0.08),
-                )
-                cur_slide = int(round(lerp(-20.0, 0.0, ease_out_cubic(row_t))))
-                recoil_dy = 1 if self._pressed_action == f"row_{self._selected_index}" else 0
-                reticle_draw_rect = reticle_rect.move(cur_slide, recoil_dy)
-            else:
-                reticle_draw_rect = reticle_rect
-            draw_reticle(surface, reticle_draw_rect, arm=9, thickness=2, padding=reticle_pad)
+                r_start = 0.10 + sel_vis_idx * 0.08
+                r_end = min(1.0, r_start + 0.32)
+                row_raw_t = sub_progress(self._intro_progress, r_start, r_end)
+                if row_raw_t > 0.0:
+                    row_t = ease_out_cubic(row_raw_t)
+                    cur_slide = int(round(lerp(-32.0, 0.0, row_t)))
+                    recoil_dy = 1 if self._pressed_action == f"row_{self._selected_index}" else 0
+                    reticle_draw_rect = reticle_rect.move(cur_slide, recoil_dy)
+                    if row_t < 1.0:
+                        ret_pad = reticle_pad + 8
+                        ret_w = reticle_draw_rect.width + ret_pad * 2 + 8
+                        ret_h = reticle_draw_rect.height + ret_pad * 2 + 8
+                        ret_surf = pygame.Surface((ret_w, ret_h), pygame.SRCALPHA)
+                        local_ret = pygame.Rect(
+                            ret_pad + 4,
+                            ret_pad + 4,
+                            reticle_draw_rect.width,
+                            reticle_draw_rect.height,
+                        )
+                        draw_reticle(
+                            ret_surf,
+                            local_ret,
+                            arm=9,
+                            thickness=2,
+                            padding=reticle_pad,
+                        )
+                        ret_surf.set_alpha(int(round(255 * row_t)))
+                        surface.blit(
+                            ret_surf,
+                            (
+                                reticle_draw_rect.left - ret_pad - 4,
+                                reticle_draw_rect.top - ret_pad - 4,
+                            ),
+                        )
+                    else:
+                        draw_reticle(
+                            surface,
+                            reticle_draw_rect,
+                            arm=9,
+                            thickness=2,
+                            padding=reticle_pad,
+                        )
 
     def _render_action_buttons(
         self,
@@ -814,7 +920,12 @@ class PuzzleSelectorMenu:
         mouse_pos: tuple[int, int],
     ) -> None:
         """Draws hero Acid Lime DEPLOY button and secondary Charcoal BACK button."""
-        btn_slide_y = int(round(lerp(12.0, 0.0, ease_out_cubic(self._intro_progress))))
+        btn_raw_t = sub_progress(self._intro_progress, 0.40, 0.85)
+        if btn_raw_t <= 0.0:
+            return
+
+        btn_t = ease_out_cubic(btn_raw_t)
+        btn_slide_y = int(round(lerp(24.0, 0.0, btn_t)))
         deploy_rect = self.btn_deploy_rect.move(0, btn_slide_y)
         back_rect = self.btn_back_rect.move(0, btn_slide_y)
 
@@ -831,23 +942,25 @@ class PuzzleSelectorMenu:
         # DEPLOY [Enter] (Hero Acid Lime CTA)
         d_t = _hover_t("deploy", self.btn_deploy_rect)
         d_bg = lerp_color(COLOR_ACCENT_LIME, COLOR_ACCENT_LIME_HOVER, d_t)
-        pygame.draw.rect(surface, d_bg, deploy_rect, border_radius=CONTROL_CORNER_RADIUS)
-        pygame.draw.rect(
-            surface,
-            d_bg,
-            deploy_rect,
-            width=1,
-            border_radius=CONTROL_CORNER_RADIUS,
-        )
-        self._draw_button_content(
-            surface,
-            deploy_rect,
-            label="DEPLOY",
-            key_label="Enter",
-            text_color=COLOR_INK_DARK,
-            key_bg=COLOR_INK_DARK,
-            key_fg=d_bg,
-        )
+
+        def _paint_deploy(target_surf: pygame.Surface, target_rect: pygame.Rect) -> None:
+            pygame.draw.rect(target_surf, d_bg, target_rect, border_radius=CONTROL_CORNER_RADIUS)
+            pygame.draw.rect(
+                target_surf,
+                d_bg,
+                target_rect,
+                width=1,
+                border_radius=CONTROL_CORNER_RADIUS,
+            )
+            self._draw_button_content(
+                target_surf,
+                target_rect,
+                label="DEPLOY",
+                key_label="Enter",
+                text_color=COLOR_INK_DARK,
+                key_bg=COLOR_INK_DARK,
+                key_fg=d_bg,
+            )
 
         # BACK [Esc] (Secondary Charcoal button with crisp white hover inversion)
         b_t = _hover_t("back", self.btn_back_rect)
@@ -856,23 +969,35 @@ class PuzzleSelectorMenu:
         b_key_bg = lerp_color(COLOR_SURFACE_BORDER, COLOR_INVERT_BG, b_t)
         b_key_fg = lerp_color(COLOR_TEXT_PRIMARY, COLOR_INK_DARK, b_t)
 
-        pygame.draw.rect(surface, b_bg, back_rect, border_radius=CONTROL_CORNER_RADIUS)
-        pygame.draw.rect(
-            surface,
-            b_border,
-            back_rect,
-            width=1,
-            border_radius=CONTROL_CORNER_RADIUS,
-        )
-        self._draw_button_content(
-            surface,
-            back_rect,
-            label="BACK",
-            key_label="Esc",
-            text_color=COLOR_TEXT_PRIMARY,
-            key_bg=b_key_bg,
-            key_fg=b_key_fg,
-        )
+        def _paint_back(target_surf: pygame.Surface, target_rect: pygame.Rect) -> None:
+            pygame.draw.rect(target_surf, b_bg, target_rect, border_radius=CONTROL_CORNER_RADIUS)
+            pygame.draw.rect(
+                target_surf,
+                b_border,
+                target_rect,
+                width=1,
+                border_radius=CONTROL_CORNER_RADIUS,
+            )
+            self._draw_button_content(
+                target_surf,
+                target_rect,
+                label="BACK",
+                key_label="Esc",
+                text_color=COLOR_TEXT_PRIMARY,
+                key_bg=b_key_bg,
+                key_fg=b_key_fg,
+            )
+
+        if btn_t < 1.0:
+            alpha = int(round(255 * btn_t))
+            for b_rect, paint_fn in ((deploy_rect, _paint_deploy), (back_rect, _paint_back)):
+                btn_surf = pygame.Surface(b_rect.size, pygame.SRCALPHA)
+                paint_fn(btn_surf, pygame.Rect(0, 0, b_rect.width, b_rect.height))
+                btn_surf.set_alpha(alpha)
+                surface.blit(btn_surf, b_rect.topleft)
+        else:
+            _paint_deploy(surface, deploy_rect)
+            _paint_back(surface, back_rect)
 
         # 180 ms expanding click/confirm perimeter pulse
         if self._click_pulse_progress < 1.0 and self._click_pulse_target in ("deploy", "back"):
@@ -947,8 +1072,37 @@ class PuzzleSelectorMenu:
             width=1,
         )
 
-        card_slide_x = int(round(lerp(12.0, 0.0, ease_out_expo(self._intro_progress))))
+        card_raw_t = sub_progress(self._intro_progress, 0.15, 0.70)
+        if card_raw_t <= 0.0:
+            return
+
+        card_t = ease_out_cubic(card_raw_t)
+        card_slide_x = int(round(lerp(36.0, 0.0, card_t)))
         card = self.dossier_card_rect.move(card_slide_x, 0)
+        schem = self.schematic_rect.move(card_slide_x, 0)
+
+        if card_t < 1.0:
+            card_surf = pygame.Surface(card.size, pygame.SRCALPHA)
+            local_card = pygame.Rect(0, 0, card.width, card.height)
+            local_schem = pygame.Rect(
+                schem.left - card.left,
+                schem.top - card.top,
+                schem.width,
+                schem.height,
+            )
+            self._paint_dossier_card(card_surf, local_card, local_schem)
+            card_surf.set_alpha(int(round(255 * card_t)))
+            surface.blit(card_surf, card.topleft)
+        else:
+            self._paint_dossier_card(surface, card, schem)
+
+    def _paint_dossier_card(
+        self,
+        surface: pygame.Surface,
+        card: pygame.Rect,
+        schem_rect: pygame.Rect,
+    ) -> None:
+        """Paints the Obsidian Dossier card and telemetry onto surface."""
         pygame.draw.rect(surface, COLOR_SURFACE_INSPECTOR, card, border_radius=CARD_CORNER_RADIUS)
         pygame.draw.rect(
             surface,
@@ -991,9 +1145,9 @@ class PuzzleSelectorMenu:
         )
 
         # Public NxN geometric wireframe preview (strictly zero hidden state)
-        self._render_grid_wireframe(surface, grid_n, offset_x=card_slide_x)
+        self._render_grid_wireframe(surface, grid_n, box=schem_rect)
 
-        div_y = self.schematic_rect.bottom + 18
+        div_y = schem_rect.bottom + 18
         pygame.draw.line(
             surface,
             COLOR_SURFACE_BORDER,
@@ -1079,10 +1233,10 @@ class PuzzleSelectorMenu:
         self,
         surface: pygame.Surface,
         n: int,
-        offset_x: int = 0,
+        *,
+        box: pygame.Rect,
     ) -> None:
         """Draws a neutral NxN wireframe grid illustrating the selected puzzle dimensions."""
-        box = self.schematic_rect.move(offset_x, 0)
         pygame.draw.rect(surface, COLOR_BG, box, border_radius=CARD_CORNER_RADIUS)
         pygame.draw.rect(
             surface,

@@ -242,8 +242,6 @@ class GriductiveApp:
                 active_puzzle_id=self.active_puzzle_id,
             )
             self.puzzle_selector.reset(active_puzzle_id=self.active_puzzle_id)
-            if animate:
-                self.puzzle_selector.finish_animations()
             self.screen_mode = "selector"
             self.menu_music.sync_screen_mode(self.screen_mode)
 

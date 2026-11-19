@@ -18,8 +18,8 @@ from griductive.gui.fx import (  # noqa: E402
     BUTTON_PRESS_PULSE_DURATION_S,
     CLUE_SCAN_DURATION_S,
     HOVER_DURATION_S,
-    MODAL_WIPE_DURATION_S,
     RETICLE_SNAP_DURATION_S,
+    SELECTOR_INTRO_DURATION_S,
 )
 from griductive.gui.puzzle_selector import PuzzleSelectorMenu  # noqa: E402
 from griductive.gui.theme import (  # noqa: E402
@@ -104,10 +104,13 @@ def test_puzzle_selector_layout_navigation_animations_and_render():
     assert viewport.contains(selector.btn_back_rect)
     assert not selector.btn_deploy_rect.colliderect(selector.btn_back_rect)
 
-    # 180 ms intro wipe & 16px stripe slide
+    # 450 ms entrance cascade & 16px stripe slide
     assert selector.intro_progress == 0.0
     assert selector.current_stripe_offset() == 16
-    selector.update_animations(dt=MODAL_WIPE_DURATION_S, mouse_pos=(0, 0))
+    # Surface render at intro_progress == 0.0 executes cleanly (hidden rows skipped)
+    pre_surf = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
+    selector.render(pre_surf, mouse_pos=(0, 0))
+    selector.update_animations(dt=SELECTOR_INTRO_DURATION_S, mouse_pos=(0, 0))
     assert selector.intro_progress == 1.0
     assert selector.current_stripe_offset() == 0
 

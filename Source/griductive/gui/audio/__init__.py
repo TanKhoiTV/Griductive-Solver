@@ -1,9 +1,9 @@
-"""Menu-only looping background music controller for Griductive Solver (Boundary 4).
+"""Menu background music controller for Griductive Solver (Boundary 4).
 
-Plays ``Everything Is Here It Can Be Said That Nothing Is Here Too.mp3`` strictly while
-the Start Menu (``screen_mode == "menu"``) is active, looping seamlessly (``loops=-1``)
-with subtle fade-in/fade-out transitions and full resilience in headless / no-audio
-environments.
+Plays ``Everything Is Here It Can Be Said That Nothing Is Here Too.mp3`` strictly once
+per game launch while the Start Menu (``screen_mode == "menu"``) is active, playing without
+infinite looping (``loops=0``), with subtle fade-in/fade-out transitions and full resilience
+in headless / no-audio environments.
 
 Maintains strict Boundary 4 isolation (zero imports from ``griductive.logic``).
 """
@@ -26,7 +26,7 @@ DEFAULT_FADE_OUT_MS: int = 350
 
 
 class MenuMusicController:
-    """Controls looping background music strictly scoped to the Start Menu screen."""
+    """Controls background music strictly scoped to play once per app launch on Start Menu."""
 
     def __init__(
         self,
@@ -62,6 +62,7 @@ class MenuMusicController:
             self._enabled = bool(enabled)
 
         self._is_playing: bool = False
+        self._has_played: bool = False
         self._audio_available: bool = False
 
     @property
@@ -71,8 +72,13 @@ class MenuMusicController:
 
     @property
     def is_playing(self) -> bool:
-        """Returns True while menu background music is actively looping."""
+        """Returns True while menu background music is actively playing."""
         return self._is_playing
+
+    @property
+    def has_played(self) -> bool:
+        """Returns True once the start menu track has played in this session."""
+        return self._has_played
 
     @property
     def volume(self) -> float:
@@ -105,10 +111,12 @@ class MenuMusicController:
             except (pygame.error, RuntimeError):
                 pass
 
-    def start(self) -> bool:
-        """Starts infinite looping playback (``loops=-1``) of the Start Menu track."""
+    def start(self, *, force: bool = False) -> bool:
+        """Plays the Start Menu track once (loops=0) per app launch."""
         if self._is_playing:
             return True
+        if not force and self._has_played:
+            return False
         if not self._enabled or not self.track_path.is_file():
             return False
         if not self._ensure_mixer():
@@ -117,8 +125,9 @@ class MenuMusicController:
         try:
             self._mixer.music.load(str(self.track_path))
             self._mixer.music.set_volume(self._volume)
-            self._mixer.music.play(loops=-1, fade_ms=self._fade_in_ms)
+            self._mixer.music.play(loops=0, fade_ms=self._fade_in_ms)
             self._is_playing = True
+            self._has_played = True
         except (pygame.error, RuntimeError, OSError):
             self._is_playing = False
         return self._is_playing
@@ -138,10 +147,17 @@ class MenuMusicController:
         except (pygame.error, RuntimeError):
             pass
 
+    def reset(self, *, replay: bool = False) -> None:
+        """Stops playback and optionally clears has_played flag."""
+        self.stop(fade=False)
+        if replay:
+            self._has_played = False
+
     def sync_screen_mode(self, screen_mode: str) -> None:
-        """Plays looping music strictly when ``screen_mode == 'menu'`` and stops otherwise."""
+        """Plays music once when ``screen_mode == 'menu'`` and stops otherwise."""
         if screen_mode == "menu":
-            self.start()
+            if not self._has_played:
+                self.start()
         else:
             self.stop(fade=True)
 

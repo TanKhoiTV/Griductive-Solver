@@ -473,16 +473,17 @@ def test_menu_music_loops_only_in_start_menu_and_handles_errors(tmp_path):
     assert MENU_MUSIC_FILENAME == "Everything Is Here It Can Be Said That Nothing Is Here Too.mp3"
     assert MENU_MUSIC_PATH.is_file()
 
-    # 1. Verify infinite looping & fade behaviour on MenuMusicController
+    # 1. Verify single-play (loops=0) & fade behaviour on MenuMusicController
     mixer = _StubMixer()
     controller = MenuMusicController(mixer_backend=mixer, enabled=True)
     assert controller.start() is True
     assert controller.is_playing is True
+    assert controller.has_played is True
     assert mixer.music.loaded == [str(MENU_MUSIC_PATH)]
     assert mixer.music.volumes == [DEFAULT_MENU_MUSIC_VOLUME]
-    assert mixer.music.play_calls == [(-1, DEFAULT_FADE_IN_MS)]
+    assert mixer.music.play_calls == [(0, DEFAULT_FADE_IN_MS)]
 
-    # Idempotent start does not reload/restart while already playing
+    # Subsequent start call does not reload/restart once already played
     assert controller.start() is True
     assert len(mixer.music.play_calls) == 1
 
@@ -496,7 +497,7 @@ def test_menu_music_loops_only_in_start_menu_and_handles_errors(tmp_path):
     assert controller.is_playing is False
     assert mixer.music.fadeout_calls == [DEFAULT_FADE_OUT_MS]
 
-    # 2. Verify GriductiveApp scopes music strictly to screen_mode == "menu"
+    # 2. Verify GriductiveApp scopes music strictly to screen_mode == "menu" (plays once)
     app_mixer = _StubMixer()
     app_music = MenuMusicController(mixer_backend=app_mixer, enabled=True)
     state, engine, agent, options = main_entry.build_runtime(step_delay_s=0.0)
@@ -512,7 +513,7 @@ def test_menu_music_loops_only_in_start_menu_and_handles_errors(tmp_path):
     app.is_running = True
     assert app.is_in_menu
     assert app.menu_music.is_playing is True
-    assert app_mixer.music.play_calls == [(-1, DEFAULT_FADE_IN_MS)]
+    assert app_mixer.music.play_calls == [(0, DEFAULT_FADE_IN_MS)]
 
     # START -> Puzzle Selector stops/fades out menu music immediately
     app.handle_click_event(app.start_menu.btn_start_rect.center)
@@ -532,18 +533,18 @@ def test_menu_music_loops_only_in_start_menu_and_handles_errors(tmp_path):
     assert app.overlay.is_open
     assert app.menu_music.is_playing is False
 
-    # Returning to Main Menu from Pause restarts looping menu music
+    # Returning to Main Menu from Pause does NOT replay music (plays once per session)
     app.handle_key_event(pygame.K_m)
     app.finish_animations()
     assert app.is_in_menu
-    assert app.menu_music.is_playing is True
-    assert len(app_mixer.music.play_calls) == 2
+    assert app.menu_music.is_playing is False
+    assert len(app_mixer.music.play_calls) == 1
 
     # Exiting from Start Menu shuts music down cleanly
     app.handle_key_event(pygame.K_ESCAPE)
     assert app.is_running is False
     assert app.menu_music.is_playing is False
-    assert app_mixer.music.stop_calls >= 1
+    assert len(app_mixer.music.fadeout_calls) >= 1
 
     # Launching directly into gameplay (show_start_menu=False) never plays menu music
     game_mixer = _StubMixer()
