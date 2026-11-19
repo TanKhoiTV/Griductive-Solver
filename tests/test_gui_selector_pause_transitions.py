@@ -15,6 +15,8 @@ import main as main_entry  # noqa: E402
 
 from griductive.gui.app import GriductiveApp  # noqa: E402
 from griductive.gui.fx import (  # noqa: E402
+    BUTTON_PRESS_PULSE_DURATION_S,
+    CLUE_SCAN_DURATION_S,
     HOVER_DURATION_S,
     MODAL_WIPE_DURATION_S,
     RETICLE_SNAP_DURATION_S,
@@ -145,6 +147,84 @@ def test_puzzle_selector_layout_navigation_animations_and_render():
         surface.get_at((x, wing.top + 14))[:3] for x in range(wing.left + 8, wing.left + 44)
     }
     assert COLOR_STRIPE_ALT in wing_pixels
+
+
+def test_puzzle_selector_advanced_animations_and_tactile_feedback():
+    """PuzzleSelectorMenu supports scanline sweep, row hover, press recoil, and confirm pulse."""
+    _, _, _, options = main_entry.build_runtime(step_delay_s=0.0)
+    viewport = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
+    selector = PuzzleSelectorMenu(viewport, options=options, active_puzzle_id=options[0].puzzle_id)
+    selector.finish_animations()
+    assert not selector.is_animating()
+
+    # Selecting a new index triggers wireframe optical scanline & telemetry flash
+    selector.select_index(1)
+    assert selector.selected_index == 1
+    assert selector.schematic_scan_progress == 0.0
+    assert selector.telemetry_flash_progress == 0.0
+    assert selector.is_animating()
+
+    # Render while scanline sweep is active (tests scanline beam & wash draw paths)
+    surface = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
+    selector.render(surface, mouse_pos=(0, 0))
+
+    # Advance scanline and telemetry flash
+    selector.update_animations(dt=CLUE_SCAN_DURATION_S, mouse_pos=(0, 0))
+    assert selector.schematic_scan_progress == 1.0
+    assert selector.telemetry_flash_progress == 1.0
+
+    # Pointer press recoil on DEPLOY button
+    selector.handle_mouse_down(selector.btn_deploy_rect.center)
+    assert selector.pressed_action == "deploy"
+
+    # Mouse release triggers action and optical confirm pulse
+    act = selector.handle_mouse_up(selector.btn_deploy_rect.center)
+    assert act == "deploy"
+    assert selector.pressed_action is None
+    assert selector.click_pulse_progress == 0.0
+    assert selector.is_animating()
+
+    # Render while pulse is expanding
+    selector.render(surface, mouse_pos=(0, 0))
+    selector.update_animations(dt=BUTTON_PRESS_PULSE_DURATION_S, mouse_pos=(0, 0))
+    assert selector.click_pulse_progress == 1.0
+
+    # Pointer press recoil on selected row
+    row1_pos = selector.row_rects[1].center
+    selector.handle_mouse_down(row1_pos)
+    assert selector.pressed_action == "row_1"
+    reticle_rect, pad, _ = selector.get_reticle_state()
+    assert reticle_rect is not None
+    # End pad is tightened to 0 on pressed row
+    assert pad == 0
+
+    # Row release on same row returns deploy if already selected, or select_option
+    act_row = selector.handle_mouse_up(row1_pos)
+    assert act_row == "deploy"
+    assert selector.selected_index == 1
+
+    # Mouse down on another row (row 0) and release selects it
+    row0_pos = selector.row_rects[0].center
+    selector.handle_mouse_down(row0_pos)
+    assert selector.pressed_action == "row_0"
+    act_row0 = selector.handle_mouse_up(row0_pos)
+    assert act_row0 == "select_option"
+    assert selector.selected_index == 0
+
+    # Per-row hover interpolation
+    selector.update_animations(dt=HOVER_DURATION_S, mouse_pos=selector.row_rects[1].center)
+    assert selector.row_hover_progress(1) == 1.0
+    assert selector.row_hover_progress(0) == 0.0
+
+    # finish_animations instantly completes everything
+    selector.select_index(2)
+    assert selector.schematic_scan_progress == 0.0
+    selector.finish_animations()
+    assert selector.schematic_scan_progress == 1.0
+    assert selector.telemetry_flash_progress == 1.0
+    assert selector.click_pulse_progress == 1.0
+    assert selector.pressed_action is None
+    assert not selector.is_animating()
 
 
 @pytest.mark.parametrize("direction", ("left_to_right", "right_to_left"))
