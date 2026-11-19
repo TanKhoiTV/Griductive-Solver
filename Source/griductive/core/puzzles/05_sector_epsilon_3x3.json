@@ -1,0 +1,121 @@
+{
+  "id": "sector_epsilon_3x3",
+  "name": "SECTOR 05 // EPSILON PROTOCOL",
+  "n": 3,
+  "face_up": [
+    "B2"
+  ],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Arthur",
+      "profession": "Cryptographer",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A1",
+        "b": "A2"
+      }
+    },
+    {
+      "id": "B1",
+      "name": "Beatrice",
+      "profession": "Surgeon",
+      "status": "criminal",
+      "clue": {
+        "type": "same",
+        "a": "B1",
+        "b": "B3"
+      }
+    },
+    {
+      "id": "C1",
+      "name": "Cedric",
+      "profession": "Cartographer",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "row",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "A2",
+      "name": "Daria",
+      "profession": "Inquisitor",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "column",
+          "letter": "A"
+        }
+      }
+    },
+    {
+      "id": "B2",
+      "name": "Evander",
+      "profession": "Magistrate",
+      "status": "innocent",
+      "clue": {
+        "type": "fact",
+        "cell": "A1",
+        "status": "innocent"
+      }
+    },
+    {
+      "id": "C2",
+      "name": "Fabian",
+      "profession": "Marshal",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "column",
+          "letter": "C"
+        }
+      }
+    },
+    {
+      "id": "A3",
+      "name": "Giselle",
+      "profession": "Botanist",
+      "status": "innocent",
+      "clue": {
+        "type": "same",
+        "a": "A3",
+        "b": "C1"
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Hector",
+      "profession": "Armorer",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "row",
+          "index": 3
+        }
+      }
+    },
+    {
+      "id": "C3",
+      "name": "Irina",
+      "profession": "Astrologer",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "C3",
+        "b": "C2"
+      }
+    }
+  ]
+}
