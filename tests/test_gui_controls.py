@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass
 
 import pygame
+from _boundary import assert_gui_is_solver_free
 
 from griductive.core.contracts import (
     Cell,
@@ -285,12 +286,8 @@ def test_load_puzzle_resets_and_initialises():
 
 
 def test_gui_boundary_b4_no_cnf_or_dpll():
-    """Boundary 4: Controls module must never import CNF encoder or DPLL solver."""
-    import sys
+    """Boundary 4: importing the controls bar must not pull in the encoder or the solver.
 
-    import griductive.gui.controls  # noqa: F401
-
-    loaded_modules = set(sys.modules.keys())
-    assert "griductive.logic" not in loaded_modules
-    assert "griductive.logic.dpll" not in loaded_modules
-    assert "griductive.logic.encoder" not in loaded_modules
+    Probed in a clean interpreter: see ``tests/_boundary.py``.
+    """
+    assert_gui_is_solver_free("griductive.gui.controls")

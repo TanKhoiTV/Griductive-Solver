@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 
 import pygame
+from _boundary import assert_gui_is_solver_free
 
 from griductive.core.contracts import (
     CellInfo,
@@ -185,13 +186,8 @@ def test_rendering_with_highlights_active():
 
 
 def test_boundary_b4_no_grammar_parsing_in_view():
-    """Boundary 4: GUI must never parse clue grammar or import solver logic."""
-    import sys
+    """Boundary 4: the clue view renders `Clue.region_cells`; it never imports the solver.
 
-    import griductive.gui.app  # noqa: F401
-    import griductive.gui.board  # noqa: F401
-
-    loaded_modules = set(sys.modules.keys())
-    assert "griductive.logic" not in loaded_modules
-    assert "griductive.logic.dpll" not in loaded_modules
-    assert "griductive.logic.encoder" not in loaded_modules
+    Probed in a clean interpreter: see ``tests/_boundary.py``.
+    """
+    assert_gui_is_solver_free("griductive.gui.app", "griductive.gui.board")
