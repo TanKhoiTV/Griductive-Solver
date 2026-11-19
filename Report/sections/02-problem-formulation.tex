@@ -1,0 +1,194 @@
+% ---------------------------------------------------------------------------------------------
+% §4.6 - "Phát biểu bài toán" (problem formulation).  Issue #31.
+%
+% Written against the frozen contract in Source/griductive/core/contracts.py, so the report and the
+% code cannot describe different systems: every name below (CellInfo, Clue, PublicState,
+% VerdictResult, VarMap, KbCounts) is the name in the contract, not a paraphrase of it.
+%
+% Preamble the integrating document must provide (issue #27): amsmath, amssymb, booktabs, and a
+% Vietnamese-capable font setup - either `\usepackage[utf8]{inputenc}` +
+% `\usepackage[T5]{fontenc}` + `\usepackage[vietnamese]{babel}` under pdfLaTeX, or fontspec under
+% XeLaTeX. No macro defined by the skeleton is used here, so the file can be \input anywhere after
+% \begin{document} and before the bibliography.
+% ---------------------------------------------------------------------------------------------
+
+\section{Phát biểu bài toán (Problem formulation)}\label{sec:problem}
+
+Mục này phát biểu chính xác chương trình hiểu bài đố là gì: biến mệnh đề nào tồn tại, một gợi ý
+(clue) nói lên điều gì dưới dạng logic, cơ sở tri thức ở bước $t$ gồm những gì, và một phán quyết
+(verdict) được chấp nhận hay bị từ chối theo nghĩa nào. Toàn bộ phần còn lại của báo cáo---bao gồm
+cách mã hoá CNF, thuật toán DPLL, và vòng suy diễn---chỉ là ba cách khác nhau để tính đúng những
+đại lượng được định nghĩa ở đây.
+
+\subsection{Biến mệnh đề và ánh xạ nhân vật (Propositional variables and the character map)}
+\label{sec:variables}
+
+Bàn cờ là lưới $n \times n$. Mỗi ô được đặt tên bằng \emph{chữ cái cột + số hàng}, viết hoa, không
+dấu phân cách: cột đánh chữ từ trái sang phải, hàng đánh số từ trên xuống dưới, nên \texttt{C2} là
+cột C, hàng 2 (mục 2.1 của đề bài; ADR-003). Cách viết này được dùng thống nhất trong tệp dữ liệu,
+trong mã nguồn và trong báo cáo.
+
+Mỗi ô $c$ có đúng một \emph{biến mệnh đề gốc} (\emph{primary variable}) $x_c$, với quy ước:
+\begin{equation}
+  x_c = 1 \quad\Longleftrightarrow\quad \text{nhân vật tại ô } c \text{ là tội phạm (CRIMINAL).}
+  \label{eq:polarity}
+\end{equation}
+Như vậy $x_c = 0$ nghĩa là vô tội (INNOCENT), và mọi trạng thái của bàn cờ tương ứng với đúng một
+phép gán giá trị cho $n^2$ biến gốc. Không có biến nào cho tên hay nghề nghiệp (xem
+Mục~\ref{sec:no-meaning}).
+
+\paragraph{Ánh xạ tất định (the deterministic map).} Chỉ số biến là $1$-based và được gán theo
+\emph{thứ tự bảng chữ cái của tên hiển thị} (mục 2.1), không theo vị trí trên bàn cờ:
+\begin{equation}
+  \mathrm{primary} = \bigl\{\, c \mapsto i \;\big|\; \text{$c$ là ô thứ } i \text{ khi sắp theo tên} \,\bigr\},
+  \qquad i \in \{1, \dots, n^2\}.
+  \label{eq:primary-order}
+\end{equation}
+Trong hợp đồng, cấu trúc này là \texttt{VarMap.primary}. Tên hiển thị là duy nhất trong một bài đố
+(bộ nạp dữ liệu từ chối tên trùng, ADR-003), nên thứ tự này là toàn phần và kết quả là tất định.
+
+\paragraph{Hai thứ tự khác nhau, không được lẫn.} Vòng suy diễn chọn phán quyết kế tiếp theo
+\emph{thứ tự hàng--cột} (row-major: hàng trên xuống, trong mỗi hàng trái sang phải---mục 2.2), còn
+chỉ số biến đi theo \emph{thứ tự tên}. Hai thứ tự này thường trùng nhau trên một bài đố cụ thể, và
+đó chính là cái bẫy: nếu ô \texttt{A1} tên là ``Zed'' thì nó mang chỉ số biến lớn nhất nhưng vẫn là
+ô đầu tiên mà vòng suy diễn xét. Hợp đồng giữ hai hàm riêng (\texttt{primary\_order} và
+\texttt{row\_major\_order}) để không chỗ nào phải tự quyết định lại.
+
+\paragraph{Biến phụ (auxiliary variables).} Các mẫu đếm ở Mục~\ref{sec:clues} cần biến phụ để mã
+hoá thành CNF. Biến phụ được đánh số từ \texttt{aux\_start} trở đi và \emph{không bao giờ} đứng xen
+kẽ với biến gốc, để mọi bảng trong báo cáo tách được ``số biến theo nhân vật'' khỏi ``số biến do
+cách mã hoá sinh ra''.
+
+\subsection{Sáu mẫu gợi ý (The six clue templates)}
+\label{sec:clues}
+
+Mỗi lá bài che đúng một gợi ý, và mọi gợi ý đã lật đều \emph{đúng}, bất kể ai giữ nó (mục 2.2).
+Gợi ý được viết bằng một trong sáu mẫu của mục 3.2; Bảng~\ref{tab:templates} phát biểu nội dung
+logic của từng mẫu trên các biến ở Phương trình~\eqref{eq:polarity}. Trong hợp đồng, một gợi ý đã
+lật là \texttt{Clue}, mang \texttt{kind}, dãy ô \texttt{region\_cells}, và \texttt{status} (chỉ với
+FACT) hoặc \texttt{k} (chỉ với các mẫu đếm).
+
+\begin{table}[t]
+  \centering
+  \caption{Sáu mẫu gợi ý và nội dung logic của chúng (mục 3.2). $R$ là một vùng (region),
+  $|R|$ là số ô của vùng, $\ell(c,s)$ là literal khẳng định ô $c$ có trạng thái $s$.}
+  \label{tab:templates}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Mẫu (template) & Đọc là & Nội dung logic & $|R|$ \\
+    \midrule
+    \texttt{FACT}$(c, s)$        & ``$c$ là $s$''                  & $\ell(c,s)$                          & 1 \\
+    \texttt{SAME}$(a, b)$        & ``$a$ và $b$ cùng trạng thái''   & $x_a \leftrightarrow x_b$            & 2 \\
+    \texttt{DIFFERENT}$(a, b)$   & ``$a$ và $b$ khác trạng thái''   & $x_a \oplus x_b$                     & 2 \\
+    \texttt{EXACTLY}$(k, R)$     & ``$R$ có đúng $k$ tội phạm''     & $\sum_{c \in R} x_c = k$             & $|R|$ \\
+    \texttt{AT\_LEAST}$(k, R)$   & ``$R$ có ít nhất $k$ tội phạm''  & $\sum_{c \in R} x_c \ge k$           & $|R|$ \\
+    \texttt{AT\_MOST}$(k, R)$    & ``$R$ có nhiều nhất $k$ tội phạm''& $\sum_{c \in R} x_c \le k$          & $|R|$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Ba chi tiết quyết định tính đúng đắn, không phải chi tiết trình bày:
+
+\begin{itemize}
+  \item \textbf{Trường hợp ``không có ai''.} Gợi ý dạng NO không có mẫu riêng, mà là
+        \texttt{EXACTLY}$(0,R)$: do đó chỉ có một đường mã hoá cho nó mà thôi (ADR-003).
+  \item \textbf{Miền giá trị của $k$.} $0 \le k \le |R|$ (mục 3.2). Bộ nạp dữ liệu từ chối mọi
+        $k$ nằm ngoài khoảng này, và từ chối vùng có một ô lặp lại: lặp ô làm $|R|$ lớn hơn thực tế,
+        tức là làm một $k$ bất khả thi trông hợp lệ.
+  \item \textbf{Vùng giải thành ô ngay khi nạp.} Bốn kiểu vùng của mục 3.2 là
+        \texttt{row} (theo số hàng), \texttt{column} (theo chữ cái cột), \texttt{neighbors}
+        (tám ô kề, \emph{không} gồm chính ô đó, nên ô góc chỉ có ba), và \texttt{cells} (danh sách
+        ô viết tay). Bộ nạp dữ liệu giải mỗi vùng thành dãy ô theo thứ tự hàng--cột và giao dãy đó
+        cho phần còn lại của chương trình (ADR-003). Nhờ vậy bộ mã hoá nhận \emph{ô}, không nhận
+        ngữ pháp vùng, và giao diện cũng nhận đúng dãy ô ấy để tô sáng gợi ý.
+\end{itemize}
+
+Hai mẫu mở rộng của nhóm (so sánh số đếm theo vùng, và gợi ý ghép) không nằm trong sáu mẫu trên;
+chúng giữ nguyên cấu trúc ``một \texttt{kind} + dãy ô + trường riêng'' và được trình bày ở phần mã
+hoá CNF cùng với dẫn xuất của chúng.
+
+\subsection{Cơ sở tri thức tại bước \texorpdfstring{$t$}{t} (The knowledge base at step \texorpdfstring{$t$}{t})}
+\label{sec:kb}
+
+Gọi $\mathcal{C}_t$ là tập các lá bài đã lật ở bước $t$ và $\mathcal{P}_t$ là tập các phán quyết đã
+được chấp nhận. Cơ sở tri thức (knowledge base) là:
+\begin{equation}
+  \mathrm{KB}_t \;=\; \bigwedge_{c \in \mathcal{C}_t} \mathrm{CNF}\bigl(\mathrm{clue}(c)\bigr)
+  \;\;\wedge\;\; \bigwedge_{(c, s) \in \mathcal{P}_t} \ell(c, s),
+  \label{eq:kbt}
+\end{equation}
+tức là \emph{hợp các CNF của những gợi ý đã lật} cùng \emph{các đơn vị (unit clauses)} cho những
+phán quyết đã được chấp nhận. $\mathrm{KB}_0$ là trường hợp đặc biệt ứng với các lá bài ngửa ban
+đầu (\texttt{face\_up} trong tệp dữ liệu): đó chính là những gì người chơi thấy khi mở bàn.
+
+Trong hợp đồng, $\mathrm{KB}_t$ không phải một lớp riêng mà là cách đọc ba trường của
+\texttt{PublicState}: \texttt{revealed} là $\mathcal{C}_t$ (kèm gợi ý của từng lá),
+\texttt{proved} là $\mathcal{P}_t$, và \texttt{unsolved} là phần bù theo thứ tự hàng--cột. Kích
+thước của nó ở mỗi bước được ghi lại bằng \texttt{KbCounts} (số biến gốc, số biến phụ, số mệnh
+đề), để bảng theo bước trong phần thực nghiệm không phải tính lại.
+
+\paragraph{Tính đơn điệu (monotonicity).} Không có gì bị rút lại: một lá bài đã lật thì gợi ý của nó
+ở lại trong $\mathrm{KB}$ mãi mãi, và mỗi bước chỉ \emph{thêm} một đơn vị cùng CNF của lá vừa lật:
+\begin{equation}
+  \mathrm{KB}_{t+1} \;=\; \mathrm{KB}_t \;\wedge\; \ell(c, s) \;\wedge\; \mathrm{CNF}\bigl(\mathrm{clue}(c)\bigr).
+  \label{eq:monotone}
+\end{equation}
+Đơn điệu là điều làm cho ``không được đoán'' kiểm tra được: một kết luận đã có chứng minh thì không
+bao giờ mất hiệu lực.
+
+\paragraph{Suy diễn là phản chứng (entailment is refutation).} Câu hỏi duy nhất mà chương trình đặt
+ra cho bộ giải SAT là:
+\begin{equation}
+  \mathrm{KB}_t \models \varphi \quad\Longleftrightarrow\quad
+  \mathrm{KB}_t \wedge \neg\varphi \text{ là UNSAT}.
+  \label{eq:entail}
+\end{equation}
+Một mô hình (model) thoả $\mathrm{KB}_t$ chỉ là \emph{một} thế giới khả dĩ, nên nó không phải câu
+trả lời. Chỉ phản chứng mới là chứng minh. Đây là lý do phán quyết được quyết định bằng
+Phương trình~\eqref{eq:entail} chứ không bằng cách đọc đáp án đã giấu.
+
+\subsection{Giao thức tiết lộ (The reveal protocol)}
+\label{sec:protocol}
+
+Người chơi gửi một phán quyết bằng cách chọn ô $c$ và trạng thái $s$; engine trả về đúng một trong
+ba kết quả (mục 2.2, mục 4.1). Trong hợp đồng, đó là \texttt{VerdictResult.verdict}:
+
+\begin{center}
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Kết quả & Điều kiện & Tác động lên bàn cờ \\
+    \midrule
+    \texttt{ACCEPTED}      & $\mathrm{KB}_t \models \ell(c,s)$            & lật lá bài, thêm đơn vị và CNF của gợi ý \\
+    \texttt{NOT\_PROVABLE}  & không phán quyết nào được suy diễn           & không thay đổi gì \\
+    \texttt{CONTRADICTED}  & $\mathrm{KB}_t \models \ell(c,\bar{s})$      & không thay đổi gì \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+\noindent
+trong đó $\bar{s}$ là trạng thái ngược lại. Việc phân biệt \texttt{NOT\_PROVABLE} và
+\texttt{CONTRADICTED} là hai phát biểu khác nhau về $\mathrm{KB}_t$, và đó chính là điều được cho
+điểm: kết quả thứ nhất nói ``bạn chưa thể biết'', kết quả thứ hai nói ``đã có một suy diễn nằm đó
+và bạn đọc sai''. Cả hai trường hợp đều \emph{không} lật bài và \emph{không} đổi trạng thái công
+khai, nên một phán quyết bị từ chối không để lại dấu vết nào trên $\mathrm{KB}_t$.
+
+\paragraph{Một đường tiết lộ duy nhất (single reveal path, ADR-009).} Việc ghi nhận trạng thái và
+việc lật lá bài là \emph{một} chuyển trạng thái duy nhất, do engine thực hiện khi phán quyết được
+chấp nhận; gợi ý vừa lật được trả về ngay trong \texttt{VerdictResult.revealed}. Không có thao tác
+tiết lộ thứ hai cho người gọi, vì hai thao tác có thể lệch nhau còn một chuyển trạng thái thì không.
+Hệ quả kiểm tra được: mỗi ô được lật đúng một lần, và một phán quyết thứ hai trên ô đã có kết luận
+bị từ chối thay vì tiết lộ lần nữa.
+
+\paragraph{Vì sao đáp án đã giấu không được dùng để xét phán quyết.} Engine \emph{có} đáp án (nó là
+bên duy nhất giữ trạng thái thật và gợi ý chưa lật), nhưng phán quyết chỉ được xét bằng
+Phương trình~\eqref{eq:entail}. Nếu engine đọc đáp án thì ``bạn không được đoán'' biến thành ``bạn
+được đoán nếu may mắn'', và hai lý do từ chối ở bảng trên sụp thành một.
+
+\subsection{Điều không mang nghĩa logic (What carries no logical meaning)}
+\label{sec:no-meaning}
+
+Tên và nghề nghiệp \emph{không} mang nghĩa logic (mục 2.1): chỉ có gợi ý mới nối một nhân vật với
+tội hay vô tội, nên không được đưa tên hay nghề vào $\mathrm{KB}$. Tên chỉ đóng đúng một vai trò
+trong hệ thống---khoá sắp xếp của ánh xạ biến ở Phương trình~\eqref{eq:primary-order}---và nghề
+nghiệp chỉ có vai trò trình bày trên giao diện. Điều này cũng giải thích vì sao trùng tên là lỗi nạp
+dữ liệu: khi đó thứ tự biến không còn toàn phần.
