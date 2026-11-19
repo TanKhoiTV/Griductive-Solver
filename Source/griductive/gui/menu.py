@@ -2,7 +2,7 @@
 
 Renders the full-viewport tactical title screen shown at game launch with:
 - Condensed Swiss-poster ``GRIDUCTIVE // SOLVER`` identity, ``DEDUCTION SYSTEM // DPLL-SAT``
-  eyebrow, Editorial Serif subtitle, and bottom-left grid-aligned tagline.
+  eyebrow, and Editorial Serif subtitle.
 - Focusable ``START`` (hero Acid Lime CTA) and ``EXIT`` (tactical crimson-accented control)
   options supporting mouse hover/press/click and keyboard navigation (``↑/↓``, ``W/S``,
   ``Enter``, ``Space``, ``Esc``).
@@ -10,8 +10,7 @@ Renders the full-viewport tactical title screen shown at game launch with:
   - ``2.4 s`` slow, strictly sequential boot-reveal choreography where each stage finishes
     cleanly before the next begins: (1) progressive left-to-right ``GRIDUCTIVE`` title
     reveal, (2) subheading & rules glide-in, (3) ``START`` then ``EXIT`` entering smoothly
-    from top to bottom, and (4) calm settle of the right-wing matrix card, bottom-left
-    tagline, and utility footer.
+    from top to bottom, and (4) calm settle of the right-wing matrix card and utility footer.
   - ``70 ms`` hover blend, inner micro-slide & rail expansion, ``280 ms`` smooth optical
     hover sheen, ``120 ms`` 4-corner bracket reticle lock-on snap, tactile press recoil,
     and ``180 ms`` optical click/confirm perimeter pulse.
@@ -91,7 +90,6 @@ from griductive.gui.theme import (
 MenuAction = Literal["start", "exit"]
 
 EYEBROW_TEXT: str = "DEDUCTION SYSTEM // DPLL-SAT"
-BOTTOM_TAGLINE_TEXT: str = "Everything Is Here It Can Be Said That Nothing Is Here Too"
 
 _MENU_ACTIONS: tuple[MenuAction, ...] = ("start", "exit")
 _TOP_BAR_HEIGHT = 48
@@ -112,7 +110,7 @@ _MATRIX_CRIMINAL_CELLS: frozenset[tuple[int, int]] = frozenset({(1, 2)})
 
 # Strict non-overlapping sequential intro windows across MENU_INTRO_DURATION_S (2.4 s):
 # Stage 1 (Title) completes -> Stage 2 (Subheading) completes -> Stage 3 (Buttons top-to-bottom)
-# completes -> Stage 4 (Right matrix card, bottom-left tagline & footer) settles calmly.
+# completes -> Stage 4 (Right matrix card & footer) settles calmly.
 _TITLE_WINDOW: tuple[float, float] = (0.00, 0.30)
 _SUBHEADING_WINDOW: tuple[float, float] = (0.33, 0.56)
 _BUTTONS_WINDOW: tuple[float, float] = (0.59, 0.83)
@@ -233,7 +231,6 @@ class StartMenu:
         self.schematic_rect = pygame.Rect(0, 0, 0, 0)
         self.btn_start_rect = pygame.Rect(0, 0, 0, 0)
         self.btn_exit_rect = pygame.Rect(0, 0, 0, 0)
-        self.tagline_rect = pygame.Rect(0, 0, 0, 0)
         self._recalculate_layout()
 
         self._reticle_from_rect = self.btn_start_rect.copy()
@@ -286,16 +283,6 @@ class StartMenu:
 
         self.btn_start_rect = pygame.Rect(btn_x, start_y, btn_w, btn_h)
         self.btn_exit_rect = pygame.Rect(btn_x, start_y + btn_h + btn_gap, btn_w, btn_h)
-
-        # Bottom-left tagline aligned cleanly to the Swiss-grid content axis & stage padding
-        tagline_w = max(240, self.left_stage_rect.width - _LEFT_CONTENT_X - 48)
-        tagline_h = 18
-        self.tagline_rect = pygame.Rect(
-            btn_x,
-            self.left_stage_rect.bottom - 44,
-            tagline_w,
-            tagline_h,
-        )
 
     def _button_rect_for_index(self, index: int) -> pygame.Rect:
         return self.btn_start_rect if index == 0 else self.btn_exit_rect
@@ -646,7 +633,7 @@ class StartMenu:
             active_grid_size=active_grid_size,
         )
 
-        # 2. Left editorial wordmark stage, Start / Exit buttons, and bottom-left tagline
+        # 2. Left editorial wordmark stage and Start / Exit buttons
         self._render_left_stage(surface, mouse_pos=mouse_pos)
 
         # 3. Top obsidian status header & bottom 32px shortcut bar (drawn crisp above chrome)
@@ -913,37 +900,6 @@ class StartMenu:
                 thickness=2,
                 padding=reticle_pad + intro_extra_pad,
             )
-
-        # =====================================================================
-        # STAGE 4: SUPPORTING PERIPHERY (0.84 -> 1.00) — Bottom-left tagline
-        # =====================================================================
-        self._render_bottom_tagline(surface, t)
-
-    def _render_bottom_tagline(self, surface: pygame.Surface, intro_t: float) -> None:
-        """Draws the grid-aligned philosophical tagline at the bottom-left of the stage."""
-        t_tag = ease_out_cubic(sub_progress(intro_t, 0.88, 0.99))
-        if t_tag <= 0.0:
-            return
-
-        rect = self.tagline_rect
-        dy = int(round(lerp(6.0, 0.0, t_tag)))
-        alpha = int(round(255 * t_tag))
-
-        # Subtle vertical registration tick echoing the top Acid Lime rail at x - 16
-        tick_h = int(round(12 * t_tag))
-        if tick_h > 0:
-            tick_color = lerp_color(COLOR_BG, COLOR_BORDER_STRONG, t_tag)
-            pygame.draw.rect(
-                surface,
-                tick_color,
-                pygame.Rect(rect.left - 16, rect.centery + dy - tick_h // 2, 2, tick_h),
-            )
-
-        font_tagline = load_font("mono", 11)
-        tagline_color = lerp_color(COLOR_TEXT_MUTED, COLOR_TEXT_SECONDARY, 0.45)
-        tag_surf = font_tagline.render(BOTTOM_TAGLINE_TEXT, True, tagline_color)
-        tag_pos = tag_surf.get_rect(midleft=(rect.left, rect.centery + dy))
-        _blit_alpha(surface, tag_surf, tag_pos, alpha)
 
     def _render_menu_button(
         self,

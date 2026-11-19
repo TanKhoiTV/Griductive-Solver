@@ -31,7 +31,6 @@ from griductive.gui.fx import (  # noqa: E402
     RETICLE_SNAP_DURATION_S,
 )
 from griductive.gui.menu import (  # noqa: E402
-    BOTTOM_TAGLINE_TEXT,
     EYEBROW_TEXT,
     StartMenu,
 )
@@ -68,10 +67,9 @@ def _build_menu_app(*, show_start_menu: bool = True) -> GriductiveApp:
 
 
 def test_start_menu_copy_layout_clicks_and_keyboard_navigation():
-    """StartMenu exposes updated copy, grid-aligned tagline, non-overlapping controls & routing."""
+    """StartMenu exposes updated copy, non-overlapping controls & routing."""
     assert EYEBROW_TEXT == "DEDUCTION SYSTEM // DPLL-SAT"
     assert "TACTICAL" not in EYEBROW_TEXT
-    assert BOTTOM_TAGLINE_TEXT == "Everything Is Here It Can Be Said That Nothing Is Here Too"
 
     viewport = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
     menu = StartMenu(viewport)
@@ -84,12 +82,7 @@ def test_start_menu_copy_layout_clicks_and_keyboard_navigation():
     assert not menu.left_stage_rect.colliderect(menu.right_wing_rect)
     assert menu.right_wing_rect.contains(menu.dossier_card_rect)
     assert menu.dossier_card_rect.contains(menu.schematic_rect)
-
-    # Bottom-left tagline aligns with the Swiss-grid left column & sits cleanly below EXIT
-    assert menu.left_stage_rect.contains(menu.tagline_rect)
-    assert menu.tagline_rect.left == menu.btn_start_rect.left
-    assert menu.tagline_rect.top > menu.btn_exit_rect.bottom
-    assert not menu.tagline_rect.colliderect(menu.bottom_bar_rect)
+    assert not hasattr(menu, "tagline_rect")
 
     # Click hit-testing & optical click pulse
     assert menu.handle_click((10, 10)) is None
