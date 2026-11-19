@@ -571,3 +571,82 @@ def test_menu_music_loops_only_in_start_menu_and_handles_errors(tmp_path):
     )
     assert missing.start() is False
     assert missing.is_playing is False
+
+
+def test_exit_button_hover_sheen_is_disabled():
+    """EXIT button hover sheen is completely disabled (no flash band drawn)."""
+    viewport = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
+    menu = StartMenu(viewport, skip_intro=True)
+
+    # Initialise mouse position then hover EXIT button to trigger focus
+    menu.update_animations(dt=0.0, mouse_pos=(0, 0))
+    menu.update_animations(dt=HOVER_DURATION_S * 0.5, mouse_pos=menu.btn_exit_rect.center)
+    assert menu.selected_index == 1
+
+    # Full screen render succeeds without errors
+    surface = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
+    menu.render(surface, mouse_pos=menu.btn_exit_rect.center, puzzle_count=4, active_grid_size=3)
+
+    # Verify EXIT button renders zero sheen pixels (flash band completely removed)
+    exit_surf = pygame.Surface(menu.btn_exit_rect.size, pygame.SRCALPHA)
+    menu._paint_button_contents(
+        exit_surf,
+        rect=pygame.Rect(0, 0, menu.btn_exit_rect.width, menu.btn_exit_rect.height),
+        action="exit",
+        index_tag="",
+        label="",
+        subtitle="",
+        key_label="",
+        bg=(0, 0, 0, 0),
+        border=(0, 0, 0, 0),
+        rail_color=(0, 0, 0, 0),
+        text_color=(0, 0, 0, 0),
+        sub_color=(0, 0, 0, 0),
+        idx_color=(0, 0, 0, 0),
+        sep_color=(0, 0, 0, 0),
+        key_bg=(0, 0, 0, 0),
+        key_fg=(0, 0, 0, 0),
+        hover_t=0.0,
+        sheen_color=(255, 96, 118, 65),
+    )
+    w_exit = menu.btn_exit_rect.width
+    h_exit = menu.btn_exit_rect.height
+    exit_sheen_pixels = [
+        (x, y)
+        for x in range(w_exit)
+        for y in range(h_exit)
+        if exit_surf.get_at((x, y))[3] > 0
+    ]
+    assert len(exit_sheen_pixels) == 0
+
+    # START button sheen under matching progress continues to render diagonal sheen
+    menu._sheen_progress["start"] = 0.5
+    start_surf = pygame.Surface(menu.btn_start_rect.size, pygame.SRCALPHA)
+    menu._paint_button_contents(
+        start_surf,
+        rect=pygame.Rect(0, 0, menu.btn_start_rect.width, menu.btn_start_rect.height),
+        action="start",
+        index_tag="01",
+        label="",
+        subtitle="",
+        key_label="",
+        bg=(0, 0, 0, 0),
+        border=(0, 0, 0, 0),
+        rail_color=(0, 0, 0, 0),
+        text_color=(0, 0, 0, 0),
+        sub_color=(0, 0, 0, 0),
+        idx_color=(0, 0, 0, 0),
+        sep_color=(0, 0, 0, 0),
+        key_bg=(0, 0, 0, 0),
+        key_fg=(0, 0, 0, 0),
+        hover_t=0.0,
+        sheen_color=(255, 255, 255, 85),
+    )
+    h_start = menu.btn_start_rect.height
+    w_start = menu.btn_start_rect.width
+    top_start_xs = [x for x in range(w_start) if start_surf.get_at((x, 5))[3] > 0]
+    bot_start_xs = [x for x in range(w_start) if start_surf.get_at((x, h_start - 6))[3] > 0]
+    assert len(top_start_xs) > 0
+    assert len(bot_start_xs) > 0
+    assert min(top_start_xs) != min(bot_start_xs)
+

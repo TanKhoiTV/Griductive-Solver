@@ -1066,9 +1066,9 @@ class StartMenu:
             border_bottom_left_radius=CONTROL_CORNER_RADIUS,
         )
 
-        # Razor-sharp diagonal optical sheen sweeping across the button on hover entry
+        # Optical hover sheen sweeping across START on hover entry (disabled on EXIT)
         sheen_p = self._sheen_progress.get(action, 1.0)
-        if 0.0 < sheen_p < 1.0:
+        if action != "exit" and 0.0 < sheen_p < 1.0:
             sheen_eased = ease_out_cubic(sheen_p)
             band_x = int(round(lerp(-36.0, float(rect.width + 36), sheen_eased)))
             sheen_surf = pygame.Surface(rect.size, pygame.SRCALPHA)
