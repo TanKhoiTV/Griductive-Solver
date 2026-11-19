@@ -6,10 +6,11 @@
 % VerdictResult, VarMap, KbCounts) is the name in the contract, not a paraphrase of it.
 %
 % Preamble the integrating document must provide (issue #27): amsmath, amssymb, booktabs, and a
-% Vietnamese-capable font setup - either `\usepackage[utf8]{inputenc}` +
-% `\usepackage[T5]{fontenc}` + `\usepackage[vietnamese]{babel}` under pdfLaTeX, or fontspec under
-% XeLaTeX. No macro defined by the skeleton is used here, so the file can be \input anywhere after
-% \begin{document} and before the bibliography.
+% Vietnamese-capable font setup. #27 settled that on 2026-11-19: XeLaTeX + fontspec, so no `T5`
+% encoding is involved. That choice matters for this file because under `T5` the itemize bullet's
+% ToUnicode entry is wrong - the PDF looks right while copy-paste and text extraction yield a
+% control character. The fragment itself uses no macro defined by the skeleton, so it can be
+% \input anywhere after \begin{document} and before the bibliography.
 % ---------------------------------------------------------------------------------------------
 
 \section{Phát biểu bài toán (Problem formulation)}\label{sec:problem}
