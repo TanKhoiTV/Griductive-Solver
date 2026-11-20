@@ -14,6 +14,7 @@ from griductive.core.contracts import Cell, Clue, PublicState, Status, Verdict
 from griductive.gui.avatar import AvatarRenderer, draw_avatar
 from griductive.gui.clue_view import format_clue_text, wrap_clue_lines
 from griductive.gui.fx import (
+    BOARD_INTRO_DURATION_S,
     CLUE_BREATHE_PERIOD_S,
     CLUE_SCAN_DURATION_S,
     FLIP_DURATION_S,
@@ -23,6 +24,7 @@ from griductive.gui.fx import (
     RETICLE_SNAP_DURATION_S,
     amber_pulse_alpha,
     breathing_alpha,
+    card_cascade_window,
     ease_out_cubic,
     ease_out_expo,
     flip_scale,
@@ -30,6 +32,7 @@ from griductive.gui.fx import (
     lerp,
     lerp_color,
     lerp_rect,
+    sub_progress,
 )
 from griductive.gui.primitives import draw_crosshair, draw_reticle
 from griductive.gui.theme import (
@@ -37,6 +40,7 @@ from griductive.gui.theme import (
     CARD_PADDING,
     COLOR_ACCENT_CYAN,
     COLOR_ACCENT_LIME,
+    COLOR_BG,
     COLOR_CARD_BACK,
     COLOR_CARD_BACK_ACCENT,
     COLOR_CARD_BG,
@@ -152,6 +156,9 @@ class BoardRenderer:
         self._clue_scan_progress: float = 1.0
         self._clue_breathe_elapsed: float = 0.0
 
+        # Board entrance cascade animation (450 ms diagonal wave + scanline sweep)
+        self._intro_progress: float = 1.0
+
     def calculate_layout(self, n: int) -> None:
         """Calculates grid cell rectangles for an n x n board."""
         self._cell_rects.clear()
@@ -250,6 +257,19 @@ class BoardRenderer:
             return int(round(255 * ease_out_cubic(self._clue_scan_progress)))
         return breathing_alpha(self._clue_breathe_elapsed, period_s=CLUE_BREATHE_PERIOD_S)
 
+    @property
+    def intro_progress(self) -> float:
+        """Normalized entrance cascade progress ``0.0 -> 1.0`` (450 ms)."""
+        return self._intro_progress
+
+    def is_intro_animating(self) -> bool:
+        """Returns True if the board entrance wave cascade is actively playing."""
+        return self._intro_progress < 1.0
+
+    def trigger_intro_cascade(self) -> None:
+        """Initiates the 450 ms diagonal wave entrance cascade for the puzzle board."""
+        self._intro_progress = 0.0
+
     def finish_animations(self) -> None:
         """Immediately completes all active board animations deterministically."""
         self._flip_animations.clear()
@@ -260,6 +280,7 @@ class BoardRenderer:
             self._reticle_from_rect = self._reticle_to_rect.copy()
         self._clue_scan_progress = 1.0
         self._clue_breathe_elapsed = 0.0
+        self._intro_progress = 1.0
 
     def update_animations(
         self,
@@ -281,6 +302,13 @@ class BoardRenderer:
         else:
             elapsed_dt = 1.0 / FPS
             flip_step = elapsed_dt / FLIP_DURATION_S
+
+        # 0. Board entrance cascade progress (450 ms)
+        if self._intro_progress < 1.0:
+            self._intro_progress = min(
+                1.0,
+                self._intro_progress + elapsed_dt / BOARD_INTRO_DURATION_S,
+            )
 
         # 1. Card flip progress (260 ms)
         completed_flips: list[Cell] = []
@@ -420,7 +448,16 @@ class BoardRenderer:
         self._sync_reticle_target(selected_cell)
 
         # 1. Draw tracked monospace coordinate axes with active column/row highlight
-        self._render_headers(surface, n, selected_cell=selected_cell)
+        hdr_alpha = (
+            255
+            if self._intro_progress >= 1.0
+            else int(
+                round(
+                    lerp(0.0, 255.0, ease_out_cubic(sub_progress(self._intro_progress, 0.04, 0.45)))
+                )
+            )
+        )
+        self._render_headers(surface, n, selected_cell=selected_cell, alpha=hdr_alpha)
 
         # 2. Draw N x N character cards
         for cell_id, rect in self._cell_rects.items():
@@ -431,6 +468,21 @@ class BoardRenderer:
             is_hinted = cell_id == hint_cell
             is_clue_source = cell_id == active_clue_source and is_revealed
             is_region_highlight = cell_id in active_region_cells
+
+            # Staggered diagonal cascade entrance calculation
+            card_alpha = 255
+            card_draw_rect = rect
+            if self._intro_progress < 1.0:
+                col_idx = ord(cell_id[0]) - ord("A")
+                row_idx = int(cell_id[1:]) - 1
+                c_start, c_end = card_cascade_window(row_idx, col_idx, n)
+                raw_t = sub_progress(self._intro_progress, c_start, c_end)
+                if raw_t <= 0.0:
+                    continue  # Card has not entered the stage yet
+                eased_t = ease_out_cubic(raw_t)
+                slide_dy = int(round(lerp(-18.0, 0.0, eased_t)))
+                card_alpha = int(round(lerp(0.0, 255.0, eased_t)))
+                card_draw_rect = rect.move(0, slide_dy)
 
             if cell_id in self._flip_animations:
                 progress = self._flip_animations[cell_id]
@@ -456,16 +508,36 @@ class BoardRenderer:
                 )
                 scaled_w = max(2, int(round(rect.width * scale)))
                 scaled_surf = pygame.transform.scale(card_surf, (scaled_w, rect.height))
-                dest_rect = scaled_surf.get_rect(center=rect.center)
+                dest_rect = scaled_surf.get_rect(center=card_draw_rect.center)
+                if card_alpha < 255:
+                    scaled_surf.set_alpha(card_alpha)
                 surface.blit(scaled_surf, dest_rect)
 
                 # 2-frame vertical 3px stark white / Acid Lime optical flash seam at midpoint 0.5
                 if is_flip_flash_frame(progress):
-                    self._render_flip_flash_seam(surface, rect)
+                    self._render_flip_flash_seam(surface, card_draw_rect)
+            elif card_alpha < 255:
+                card_surf = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
+                local_rect = pygame.Rect(0, 0, rect.width, rect.height)
+                self._render_card(
+                    card_surf,
+                    rect=local_rect,
+                    cell_id=cell_id,
+                    name=info.name if info else cell_id,
+                    profession=info.profession if info else "",
+                    status=status,
+                    is_revealed=is_revealed,
+                    clue=clue,
+                    is_region_highlight=is_region_highlight,
+                    is_clue_source=is_clue_source,
+                    is_hinted=is_hinted,
+                )
+                card_surf.set_alpha(card_alpha)
+                surface.blit(card_surf, card_draw_rect.topleft)
             else:
                 self._render_card(
                     surface,
-                    rect=rect,
+                    rect=card_draw_rect,
                     cell_id=cell_id,
                     name=info.name if info else cell_id,
                     profession=info.profession if info else "",
@@ -480,7 +552,7 @@ class BoardRenderer:
             # Cell-level refusal micro-feedback (amber pulse / crimson flash)
             if cell_id in self._cell_refusals:
                 verdict, ref_prog = self._cell_refusals[cell_id]
-                self._render_cell_refusal_overlay(surface, rect, verdict, ref_prog)
+                self._render_cell_refusal_overlay(surface, card_draw_rect, verdict, ref_prog)
 
         # 3. Draw expanding 1px Signal Mint proof pulses (0 -> 6px outward) above cards & gutters
         for cell_id, pulse_prog in self._proof_pulses.items():
@@ -488,11 +560,49 @@ class BoardRenderer:
             if cell_rect is not None:
                 self._render_proof_pulse(surface, cell_rect, pulse_prog)
 
+        # Optical Electric Cyan scanline sweep during board entrance cascade
+        if self._intro_progress < 1.0:
+            scan_raw = sub_progress(self._intro_progress, 0.12, 0.82)
+            if 0.0 < scan_raw < 1.0:
+                scan_t = ease_out_cubic(scan_raw)
+                scan_y = int(round(lerp(float(self.bounds.top), float(self.bounds.bottom), scan_t)))
+                scan_left = self.bounds.left + GRID_HEADER_SIZE
+                scan_right = self.bounds.right
+                pygame.draw.line(
+                    surface,
+                    COLOR_ACCENT_CYAN,
+                    (scan_left, scan_y),
+                    (scan_right, scan_y),
+                    width=1,
+                )
+                glow_alpha = int(round(lerp(110.0, 0.0, scan_t)))
+                if glow_alpha > 0 and scan_y - 2 >= self.bounds.top:
+                    glow_w = max(1, scan_right - scan_left)
+                    glow_surf = pygame.Surface((glow_w, 2), pygame.SRCALPHA)
+                    glow_rgba = (
+                        COLOR_ACCENT_CYAN[0],
+                        COLOR_ACCENT_CYAN[1],
+                        COLOR_ACCENT_CYAN[2],
+                        glow_alpha,
+                    )
+                    glow_surf.fill(glow_rgba)
+                    surface.blit(glow_surf, (scan_left, scan_y - 2))
+
         # 4. Draw stark white 4-corner selection reticle on top of cards & gutters
         reticle_rect, reticle_padding, _ = self.get_reticle_state()
         if reticle_rect is not None:
+            draw_reticle_flag = True
             arm = 8 if reticle_rect.width < 150 else 10
-            draw_reticle(surface, reticle_rect, arm=arm, thickness=2, padding=reticle_padding)
+            cur_padding = reticle_padding
+            if self._intro_progress < 1.0:
+                ret_raw = sub_progress(self._intro_progress, 0.50, 0.95)
+                if ret_raw <= 0.0:
+                    draw_reticle_flag = False
+                else:
+                    ret_eased = ease_out_expo(ret_raw)
+                    cur_padding = int(round(lerp(8.0, float(reticle_padding), ret_eased)))
+            if draw_reticle_flag:
+                draw_reticle(surface, reticle_rect, arm=arm, thickness=2, padding=cur_padding)
 
         # 5. Advance deterministic animation ticks
         if advance_animations:
@@ -624,10 +734,14 @@ class BoardRenderer:
         surface: pygame.Surface,
         n: int,
         selected_cell: Cell | None = None,
+        alpha: int = 255,
     ) -> None:
         """Draws tracked monospace axis headers (A.., 1..) with centered 4px ticks."""
+        if alpha <= 0:
+            return
         font_axis = load_font("mono_bold", 12)
         active_col, active_row = _split_cell_coord(selected_cell)
+        t_alpha = min(1.0, max(0.0, alpha / 255.0))
 
         # Column letters (A, B, C...)
         for col in range(n):
@@ -637,8 +751,18 @@ class BoardRenderer:
                 continue
 
             is_active = col_letter == active_col
-            label_color = COLOR_TEXT_PRIMARY if is_active else COLOR_TEXT_SECONDARY
-            tick_color = COLOR_ACCENT_LIME if is_active else COLOR_SURFACE_BORDER
+            target_label = COLOR_TEXT_PRIMARY if is_active else COLOR_TEXT_SECONDARY
+            target_tick = COLOR_ACCENT_LIME if is_active else COLOR_SURFACE_BORDER
+            label_color = (
+                target_label
+                if t_alpha >= 1.0
+                else lerp_color(COLOR_BG, target_label, t_alpha)
+            )
+            tick_color = (
+                target_tick
+                if t_alpha >= 1.0
+                else lerp_color(COLOR_BG, target_tick, t_alpha)
+            )
 
             header_rect = pygame.Rect(
                 cell_rect.x,
@@ -668,8 +792,18 @@ class BoardRenderer:
                 continue
 
             is_active = row_str == active_row
-            label_color = COLOR_TEXT_PRIMARY if is_active else COLOR_TEXT_SECONDARY
-            tick_color = COLOR_ACCENT_LIME if is_active else COLOR_SURFACE_BORDER
+            target_label = COLOR_TEXT_PRIMARY if is_active else COLOR_TEXT_SECONDARY
+            target_tick = COLOR_ACCENT_LIME if is_active else COLOR_SURFACE_BORDER
+            label_color = (
+                target_label
+                if t_alpha >= 1.0
+                else lerp_color(COLOR_BG, target_label, t_alpha)
+            )
+            tick_color = (
+                target_tick
+                if t_alpha >= 1.0
+                else lerp_color(COLOR_BG, target_tick, t_alpha)
+            )
 
             header_rect = pygame.Rect(
                 self.bounds.x,

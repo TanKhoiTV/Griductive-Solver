@@ -24,6 +24,10 @@ from griductive.gui.clue_view import (  # noqa: E402
     is_operator_line,
     wrap_clue_lines,
 )
+from griductive.gui.fx import (  # noqa: E402
+    BOARD_INTRO_DURATION_S,
+    card_cascade_window,
+)
 from griductive.gui.theme import (  # noqa: E402
     COLOR_ACCENT_LIME,
     COLOR_HINT_BORDER,
@@ -260,3 +264,78 @@ def test_boundary_no_logic_import():
                 assert "griductive.logic" not in attr.__module__, (
                     f"Forbidden import: {mod_name} imported from {attr.__module__}"
                 )
+
+
+def test_board_intro_cascade_lifecycle():
+    """Verifies board entrance cascade initial state, progression, and finish_animations."""
+    renderer = BoardRenderer()
+    assert renderer.intro_progress == 1.0
+    assert not renderer.is_intro_animating()
+
+    renderer.trigger_intro_cascade()
+    assert renderer.intro_progress == 0.0
+    assert renderer.is_intro_animating()
+
+    renderer.update_animations(dt=BOARD_INTRO_DURATION_S / 2.0)
+    assert 0.45 < renderer.intro_progress < 0.55
+    assert renderer.is_intro_animating()
+
+    renderer.update_animations(dt=BOARD_INTRO_DURATION_S)
+    assert renderer.intro_progress == 1.0
+    assert not renderer.is_intro_animating()
+
+    # Trigger and immediately finish
+    renderer.trigger_intro_cascade()
+    assert renderer.is_intro_animating()
+    renderer.finish_animations()
+    assert renderer.intro_progress == 1.0
+    assert not renderer.is_intro_animating()
+
+
+def test_board_cascade_diagonal_window_math():
+    """Validates diagonal wave cascade timing windows across 3x3, 4x4, and 5x5 boards."""
+    for n in (3, 4, 5):
+        windows = {}
+        for row in range(n):
+            for col in range(n):
+                start_t, end_t = card_cascade_window(row, col, n)
+                assert 0.0 <= start_t < end_t <= 1.0
+                windows[(row, col)] = (start_t, end_t)
+
+        # Top-left card (A1) must start earliest
+        assert windows[(0, 0)][0] < windows[(n - 1, n - 1)][0]
+        # Cards on the same diagonal (row + col) must share identical windows
+        if n >= 3:
+            assert windows[(0, 2)] == windows[(1, 1)] == windows[(2, 0)]
+
+
+def test_board_render_during_intro_headless():
+    """Renders board during various stages of intro cascade without crashing in headless mode."""
+    renderer = BoardRenderer()
+    state = make_sample_3x3_state()
+    surf = pygame.Surface((1100, 760))
+
+    renderer.trigger_intro_cascade()
+    for step_frac in (0.0, 0.25, 0.50, 0.75, 1.0):
+        renderer._intro_progress = step_frac
+        renderer.render(
+            surf,
+            state,
+            selected_cell="A1",
+            advance_animations=False,
+        )
+
+
+def test_board_intro_cascade_boundary_4_no_hidden_leaks():
+    """Unrevealed cards strictly display face-down motif during all intro frames (Boundary 4)."""
+    renderer = BoardRenderer()
+    state = make_sample_3x3_state()
+    surf = pygame.Surface((1100, 760))
+
+    renderer.trigger_intro_cascade()
+    for step_frac in (0.1, 0.3, 0.6, 0.9):
+        renderer._intro_progress = step_frac
+        renderer.render(surf, state, advance_animations=False)
+        # Unrevealed card B1 must remain face-down throughout intro
+        assert not renderer.is_cell_revealed("B1", state)
+        assert renderer.get_revealed_clue("B1", state) is None

@@ -15,6 +15,7 @@ import main as main_entry  # noqa: E402
 
 from griductive.gui.app import GriductiveApp  # noqa: E402
 from griductive.gui.fx import (  # noqa: E402
+    BOARD_INTRO_DURATION_S,
     BUTTON_PRESS_PULSE_DURATION_S,
     CLUE_SCAN_DURATION_S,
     HOVER_DURATION_S,
@@ -548,3 +549,71 @@ def test_selector_and_transitions_boundary_4_isolation():
     assert "griductive.logic" not in loaded_modules
     assert "griductive.logic.dpll" not in loaded_modules
     assert "griductive.logic.encoder" not in loaded_modules
+
+
+def test_transition_config_custom_title_and_subtitle():
+    """TransitionConfig supports custom title and subtitle rendering on slide curtain."""
+    cfg = TransitionConfig(
+        title="GRIDUCTIVE // SECTOR DEPLOYMENT",
+        subtitle="INITIALIZING TACTICAL LOGIC MATRIX",
+        accent_color=COLOR_ACCENT_CYAN,
+    )
+    assert cfg.title == "GRIDUCTIVE // SECTOR DEPLOYMENT"
+    assert cfg.subtitle == "INITIALIZING TACTICAL LOGIC MATRIX"
+
+    st = SceneTransition(default_config=cfg)
+    surf = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
+    st.start(surf, lambda: None, config=cfg)
+    st.render(surf)
+
+
+def test_start_game_with_animate_triggers_entrance_cascade():
+    """start_game(animate=True) initiates transition with sector title and cascades the board."""
+    app = _build_app(show_start_menu=False)
+    assert app.screen_mode == "game"
+    assert app.board_renderer.intro_progress == 1.0
+
+    # Start game with animation
+    app.start_game(animate=True)
+    assert app.scene_transition.is_active
+    assert app.scene_transition.config.title == "GRIDUCTIVE // SECTOR DEPLOYMENT"
+    assert app.scene_transition.config.accent_color == COLOR_ACCENT_CYAN
+
+    # Complete the full-screen slide transition so game scene settles
+    app.scene_transition.finish()
+    assert app.board_renderer.is_intro_animating()
+    assert app.board_renderer.intro_progress == 0.0
+
+    # Advance halfway through board intro cascade
+    app.update_animations(dt=BOARD_INTRO_DURATION_S / 2.0, mouse_pos=(0, 0))
+    assert 0.45 < app.board_renderer.intro_progress < 0.55
+    assert app.board_renderer.is_intro_animating()
+
+    # Renders frame with header, board, and side panel buffers without error
+    app.render_frame(dt=1.0 / 60.0)
+
+    # Finish animations settles board cascade
+    app.finish_animations()
+    assert app.board_renderer.intro_progress == 1.0
+    assert not app.board_renderer.is_intro_animating()
+
+
+def test_load_puzzle_and_restart_animate_flag():
+    """load_puzzle(animate=True) and restart(animate=True) trigger board entrance cascade."""
+    app = _build_app(show_start_menu=False)
+    app.finish_animations()
+    assert app.board_renderer.intro_progress == 1.0
+
+    # load_puzzle with animate=True
+    app.load_puzzle(app.state, animate=True)
+    assert app.board_renderer.is_intro_animating()
+    assert app.board_renderer.intro_progress == 0.0
+    app.finish_animations()
+    assert app.board_renderer.intro_progress == 1.0
+
+    # restart with animate=True
+    app.restart(animate=True)
+    assert app.board_renderer.is_intro_animating()
+    assert app.board_renderer.intro_progress == 0.0
+    app.finish_animations()
+    assert app.board_renderer.intro_progress == 1.0

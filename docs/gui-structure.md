@@ -122,7 +122,7 @@ Main orchestrator owning the Pygame window, event loop, scene transitions, and s
     - `hint_message: str | None`, `is_auto_solving: bool`, `is_running: bool`
     - `puzzle_options: tuple[PuzzleOption, ...]`, `active_puzzle_id: str | None`, `_session_steps`, `_session_elapsed_s`, `_solved_banner_shown`
   - **State & Interaction Methods:**
-    - `start_game(option=None, *, animate=False)` — transitions into `"game"` (optionally loading `option`), resets session timer, and completes menu animations.
+    - `start_game(option=None, *, animate=False)` — transitions into `"game"` (optionally loading `option`), resets session timer, completes menu animations, displays contextual `GRIDUCTIVE // SECTOR DEPLOYMENT` transfer curtain when animating, and triggers `board_renderer.trigger_intro_cascade()`.
     - `open_puzzle_selector(*, animate=False)` — stops Auto Solve, closes overlays, syncs `puzzle_selector`, and transitions to `"selector"`.
     - `open_start_menu(*, animate=False)` — stops Auto Solve, closes overlays, resets `start_menu`, and transitions to `"menu"`.
     - `open_pause_menu()` — stops Auto Solve and opens `ModalOverlay` in `"pause_menu"` mode (`Continue`, `Puzzle Selector`, `Main Menu`).
@@ -134,9 +134,9 @@ Main orchestrator owning the Pygame window, event loop, scene transitions, and s
     - `submit_verdict(cell, status) -> VerdictResult | None` — calls `engine.submit_verdict(cell, status)`, refreshes `PublicState`, triggers `board_renderer.trigger_card_flip()` for newly revealed cells (plus synchronized proof pulse) and immediately refreshes `selected_clue` / `highlight_cells` for the selected newly revealed cell (or triggers `board_renderer.trigger_cell_refusal()` on `NOT_PROVABLE` / `CONTRADICTED`), updates `verdict_panel` feedback, and opens the `PUZZLE SOLVED` overlay when the final unsolved card is proved.
     - `on_auto_solve_step(step, new_state)` — callback handler for Auto Solve; diffs `new_state.revealed` to trigger flip animations, focuses the proved cell, and triggers the `PUZZLE SOLVED` overlay when `new_state.unsolved` becomes empty.
     - `open_load_picker()`, `open_confirm_exit()`, `open_confirm_restart()`, `dismiss_overlay()` — modal overlay lifecycle helpers.
-    - `select_puzzle_option(option)` / `load_next_puzzle()` — switches puzzles from the archive picker or victory banner and resets session state.
-    - `load_puzzle(puzzle_source=None)` — stops Auto Solve, loads a new `PublicState` (or delegates to `engine.load_puzzle` / `engine.load`), closes overlays, and resets selections, highlights, feedback, telemetry counters, and gameplay animations via `finish_animations(include_transition=False)` (preserving any active scene transition's Hold → Exit lifecycle).
-    - `restart()` — stops Auto Solve, resets engine or restores `_initial_state`, closes overlays, and clears all UI traces, session stats, and gameplay animations via `finish_animations(include_transition=False)`.
+    - `select_puzzle_option(option, *, animate=False)` / `load_next_puzzle(*, animate=True)` — switches puzzles from the archive picker or victory banner and resets session state (triggering the board entrance cascade when `animate=True`).
+    - `load_puzzle(puzzle_source=None, *, animate=False)` — stops Auto Solve, loads a new `PublicState` (or delegates to `engine.load_puzzle` / `engine.load`), closes overlays, and resets selections, highlights, feedback, telemetry counters, and gameplay animations via `finish_animations(include_transition=False)` (preserving any active scene transition's Hold → Exit lifecycle; triggers board entrance cascade when `animate=True`).
+    - `restart(*, animate=False)` — stops Auto Solve, resets engine or restores `_initial_state`, closes overlays, and clears all UI traces, session stats, and gameplay animations via `finish_animations(include_transition=False)` (triggers board entrance cascade when `animate=True`).
     - `request_hint()` — queries `agent.hint(state)` (supports tuple, dataclass with `outcome`/`cell`/`forced_cell`, or dict), highlights the forced cell without modifying game state, and sets `hint_message`.
     - `step_auto_solve() -> bool` — advances one solver step via `solver.step(...)`.
     - `start_auto_solve()` / `stop_auto_solve()` — spawns a daemon `threading.Thread` invoking `solver.solve(state, on_step=...)` (falls back to `step_auto_solve()` if only `step` exists).
@@ -162,8 +162,9 @@ Renders the $N \times N$ board, axes, cards, highlights, and flip animations pur
     - `is_card_flipping(cell) -> bool` — checks whether a cell is currently flipping.
     - `is_reticle_snapping() -> bool` / `get_reticle_state() -> tuple[Rect | None, int, float]` — tracks `120 ms` `ease_out_expo` reticle lock-on snap with `+6px → +2px` inward padding contraction (locks immediately on initial selection from `None`).
     - `clue_scan_progress` / `is_clue_scanning() -> bool` / `clue_border_alpha() -> int` — tracks `160 ms` top-to-bottom Electric Cyan scanline sweep on `Clue.region_cells` entry followed by a `1.8 s` sinusoidal border breathing loop (`185..255`).
+    - `intro_progress` / `is_intro_animating() -> bool` / `trigger_intro_cascade()` — controls the `450 ms` tactical diagonal wave cascade entrance (`card_cascade_window`, `-18px → 0px` drop + alpha fade `0 → 255`), optical Electric Cyan scanline sweep, and reticle lock-on snap across $N \times N$ cards.
     - `update_animations(step=None, dt=None)` — deterministically advances all active board animations (supports legacy normalized flip `step` or `dt` in seconds, defaulting to `1.0 / FPS`).
-    - `finish_animations()` — immediately completes/clears all active board animations.
+    - `finish_animations()` — immediately completes/clears all active board animations (settling `_intro_progress = 1.0`).
   - **Static Inspection Helpers:**
     - `is_cell_revealed(cell, state) -> bool`
     - `get_revealed_clue(cell, state) -> Clue | None`
@@ -243,8 +244,8 @@ Procedural Graphic Realism Pygame drawing helpers (zero external bitmap sprites)
 
 ### 4.9 `Source/griductive/gui/fx.py`
 Deterministic 60 FPS mechanical-optical animation math and timing budgets (`DESIGN.md` §6):
-- **Timing Constants (seconds):** `FLIP_DURATION_S=0.260`, `PROOF_PULSE_DURATION_S=0.200`, `RETICLE_SNAP_DURATION_S=0.120`, `CLUE_SCAN_DURATION_S=0.160`, `CLUE_BREATHE_PERIOD_S=1.800`, `REFUSAL_NOT_PROVABLE_DURATION_S=0.220`, `REFUSAL_CONTRADICTED_DURATION_S=0.240`, `REFUSAL_CARD_FLASH_DURATION_S=0.140`, `AUTO_SOLVE_TICK_S=0.120`, `HOVER_DURATION_S=0.070`, `MODAL_WIPE_DURATION_S=0.180`, `MENU_INTRO_DURATION_S=2.400`, `BUTTON_PRESS_PULSE_DURATION_S=0.180`, `BUTTON_SHEEN_DURATION_S=0.280`, `MENU_MATRIX_CYCLE_S=2.400`, `TRANSITION_ENTER_DURATION_S=0.180`, `TRANSITION_HOLD_DURATION_S=0.090`, `TRANSITION_EXIT_DURATION_S=0.180`.
-- **Easing & Quantization:** `clamp01(t)`, `sub_progress(t, start, end)`, `ease_out_expo(t)`, `ease_out_cubic(t)`, `ease_in_out_cubic(t)`, `quantized_step(t, steps)`.
+- **Timing Constants (seconds):** `FLIP_DURATION_S=0.260`, `PROOF_PULSE_DURATION_S=0.200`, `RETICLE_SNAP_DURATION_S=0.120`, `CLUE_SCAN_DURATION_S=0.160`, `CLUE_BREATHE_PERIOD_S=1.800`, `REFUSAL_NOT_PROVABLE_DURATION_S=0.220`, `REFUSAL_CONTRADICTED_DURATION_S=0.240`, `REFUSAL_CARD_FLASH_DURATION_S=0.140`, `AUTO_SOLVE_TICK_S=0.120`, `HOVER_DURATION_S=0.070`, `MODAL_WIPE_DURATION_S=0.180`, `MENU_INTRO_DURATION_S=2.400`, `SELECTOR_INTRO_DURATION_S=0.450`, `BOARD_INTRO_DURATION_S=0.450`, `BUTTON_PRESS_PULSE_DURATION_S=0.180`, `BUTTON_SHEEN_DURATION_S=0.280`, `MENU_MATRIX_CYCLE_S=2.400`, `TRANSITION_ENTER_DURATION_S=0.180`, `TRANSITION_HOLD_DURATION_S=0.090`, `TRANSITION_EXIT_DURATION_S=0.180`.
+- **Easing & Quantization:** `clamp01(t)`, `sub_progress(t, start, end)`, `card_cascade_window(row, col, n)`, `ease_out_expo(t)`, `ease_out_cubic(t)`, `ease_in_out_cubic(t)`, `quantized_step(t, steps)`.
 - **Interpolation & Motion:** `lerp(a, b, t)`, `lerp_color(c1, c2, t)`, `lerp_rect(r1, r2, t)`, `step_towards(current, target, max_delta)`.
 - **Effect Curves:** `flip_scale(t)`, `is_flip_flash_frame(t)`, `damped_shake_offset(t)`, `amber_pulse_alpha(t)`, `breathing_alpha(elapsed_s)`.
 
@@ -266,7 +267,7 @@ Full-viewport Graphic Realism Puzzle Selector shown after `START` on the Main Me
 
 ### 4.12 `Source/griductive/gui/transitions.py`
 Unified 60 FPS 3-phase full-screen scene transition engine shared identically across Menu ↔ Puzzle Selector ↔ Gameplay (`DESIGN.md` §6.2 #10):
-- **Types & Presets:** `TransitionPhase = Literal["idle", "enter", "hold", "exit"]`, `TransitionDirection = Literal["left_to_right", "right_to_left"]`, `TransitionStyle = Literal["slide_curtain", "none"]`, `TransitionFrame(phase, phase_progress, progress, offset_x, loader_phase)`, `TransitionConfig(style, enter_duration_s, hold_duration_s, exit_duration_s, direction, accent_color)` (with computed `duration_s`), `DEFAULT_TRANSITION_CONFIG` (`slide_curtain`: `180 ms` Enter + `90 ms` Hold + `180 ms` Exit = `450 ms`), and extensible `TRANSITION_RENDERERS` registry.
+- **Types & Presets:** `TransitionPhase = Literal["idle", "enter", "hold", "exit"]`, `TransitionDirection = Literal["left_to_right", "right_to_left"]`, `TransitionStyle = Literal["slide_curtain", "none"]`, `TransitionFrame(phase, phase_progress, progress, offset_x, loader_phase)`, `TransitionConfig(style, enter_duration_s, hold_duration_s, exit_duration_s, direction, accent_color, title, subtitle)` (with computed `duration_s`), `DEFAULT_TRANSITION_CONFIG` (`slide_curtain`: `180 ms` Enter + `90 ms` Hold + `180 ms` Exit = `450 ms`), and extensible `TRANSITION_RENDERERS` registry.
 - **Class `SceneTransition(default_config=DEFAULT_TRANSITION_CONFIG)`**
   - **API:** `is_active`, `phase`, `phase_progress`, `progress`, `load_completed`, `midpoint_fired`, `has_snapshot`, `loader_phase`, `config`, `curtain_offset_x(viewport_width)`, `start(from_snapshot, on_load, *, is_ready=None, config=None)`, `update(dt)`, `finish()`, `render(surface)`.
   - **3-Step Sequence:** (1) **Enter:** full-screen matte obsidian panel with `3px` Acid Lime edge rails, corner crosshairs, and centered `GRIDUCTIVE // TRANSFER` + `7×7` pixel-matrix emblem slides in (`ease_out_cubic`) until `offset_x == 0`; (2) **Hold:** stays locked at `100%` viewport coverage while `on_load()` initializes the target scene (and optional `is_ready()` resolves); (3) **Exit:** continues sliding off-screen in the same direction (`ease_in_out_cubic`) to reveal the newly loaded live scene.

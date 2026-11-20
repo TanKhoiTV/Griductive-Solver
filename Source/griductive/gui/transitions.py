@@ -70,6 +70,8 @@ class TransitionConfig:
     exit_duration_s: float = TRANSITION_EXIT_DURATION_S
     direction: TransitionDirection = "left_to_right"
     accent_color: ColorRGB = COLOR_ACCENT_LIME
+    title: str = "GRIDUCTIVE // TRANSFER"
+    subtitle: str = "SYNCHRONIZING VIEWPORT"
 
     @property
     def duration_s(self) -> float:
@@ -159,7 +161,7 @@ def _render_slide_curtain(
     draw_crosshairs(surface, panel_rect, inset=18, size=12, color=COLOR_GRID_CROSSHAIR)
 
     # 3. Centered minimal Graphic Realism transfer emblem (translates rigidly with panel)
-    card_w = min(296, max(200, w - 64))
+    card_w = min(320, max(220, w - 64))
     card_h = 72
     card_rect = pygame.Rect(0, 0, card_w, card_h)
     card_rect.center = panel_rect.center
@@ -200,8 +202,10 @@ def _render_slide_curtain(
     font_title = load_font("mono_bold", 11)
     font_sub = load_font("mono", 10)
     text_x = loader_cx + 26
-    title_surf = font_title.render("GRIDUCTIVE // TRANSFER", True, COLOR_TEXT_PRIMARY)
-    sub_surf = font_sub.render("SYNCHRONIZING VIEWPORT", True, COLOR_TEXT_SECONDARY)
+    title_text = config.title or "GRIDUCTIVE // TRANSFER"
+    sub_text = config.subtitle or "SYNCHRONIZING VIEWPORT"
+    title_surf = font_title.render(title_text, True, COLOR_TEXT_PRIMARY)
+    sub_surf = font_sub.render(sub_text, True, COLOR_TEXT_SECONDARY)
     surface.blit(title_surf, (text_x, card_rect.top + 18))
     surface.blit(sub_surf, (text_x, card_rect.top + 40))
 

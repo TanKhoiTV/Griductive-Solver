@@ -20,6 +20,7 @@ from griductive.core.contracts import (
 from griductive.gui.audio import MenuMusicController
 from griductive.gui.board import BoardRenderer
 from griductive.gui.controls import ControlsBar
+from griductive.gui.fx import ease_out_cubic, lerp, sub_progress
 from griductive.gui.menu import MenuAction, StartMenu
 from griductive.gui.overlays import ModalOverlay, PuzzleOption, SolvedStats
 from griductive.gui.primitives import draw_crosshairs, draw_keycap
@@ -164,6 +165,10 @@ class GriductiveApp:
         # Bundled Graphic Realism display font for empty-state placeholder
         self._font_title = load_font("display", 22)
 
+        # Double-buffered render caches for smooth entrance animation blending
+        self._side_panel_buffer: pygame.Surface | None = None
+        self._header_buffer: pygame.Surface | None = None
+
     @property
     def is_in_menu(self) -> bool:
         """Returns True while the application is displaying the Main Start Menu."""
@@ -184,6 +189,8 @@ class GriductiveApp:
         apply_target: Callable[[], None],
         *,
         accent_color: ColorRGB | None = None,
+        title: str | None = None,
+        subtitle: str | None = None,
         animate: bool = True,
     ) -> None:
         """Runs ``apply_target`` via ``scene_transition`` (or immediately if ``animate=False``)."""
@@ -196,17 +203,15 @@ class GriductiveApp:
         snapshot = pygame.Surface((WINDOW_WIDTH, WINDOW_HEIGHT))
         self._render_active_scene(snapshot, mouse_pos=pygame.mouse.get_pos())
         base = self.scene_transition.default_config
-        cfg = (
-            base
-            if accent_color is None
-            else TransitionConfig(
-                style=base.style,
-                enter_duration_s=base.enter_duration_s,
-                hold_duration_s=base.hold_duration_s,
-                exit_duration_s=base.exit_duration_s,
-                direction=base.direction,
-                accent_color=accent_color,
-            )
+        cfg = TransitionConfig(
+            style=base.style,
+            enter_duration_s=base.enter_duration_s,
+            hold_duration_s=base.hold_duration_s,
+            exit_duration_s=base.exit_duration_s,
+            direction=base.direction,
+            accent_color=base.accent_color if accent_color is None else accent_color,
+            title=base.title if title is None else title,
+            subtitle=base.subtitle if subtitle is None else subtitle,
         )
         self.scene_transition.start(snapshot, apply_target, config=cfg)
 
@@ -227,8 +232,16 @@ class GriductiveApp:
             self._session_elapsed_s = 0.0
             self.start_menu.finish_animations()
             self.puzzle_selector.finish_animations()
+            if animate:
+                self.board_renderer.trigger_intro_cascade()
 
-        self._begin_scene_transition(_apply, animate=animate)
+        self._begin_scene_transition(
+            _apply,
+            accent_color=COLOR_ACCENT_CYAN,
+            title="GRIDUCTIVE // SECTOR DEPLOYMENT",
+            subtitle="INITIALIZING TACTICAL LOGIC MATRIX",
+            animate=animate,
+        )
 
     def open_puzzle_selector(self, *, animate: bool = False) -> None:
         """Transitions to the Puzzle Selector screen, pausing Auto Solve and closing overlays."""
@@ -517,7 +530,7 @@ class GriductiveApp:
         """Closes any currently active modal overlay."""
         self.overlay.close()
 
-    def select_puzzle_option(self, option: PuzzleOption) -> None:
+    def select_puzzle_option(self, option: PuzzleOption, *, animate: bool = False) -> None:
         """Loads a chosen ``PuzzleOption`` from the archive picker and resets UI state."""
         self.stop_auto_solve()
         self.overlay.close()
@@ -529,13 +542,15 @@ class GriductiveApp:
                 self.state = self.engine.public_state()
                 self._initial_state = self.state
             self._reset_session_ui(f"Loaded puzzle: {option.title}.")
+            if animate:
+                self.board_renderer.trigger_intro_cascade()
             return
 
         source = option.source() if callable(option.source) else option.source
-        self.load_puzzle(source)
+        self.load_puzzle(source, animate=animate)
         self.hint_message = f"Loaded puzzle: {option.title}."
 
-    def load_next_puzzle(self) -> None:
+    def load_next_puzzle(self, *, animate: bool = True) -> None:
         """Cycles to the next puzzle in the archive catalog, or restarts if only one exists."""
         if len(self._puzzle_options) > 1:
             current_idx = 0
@@ -544,11 +559,11 @@ class GriductiveApp:
                     current_idx = idx
                     break
             next_opt = self._puzzle_options[(current_idx + 1) % len(self._puzzle_options)]
-            self.select_puzzle_option(next_opt)
+            self.select_puzzle_option(next_opt, animate=animate)
         elif len(self._puzzle_options) == 1:
-            self.select_puzzle_option(self._puzzle_options[0])
+            self.select_puzzle_option(self._puzzle_options[0], animate=animate)
         else:
-            self.restart()
+            self.restart(animate=animate)
 
     def _reset_session_ui(self, message: str) -> None:
         """Clears selection, highlights, feedback, telemetry counters, and overlays."""
@@ -565,11 +580,12 @@ class GriductiveApp:
         self.finish_animations(include_transition=False)
         self.hint_message = message
 
-    def load_puzzle(self, puzzle_source: Any = None) -> None:
+    def load_puzzle(self, puzzle_source: Any = None, *, animate: bool = False) -> None:
         """Loads a puzzle and resets game state (§4.1, Issue #50).
 
         Args:
             puzzle_source: PublicState instance, puzzle dictionary, file path, or None.
+            animate: Whether to trigger the tactical board entrance cascade animation.
         """
         self.stop_auto_solve()
 
@@ -586,8 +602,10 @@ class GriductiveApp:
                 self._initial_state = self.state
 
         self._reset_session_ui("Puzzle loaded successfully.")
+        if animate:
+            self.board_renderer.trigger_intro_cascade()
 
-    def restart(self) -> None:
+    def restart(self, *, animate: bool = False) -> None:
         """Restarts the puzzle, returning the board to initial revealed cards (§4.1, Issue #50).
 
         Wipes all proved verdicts and recent deductions, leaving no trace of the previous run.
@@ -602,6 +620,8 @@ class GriductiveApp:
             self.state = self._initial_state
 
         self._reset_session_ui("Board restarted to initial state.")
+        if animate:
+            self.board_renderer.trigger_intro_cascade()
 
     def request_hint(self) -> Any:
         """Surfaces a forced character and/or relevant clue from the logic agent (§4.1, §4.4).
@@ -874,6 +894,37 @@ class GriductiveApp:
         """Draws the 74px Graphic Realism header bar, controls, and ticker strip."""
         surface = target if target is not None else self.screen
         cursor = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
+
+        intro = self.board_renderer.intro_progress
+        if intro < 1.0:
+            raw_hdr = sub_progress(intro, 0.0, 0.45)
+            eased_hdr = ease_out_cubic(raw_hdr)
+            hdr_dy = int(round(lerp(-16.0, 0.0, eased_hdr)))
+            hdr_alpha = int(round(lerp(0.0, 255.0, eased_hdr)))
+
+            if (
+                self._header_buffer is None
+                or self._header_buffer.get_size() != (WINDOW_WIDTH, HEADER_HEIGHT)
+            ):
+                self._header_buffer = pygame.Surface(
+                    (WINDOW_WIDTH, HEADER_HEIGHT), pygame.SRCALPHA
+                )
+            self._header_buffer.fill((0, 0, 0, 0))
+            self.controls_bar.render(
+                self._header_buffer,
+                mouse_pos=cursor,
+                is_solving=self.is_auto_solving,
+                status_message=self.hint_message,
+                board_meta=self._build_board_meta(),
+            )
+            if hdr_alpha < 255:
+                hdr_copy = self._header_buffer.copy()
+                hdr_copy.set_alpha(hdr_alpha)
+                surface.blit(hdr_copy, (0, hdr_dy))
+            else:
+                surface.blit(self._header_buffer, (0, hdr_dy))
+            return
+
         self.controls_bar.render(
             surface,
             mouse_pos=cursor,
@@ -886,6 +937,16 @@ class GriductiveApp:
         """Draws the 32px bottom shortcut utility bar and Boundary-4 engine tag."""
         surface = target if target is not None else self.screen
         bar = self.bottom_bar_rect
+
+        intro = self.board_renderer.intro_progress
+        if intro < 1.0:
+            raw_bot = sub_progress(intro, 0.35, 0.85)
+            if raw_bot <= 0.0:
+                return
+            eased_bot = ease_out_cubic(raw_bot)
+            bot_dy = int(round(lerp(12.0, 0.0, eased_bot)))
+            bar = bar.move(0, bot_dy)
+
         pygame.draw.rect(surface, COLOR_FOOTER_BG, bar)
         pygame.draw.line(
             surface,
@@ -944,6 +1005,44 @@ class GriductiveApp:
         """Draws the floating Obsidian Inspector card, telemetry split-rows, and verdict panel."""
         assert self.state is not None
         surface = target if target is not None else self.screen
+        panel_rect = self.side_panel_rect
+
+        intro = self.board_renderer.intro_progress
+        if intro < 1.0:
+            raw_side = sub_progress(intro, 0.12, 0.85)
+            if raw_side <= 0.0:
+                return
+            eased_side = ease_out_cubic(raw_side)
+            slide_dx = int(round(lerp(32.0, 0.0, eased_side)))
+            side_alpha = int(round(lerp(0.0, 255.0, eased_side)))
+
+            if (
+                self._side_panel_buffer is None
+                or self._side_panel_buffer.get_size() != (WINDOW_WIDTH, WINDOW_HEIGHT)
+            ):
+                self._side_panel_buffer = pygame.Surface(
+                    (WINDOW_WIDTH, WINDOW_HEIGHT), pygame.SRCALPHA
+                )
+            self._side_panel_buffer.fill((0, 0, 0, 0))
+            self._paint_side_panel_contents(self._side_panel_buffer, mouse_pos=mouse_pos)
+
+            sub = self._side_panel_buffer.subsurface(panel_rect)
+            if side_alpha < 255:
+                sub_copy = sub.copy()
+                sub_copy.set_alpha(side_alpha)
+                surface.blit(sub_copy, panel_rect.move(slide_dx, 0).topleft)
+            else:
+                surface.blit(sub, panel_rect.move(slide_dx, 0).topleft)
+            return
+
+        self._paint_side_panel_contents(surface, mouse_pos=mouse_pos)
+
+    def _paint_side_panel_contents(
+        self,
+        surface: pygame.Surface,
+        mouse_pos: tuple[int, int] | None = None,
+    ) -> None:
+        """Paints inspector frame, telemetry split-rows, and verdict panel directly onto surface."""
         panel_rect = self.side_panel_rect
 
         # Floating Obsidian Inspector container (#101218, 1px hairline, corner registration ticks)
@@ -1097,13 +1196,13 @@ class GriductiveApp:
             self.dismiss_overlay()
             self.is_running = False
         elif action in ("confirm_restart", "restart"):
-            self.restart()
+            self.restart(animate=True)
         elif action == "load_next":
-            self.load_next_puzzle()
+            self.load_next_puzzle(animate=True)
         elif action == "load_selected":
             option = self.overlay.selected_option
             if option is not None:
-                self.select_puzzle_option(option)
+                self.select_puzzle_option(option, animate=True)
             else:
                 self.dismiss_overlay()
 
@@ -1113,12 +1212,12 @@ class GriductiveApp:
             if self._puzzle_options:
                 self.open_load_picker()
             else:
-                self.load_puzzle(None)
+                self.load_puzzle(None, animate=True)
         elif ctrl_action == "restart":
             if self._has_progress():
                 self.open_confirm_restart()
             else:
-                self.restart()
+                self.restart(animate=True)
         elif ctrl_action == "hint":
             self.request_hint()
         elif ctrl_action == "auto_solve":
