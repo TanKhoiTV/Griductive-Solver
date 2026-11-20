@@ -1,0 +1,88 @@
+"""Direct semantic evaluators for the six core clue templates (issue #17)."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+
+from griductive.core.contracts import Cell, Clue, Status
+from griductive.logic.varmap import validate_k
+
+ClueEvaluator = Callable[[Clue, Mapping[Cell, Status]], bool]
+
+
+def _status(assignment: Mapping[Cell, Status], cell: Cell) -> Status:
+    try:
+        status = assignment[cell]
+    except KeyError as exc:
+        raise ValueError(f"assignment is missing cell {cell!r}") from exc
+    if status not in ("criminal", "innocent"):
+        raise ValueError(f"status for {cell!r} must be 'criminal' or 'innocent', got {status!r}")
+    return status
+
+
+def _eval_fact(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
+    if len(clue.region_cells) != 1:
+        raise ValueError(f"FACT requires exactly one region cell, got {len(clue.region_cells)}")
+    if clue.status not in ("criminal", "innocent"):
+        raise ValueError(f"FACT requires status criminal/innocent, got {clue.status!r}")
+    return _status(assignment, clue.region_cells[0]) == clue.status
+
+
+def _eval_same(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
+    if len(clue.region_cells) != 2:
+        raise ValueError(f"SAME requires exactly two region cells, got {len(clue.region_cells)}")
+    a, b = clue.region_cells
+    return _status(assignment, a) == _status(assignment, b)
+
+
+def _eval_different(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
+    if len(clue.region_cells) != 2:
+        raise ValueError(
+            f"DIFFERENT requires exactly two region cells, got {len(clue.region_cells)}"
+        )
+    a, b = clue.region_cells
+    return _status(assignment, a) != _status(assignment, b)
+
+
+def _criminal_count(clue: Clue, assignment: Mapping[Cell, Status]) -> int:
+    return sum(_status(assignment, cell) == "criminal" for cell in clue.region_cells)
+
+
+def _eval_exactly(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
+    if clue.k is None:
+        raise ValueError("EXACTLY requires k")
+    validate_k(clue.k, len(clue.region_cells))
+    return _criminal_count(clue, assignment) == clue.k
+
+
+def _eval_at_least(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
+    if clue.k is None:
+        raise ValueError("AT_LEAST requires k")
+    validate_k(clue.k, len(clue.region_cells))
+    return _criminal_count(clue, assignment) >= clue.k
+
+
+def _eval_at_most(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
+    if clue.k is None:
+        raise ValueError("AT_MOST requires k")
+    validate_k(clue.k, len(clue.region_cells))
+    return _criminal_count(clue, assignment) <= clue.k
+
+
+EVALUATORS: dict[str, ClueEvaluator] = {
+    "fact": _eval_fact,
+    "same": _eval_same,
+    "different": _eval_different,
+    "exactly": _eval_exactly,
+    "at_least": _eval_at_least,
+    "at_most": _eval_at_most,
+}
+
+
+def evaluate_clue(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
+    """Evaluate one core clue against a complete assignment."""
+    try:
+        evaluator = EVALUATORS[clue.kind]
+    except KeyError as exc:
+        raise ValueError(f"no semantic evaluator for clue kind {clue.kind!r}") from exc
+    return evaluator(clue, assignment)
