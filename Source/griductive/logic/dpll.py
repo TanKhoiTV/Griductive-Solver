@@ -39,10 +39,7 @@ class _SearchCounters:
 
 
 class DPLLSolver:
-    """Hand-crafted DPLL SAT solver complying with §4.3, Boundary 2, and ADR-006."""
-
-    def __init__(self) -> None:
-        pass
+    """Stateless hand-crafted DPLL SAT solver complying with §4.3, Boundary 2, and ADR-006."""
 
     def solve(
         self,
@@ -69,18 +66,19 @@ class DPLLSolver:
         -------
         SATResult
             'SAT' with complete tuple assignment (1-indexed via ``assignment[i - 1]``),
-            or 'UNSAT', accompanied by SatStats.
+            or 'UNSAT', accompanied by SatStats. In SatStats, ``backtracks`` counts once
+            per failed decision branch (retracting both the decision and its propagated units).
         """
         start_time = time.perf_counter()
         stats = _SearchCounters()
 
-        # Normalize clauses (remove tautologies and duplicate literals within a clause)
+        # Normalize clauses: preserve source literal order via dict.fromkeys (ADR-006)
+        # and drop tautologies (clauses containing both lit and -lit).
         normalized_clauses: list[list[int]] = []
         inferred_max_var = 0
 
         for raw_c in clauses:
-            clause = list(set(raw_c))
-            # Check for tautology: p and -p in same clause
+            clause = list(dict.fromkeys(raw_c))
             lits_set = set(clause)
             if any(-lit in lits_set for lit in clause):
                 continue
@@ -152,7 +150,9 @@ class DPLLSolver:
         runtime_s = time.perf_counter() - start_time
 
         if is_sat:
-            # Construct complete assignment (§4.3, contract: assignment[i - 1] for variable i)
+            # Construct complete assignment (§4.3, contract: assignment[i - 1] for variable i).
+            # At this point _is_all_clauses_satisfied holds, so any variable still None appears
+            # in no unsatisfied clause; defaulting it to True cannot falsify any clause.
             final_assignment: tuple[bool, ...] = tuple(
                 True if assignment[v] is None else bool(assignment[v])
                 for v in range(1, total_vars + 1)

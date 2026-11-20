@@ -10,6 +10,12 @@ Covers:
 - Module-level solve() functional interface from Boundary 2.
 """
 
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
 from griductive.core.contracts import SATResult, SatStats
 from griductive.logic.dpll import DPLLSolver, solve
 
@@ -183,3 +189,31 @@ def test_pigeonhole_unsat() -> None:
     assert res.status == "UNSAT"
     assert res.stats.backtracks > 0
     assert res.stats.decisions > 0
+
+
+def test_cross_process_determinism() -> None:
+    """Per ADR-006, identical CNFs yield identical counts across PYTHONHASHSEED values."""
+    source_root = str(Path(__file__).resolve().parent.parent / "Source")
+    script = (
+        "import json; "
+        "from griductive.logic.dpll import solve; "
+        "r = solve([[1, 2, 3], [-1, 2], [-2, 3], [-3, 1], [-1, -2, -3]], n_vars=3); "
+        "print(json.dumps([r.status, r.assignment, "
+        "r.stats.decisions, r.stats.propagations, r.stats.backtracks]))"
+    )
+
+    outputs: list[str] = []
+    for seed in ("0", "1", "12345", "99999"):
+        env = os.environ.copy()
+        env["PYTHONHASHSEED"] = seed
+        env["PYTHONPATH"] = source_root
+        proc = subprocess.run(
+            [sys.executable, "-c", script],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        outputs.append(json.loads(proc.stdout.strip()))
+
+    assert all(out == outputs[0] for out in outputs[1:])
