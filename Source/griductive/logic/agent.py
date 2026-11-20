@@ -15,6 +15,7 @@ from griductive.core.contracts import (
     VerdictResult,
     row_major_order,
 )
+from griductive.logic.trace import trace_to_dicts
 
 Classification = Literal["CRIMINAL", "INNOCENT", "UNKNOWN"]
 Inconsistent = Literal["INCONSISTENT"]
@@ -36,6 +37,16 @@ class LogicAgent:
     def __init__(self, encode: Encode, solve_sat: SatSolve) -> None:
         self._encode = encode
         self._solve_sat = solve_sat
+        self._trace: list[DeductionStep] = []
+
+    @property
+    def trace(self) -> tuple[DeductionStep, ...]:
+        """Accepted steps from the latest solve, in execution order."""
+        return tuple(self._trace)
+
+    def trace_as_dicts(self) -> list[dict[str, object]]:
+        """Return a detached, JSON-ready copy for the report or GUI (Boundary 3)."""
+        return trace_to_dicts(self._trace)
 
     def classify(self, state: PublicState) -> dict[Cell, Classification] | Inconsistent:
         """Classify each unresolved cell, unless the current knowledge is inconsistent."""
@@ -51,6 +62,7 @@ class LogicAgent:
 
     def solve(self, engine: PublicGameEngine, *, on_step: OnStep | None = None) -> SolveOutcome:
         """Submit forced verdicts until solved or blocked, following ADR-009."""
+        self._trace.clear()
         state = engine.public_state()
         step = 1
         while True:
@@ -72,15 +84,16 @@ class LogicAgent:
             if cell in next_state.unsolved or result.revealed is None:
                 raise RuntimeError(f"Engine accepted {cell} without revealing its card")
 
+            event = DeductionStep(
+                step=step,
+                active_clue_ids=tuple(card.clue.id for card in state.revealed),
+                sat_queries=queries,
+                verdict=forced,
+                newly_revealed_clue=result.revealed,
+                kb_counts=KbCounts(kb.primary_vars, kb.aux_vars, kb.clause_count),
+            )
+            self._trace.append(event)
             if on_step is not None:
-                event = DeductionStep(
-                    step=step,
-                    active_clue_ids=tuple(card.clue.id for card in state.revealed),
-                    sat_queries=queries,
-                    verdict=forced,
-                    newly_revealed_clue=result.revealed,
-                    kb_counts=KbCounts(kb.primary_vars, kb.aux_vars, kb.clause_count),
-                )
                 on_step(event, next_state)
             state = next_state
             step += 1
