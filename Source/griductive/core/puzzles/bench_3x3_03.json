@@ -1,0 +1,136 @@
+{
+  "id": "bench_3x3_03",
+  "name": "Bench 3x3 \u2014 Sparse Start",
+  "n": 3,
+  "face_up": [
+    "A2"
+  ],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Eliza",
+      "profession": "Cook",
+      "status": "criminal",
+      "clue": {
+        "type": "at_most",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A1",
+            "A2",
+            "C3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "B1",
+      "name": "Grant",
+      "profession": "Farmer",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "C2",
+        "b": "C1"
+      }
+    },
+    {
+      "id": "C1",
+      "name": "Hannah",
+      "profession": "Baker",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "neighbors",
+          "cell": "A3"
+        }
+      }
+    },
+    {
+      "id": "A2",
+      "name": "Clara",
+      "profession": "Pilot",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A2",
+        "b": "A1"
+      }
+    },
+    {
+      "id": "B2",
+      "name": "Ivy",
+      "profession": "Astronaut",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 3,
+        "region": {
+          "type": "row",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "C2",
+      "name": "Bea",
+      "profession": "Clerk",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A2",
+            "A3",
+            "B3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "A3",
+      "name": "Franz",
+      "profession": "Detective",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "B1",
+            "B3",
+            "C3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Derek",
+      "profession": "Painter",
+      "status": "criminal",
+      "clue": {
+        "type": "fact",
+        "cell": "C2",
+        "status": "innocent"
+      }
+    },
+    {
+      "id": "C3",
+      "name": "Abel",
+      "profession": "Guard",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A2",
+        "b": "B3"
+      }
+    }
+  ]
+}

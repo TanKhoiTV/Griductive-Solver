@@ -1,0 +1,445 @@
+{
+  "id": "bench_5x5_stress",
+  "name": "Bench 5x5 \u2014 Stress Case",
+  "n": 5,
+  "face_up": [
+    "A3",
+    "C5",
+    "D5"
+  ],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Mara",
+      "profession": "Mason",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 0,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "D4",
+            "B5",
+            "D5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "B1",
+      "name": "Franz",
+      "profession": "Florist",
+      "status": "innocent",
+      "clue": {
+        "type": "at_least",
+        "k": 3,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "E1",
+            "E3",
+            "C4",
+            "E4",
+            "C5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "C1",
+      "name": "Priya",
+      "profession": "Farmer",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "column",
+          "letter": "C"
+        }
+      }
+    },
+    {
+      "id": "D1",
+      "name": "Derek",
+      "profession": "Clerk",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 3,
+        "region": {
+          "type": "column",
+          "letter": "B"
+        }
+      }
+    },
+    {
+      "id": "E1",
+      "name": "Clara",
+      "profession": "Driver",
+      "status": "criminal",
+      "clue": {
+        "type": "at_most",
+        "k": 0,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "B1",
+            "D2",
+            "A3",
+            "C4",
+            "D5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "A2",
+      "name": "Ivy",
+      "profession": "Potter",
+      "status": "criminal",
+      "clue": {
+        "type": "at_most",
+        "k": 2,
+        "region": {
+          "type": "neighbors",
+          "cell": "D4"
+        }
+      }
+    },
+    {
+      "id": "B2",
+      "name": "Leo",
+      "profession": "Astronaut",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 0,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "E2",
+            "A4",
+            "C5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2",
+      "name": "Grant",
+      "profession": "Guard",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "D1",
+            "A3",
+            "D3",
+            "E3",
+            "D5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "D2",
+      "name": "Eliza",
+      "profession": "Singer",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A1",
+            "D2",
+            "A3",
+            "C4",
+            "D5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "E2",
+      "name": "Sophia",
+      "profession": "Judge",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 3,
+        "region": {
+          "type": "row",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "A3",
+      "name": "Victor",
+      "profession": "Sailor",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A3",
+            "E4",
+            "C5",
+            "D5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Xander",
+      "profession": "Cook",
+      "status": "criminal",
+      "clue": {
+        "type": "at_most",
+        "k": 1,
+        "region": {
+          "type": "neighbors",
+          "cell": "B4"
+        }
+      }
+    },
+    {
+      "id": "C3",
+      "name": "Noah",
+      "profession": "Weaver",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 3,
+        "region": {
+          "type": "neighbors",
+          "cell": "A2"
+        }
+      }
+    },
+    {
+      "id": "D3",
+      "name": "Hannah",
+      "profession": "Doctor",
+      "status": "innocent",
+      "clue": {
+        "type": "at_least",
+        "k": 2,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "C1",
+            "E3",
+            "D4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "E3",
+      "name": "Bea",
+      "profession": "Painter",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A2",
+            "D3",
+            "D4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "A4",
+      "name": "Jonas",
+      "profession": "Detective",
+      "status": "innocent",
+      "clue": {
+        "type": "at_most",
+        "k": 3,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A1",
+            "E1",
+            "C4",
+            "E4",
+            "B5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "B4",
+      "name": "Wendy",
+      "profession": "Barber",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "neighbors",
+          "cell": "E4"
+        }
+      }
+    },
+    {
+      "id": "C4",
+      "name": "Yara",
+      "profession": "Writer",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "E1",
+            "A3",
+            "A4",
+            "C5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "D4",
+      "name": "Owen",
+      "profession": "Pilot",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "D3",
+            "B4",
+            "C4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "E4",
+      "name": "Roy",
+      "profession": "Miner",
+      "status": "criminal",
+      "clue": {
+        "type": "at_least",
+        "k": 2,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "E1",
+            "E4",
+            "D5"
+          ]
+        }
+      }
+    },
+    {
+      "id": "A5",
+      "name": "Quilla",
+      "profession": "Tailor",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "neighbors",
+          "cell": "A5"
+        }
+      }
+    },
+    {
+      "id": "B5",
+      "name": "Karl",
+      "profession": "Nurse",
+      "status": "innocent",
+      "clue": {
+        "type": "at_least",
+        "k": 3,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A1",
+            "B4",
+            "E4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "C5",
+      "name": "Uma",
+      "profession": "Lawyer",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A3",
+            "C4",
+            "E4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "D5",
+      "name": "Tom",
+      "profession": "Baker",
+      "status": "innocent",
+      "clue": {
+        "type": "at_most",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "D2",
+            "A3",
+            "C4",
+            "E4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "E5",
+      "name": "Abel",
+      "profession": "Chef",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 3,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A2",
+            "B2",
+            "D2",
+            "E4",
+            "D5"
+          ]
+        }
+      }
+    }
+  ]
+}
