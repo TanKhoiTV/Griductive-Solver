@@ -1,0 +1,184 @@
+% ---------------------------------------------------------------------------------------------
+% §4.6 - "Thuật toán DPLL và kiểm tra kéo theo logic" (DPLL and the entailment test). Issue #33.
+%
+% Written against Source/griductive/logic/dpll.py, Source/griductive/core/contracts.py,
+% ADR-001 (Vietnamese with English terms in parentheses on first use), ADR-006 (deterministic
+% variable selection), and Boundary 2 / Boundary 5.
+%
+% Preamble assumptions (identical to 02-problem-formulation.tex, issue #27):
+% XeLaTeX + fontspec, amsmath, amssymb, booktabs. No custom macros are required so this
+% fragment can be \input directly into Report/main.tex.
+% ---------------------------------------------------------------------------------------------
+
+\section{Thuật toán DPLL và kiểm tra kéo theo logic (DPLL and the entailment test)}
+\label{sec:dpll-entailment}
+
+Mục này trình bày bộ giải thỏa mãn mệnh đề (SAT solver) dựa trên thuật toán
+Davis--Putnam--Logemann--Loveland (DPLL) tự cài đặt tại \texttt{Source/griductive/logic/dpll.py}
+(mục 4.3 của đề bài), quy tắc chọn biến tất định theo ADR-006, phép phân loại kéo theo logic
+(entailment classification) bằng quy tắc hai lần vô nghiệm (double-UNSAT) ở mục 3.4, và quy ước
+đếm số lần gọi SAT (SAT call) phục vụ thực nghiệm ở mục 4.5.
+
+\subsection{Quy trình thuật toán DPLL (The DPLL procedure)}
+\label{sec:dpll-procedure}
+
+Đầu vào của bộ giải \texttt{solve(cnf, n\_vars, assumptions)} (Ranh giới 2) gồm: tập mệnh đề
+dạng chuẩn hội (Conjunctive Normal Form -- CNF) với các literal số nguyên có dấu đánh số từ $1$
+đến $V = \texttt{n\_vars}$, và một bộ giả thiết tạm thời (\texttt{assumptions}) dạng các mệnh đề
+đơn (unit literals). Đầu ra là một đối tượng bất biến \texttt{SATResult(status, assignment, stats)}
+theo hợp đồng \texttt{griductive.core.contracts}, trong đó \texttt{status} nhận \texttt{"SAT"} kèm
+phép gán hoàn chỉnh \texttt{assignment} dạng \texttt{tuple[bool, ...]} (biến $i$ đọc tại
+\texttt{assignment[i - 1]}), hoặc \texttt{"UNSAT"} với \texttt{assignment = None}.
+
+Trước khi tìm kiếm, bộ giải chuẩn hoá từng mệnh đề bằng \texttt{dict.fromkeys} để loại bỏ literal
+trùng lặp nhưng vẫn giữ nguyên thứ tự gốc (tránh mọi phụ thuộc vào thứ tự duyệt của \texttt{set}),
+đồng thời loại bỏ các mệnh đề hằng đúng (tautology) chứa đồng thời $v$ và $\neg v$. Nếu tồn tại
+mệnh đề rỗng ngay từ đầu, bộ giải trả về \texttt{UNSAT} tức thì. Toàn bộ giả thiết trong
+\texttt{assumptions} được nạp trực tiếp lên ngăn xếp vết (\emph{trail}) cục bộ của lần gọi hiện
+tại; nếu các giả thiết tự mâu thuẫn ($v$ và $\neg v$), bộ giải trả về \texttt{UNSAT} ngay lập tức
+mà không làm thay đổi tập mệnh đề gốc hay rò rỉ trạng thái sang lần gọi kế tiếp.
+
+Vòng tìm kiếm đệ quy của DPLL gồm bốn thành phần cốt lõi (mục 4.3):
+
+\begin{enumerate}
+  \item \textbf{Lan truyền đơn nguyên (Unit propagation).}
+        Với phép gán bộ phận hiện tại, một mệnh đề là \emph{đã thỏa} nếu có ít nhất một literal
+        đúng; là \emph{mệnh đề đơn} (unit clause) nếu mọi literal đều sai ngoại trừ đúng một
+        literal $\ell$ chưa gán. Khi phát hiện mệnh đề đơn, bộ giải bắt buộc gán $\ell = \text{True}$,
+        đẩy $\ell$ vào \texttt{trail}, tăng bộ đếm \texttt{propagations} lên $1$, và lặp lại cho
+        đến khi đạt điểm dừng (không còn mệnh đề đơn) hoặc gặp mâu thuẫn.
+
+  \item \textbf{Phát hiện mâu thuẫn (Conflict detection).}
+        Trong quá trình lan truyền đơn nguyên, nếu tồn tại một mệnh đề mà toàn bộ literal đều
+        nhận giá trị sai (số literal chưa gán bằng $0$ và mệnh đề chưa thỏa), bộ giải phát hiện
+        mâu thuẫn và dừng nhánh tìm kiếm hiện tại ngay lập tức.
+
+  \item \textbf{Chọn biến tất định (Deterministic variable selection).}
+        Khi lan truyền đơn nguyên kết thúc không có mâu thuẫn nhưng vẫn còn mệnh đề chưa thỏa,
+        bộ giải chọn một biến chưa gán $v^*$ theo đúng thứ tự toàn phần quy định tại ADR-006
+        (Mục~\ref{sec:adr006-order}) và tăng bộ đếm \texttt{decisions} lên $1$.
+
+  \item \textbf{Rẽ nhánh đệ quy và quay lui (Recursive branching and backtracking).}
+        Bộ giải lưu mốc độ dài của \texttt{trail} (\emph{checkpoint}), thử nhánh thứ nhất với
+        $v^* = \text{True}$ (literal $+v^*$), gọi lan truyền đơn nguyên và đệ quy. Nếu nhánh này
+        vô nghiệm, bộ giải tăng \texttt{backtracks} lên $1$, rút toàn bộ literal đã gán trên
+        \texttt{trail} về đúng mốc checkpoint (hoàn tác cả quyết định $v^*$ lẫn mọi literal đã lan
+        truyền theo nó), rồi thử nhánh thứ hai với $v^* = \text{False}$ (literal $-v^*$). Nếu cả hai
+        nhánh đều vô nghiệm, nhánh hiện tại trả về \texttt{UNSAT}.
+\end{enumerate}
+
+Khi mọi mệnh đề trong công thức đều đã thỏa, bất kỳ biến nào vẫn ở trạng thái chưa gán
+(\texttt{None}) đều không xuất hiện trong mệnh đề chưa thỏa nào; do đó việc hoàn thiện các biến tự
+do này bằng giá trị mặc định \texttt{True} là hoàn toàn hợp lệ về mặt logic (không thể làm sai
+mệnh đề nào) và đảm bảo \texttt{SATResult.assignment} luôn là một phép gán hoàn chỉnh độ dài $V$
+theo yêu cầu mục 4.3.
+
+\subsection{Thứ tự chọn biến tất định theo ADR-006 (Deterministic variable selection)}
+\label{sec:adr006-order}
+
+Mục 4.3 yêu cầu chọn biến tất định và mục 4.5 yêu cầu các bộ đếm thực nghiệm lặp lại chính xác
+qua nhiều lần chạy. Nếu việc chọn biến phụ thuộc vào cấu trúc không có thứ tự (như duyệt
+\texttt{set} trong Python với \texttt{PYTHONHASHSEED} thay đổi giữa các tiến trình), cây tìm kiếm
+và số lượng \texttt{decisions}, \texttt{propagations}, \texttt{backtracks} sẽ dao động khó so sánh.
+
+Theo \textbf{ADR-006}, bộ giải cố định hai quy tắc toàn phần:
+\begin{itemize}
+  \item \textbf{Thứ tự biến (mặc định \texttt{lowest\_index}):} Tại mỗi điểm rẽ nhánh, chọn biến
+        chưa gán có chỉ số nguyên nhỏ nhất:
+        \begin{equation}
+          v^* = \min \bigl\{\, v \in \{1, \dots, V\} \;\big|\; v \text{ chưa được gán} \,\bigr\}.
+          \label{eq:adr006-var-order}
+        \end{equation}
+        Do các biến gốc $C_i$ được ánh xạ từ $1$ đến $n^2$ theo thứ tự tên hiển thị trước các biến
+        phụ (ADR-003), quy tắc này ưu tiên quyết định các biến nhân vật theo một thứ tự cố định,
+        dễ đối chiếu từng bước trên vết suy diễn.
+  \item \textbf{Thứ tự giá trị rẽ nhánh:} Luôn thử $v^* = \text{True}$ trước, sau đó mới thử
+        $v^* = \text{False}$ khi quay lui.
+  \item \textbf{Biến thể tần suất tĩnh (\texttt{static\_frequency}):} Được hỗ trợ tùy chọn cho
+        thực nghiệm mục 4.5 bằng cách đếm số lần xuất hiện của mỗi biến một lần duy nhất trên tập
+        mệnh đề ban đầu và phá vỡ hòa điểm (tie-breaking) bằng chỉ số biến nhỏ hơn, giữ nguyên
+        tính tất định tuyệt đối.
+\end{itemize}
+
+\subsection{Quy tắc kéo theo hai lần UNSAT và ví dụ minh hoạ (Double-UNSAT entailment rule)}
+\label{sec:entailment-rule}
+
+Một nghiệm thỏa mãn (\emph{satisfying model}) của $KB_t$ chỉ đại diện cho \emph{một} khả năng
+hợp lệ, không đủ để kết luận trong trò chơi không đoán mò (no-guess). Theo mục 3.4, trạng thái của
+nhân vật $i$ chỉ được coi là bắt buộc (\emph{logically forced}) khi nó đúng trong \emph{mọi} mô
+hình của $KB_t$. Bằng chứng minh phản chứng (proof by refutation):
+\begin{align}
+  KB_t \models C_i      &\quad\Longleftrightarrow\quad KB_t \land \neg C_i \text{ là UNSAT,}
+  \label{eq:entail-criminal} \\
+  KB_t \models \neg C_i &\quad\Longleftrightarrow\quad KB_t \land C_i \text{ là UNSAT.}
+  \label{eq:entail-innocent}
+\end{align}
+
+Từ đó, quy tắc phân loại một ô $i$ chưa giải tại bước $t$ (khi $KB_t$ nhất quán, tức $KB_t$ là SAT)
+gồm bốn kết quả loại trừ lẫn nhau:
+\begin{itemize}
+  \item Trả về \texttt{INCONSISTENT} nếu bản thân $KB_t$ là \texttt{UNSAT};
+  \item Trả về \texttt{CRIMINAL} nếu $KB_t \land \neg C_i$ là \texttt{UNSAT} (mọi mô hình đều có
+        $C_i = \text{True}$);
+  \item Trả về \texttt{INNOCENT} nếu $KB_t \land C_i$ là \texttt{UNSAT} (mọi mô hình đều có
+        $C_i = \text{False}$);
+  \item Trả về \texttt{UNKNOWN} nếu cả $KB_t \land \neg C_i$ lẫn $KB_t \land C_i$ đều \texttt{SAT}
+        (tồn tại mô hình cho cả hai giá trị, không được phép đoán).
+\end{itemize}
+
+\paragraph{Ví dụ minh hoạ (mục 3.4).}
+Xét hai nhân vật $A$ và $B$ với cơ sở tri thức:
+\begin{equation}
+  KB = (C_A \lor C_B) \land (\neg C_A \lor C_B),
+  \label{eq:example-kb}
+\end{equation}
+trong đó biến nguyên $1$ ứng với $C_A$ và $2$ ứng với $C_B$.
+
+\begin{table}[t]
+  \centering
+  \caption{Các lần gọi DPLL để phân loại $A$ và $B$ trên $KB = (C_A \lor C_B) \land (\neg C_A \lor C_B)$.}
+  \label{tab:entailment-example}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Truy vấn SAT & Giả thiết (\texttt{assumptions}) & Kết quả DPLL & Kết luận suy diễn \\
+    \midrule
+    $KB$                & $\emptyset$   & \texttt{SAT} ($C_A = \text{T}, C_B = \text{T}$) & $KB$ nhất quán \\
+    $KB \land \neg C_B$ & $(-2,)$       & \texttt{UNSAT} (lan truyền: $C_A \land \neg C_A$) & $KB \models C_B \Rightarrow B$ là \texttt{CRIMINAL} \\
+    $KB \land C_B$      & $(+2,)$       & \texttt{SAT} ($C_A = \text{T}, C_B = \text{T}$) & Khẳng định $B$ không thể vô tội \\
+    $KB \land \neg C_A$ & $(-1,)$       & \texttt{SAT} ($C_A = \text{F}, C_B = \text{T}$) & $A$ có thể là \texttt{INNOCENT} \\
+    $KB \land C_A$      & $(+1,)$       & \texttt{SAT} ($C_A = \text{T}, C_B = \text{T}$) & $A$ có thể là \texttt{CRIMINAL} $\Rightarrow$ \texttt{UNKNOWN} \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Cụ thể, ở truy vấn $KB \land \neg C_B$ với giả thiết $C_B = \text{False}$: mệnh đề $(C_A \lor C_B)$
+trở thành mệnh đề đơn $(C_A)$, lan truyền đơn nguyên ép $C_A = \text{True}$; khi đó mệnh đề thứ hai
+$(\neg C_A \lor C_B)$ có cả hai literal đều sai nên phát sinh mâu thuẫn ngay lập tức mà không cần
+rẽ nhánh (\texttt{decisions = 0}, \texttt{propagations = 1}), trả về \texttt{UNSAT}. Ngược lại, với
+$A$, cả hai giả thiết $C_A = \text{False}$ và $C_A = \text{True}$ đều cho nghiệm thỏa mãn (cùng với
+$C_B = \text{True}$), nên trạng thái của $A$ bắt buộc giữ là \texttt{UNKNOWN}.
+
+\subsection{Quy ước đếm một lần gọi SAT và thống kê bộ giải (SAT call accounting)}
+\label{sec:sat-call-accounting}
+
+Để các bảng thực nghiệm ở mục 4.5 nhất quán giữa mọi bài đố và cấu hình (Ranh giới 5), hệ thống áp
+dụng quy ước đo lường tường minh sau:
+
+\begin{itemize}
+  \item \textbf{Định nghĩa một \texttt{SAT call}:} \emph{Mọi} lần gọi hàm
+        \texttt{griductive.logic.dpll.solve()} đều được tính là một lần gọi SAT. Con số này bao
+        gồm: (i) một lần kiểm tra tính nhất quán của $KB_t$ ở đầu mỗi bước phân tích trong
+        \texttt{LogicAgent}, (ii) hai lần kiểm tra kéo theo ($KB_t \land \neg C_i$ và
+        $KB_t \land C_i$) cho mỗi ô chưa giải $i$, và (iii) các lần kiểm tra kéo theo từ
+        \texttt{EntailmentOracle} khi \texttt{GameEngine.submit\_verdict()} xác nhận phán quyết.
+        Quy ước này được ghi rõ trực tiếp trên tiêu đề cột của bảng thực nghiệm.
+  \item \textbf{Không làm phình số mệnh đề:} Các giả thiết tạm thời (\texttt{assumptions}) được đặt
+        trên \texttt{trail} cục bộ và thu hồi hoàn toàn khi hàm \texttt{solve()} kết thúc, do đó
+        không bao giờ làm tăng \texttt{EncodedKB.clause\_count} (Ranh giới 2).
+  \item \textbf{Phân tách phạm vi thời gian (Runtime scope):} Mỗi lần gọi DPLL tự ghi nhận
+        \texttt{SatStats(decisions, propagations, backtracks, runtime\_s)} cho phạm vi
+        \emph{mỗi lần gọi} (per-call), trong đó \texttt{backtracks} tăng $1$ cho mỗi nhánh quyết
+        định thất bại. Khung thực nghiệm (\texttt{griductive.bench.harness}) đo riêng thời gian
+        tổng giải toàn bài đố (per-puzzle, lấy trung vị 3 lần chạy, loại trừ thời gian đọc tệp) và
+        thời gian trung bình mỗi bước suy diễn (per-step).
+\end{itemize}
