@@ -1,0 +1,217 @@
+\documentclass[12pt,a4paper]{article}
+
+% ==============================================================================
+% GÓI VÀ THIẾT LẬP CƠ BẢN
+% ==============================================================================
+% Issue #27 settled the toolchain: XeLaTeX + fontspec (ADR-001). Compile with:
+%   xelatex Report/main.tex
+% ------------------------------------------------------------------------------
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\setsansfont{Arial}
+\setmonofont{Consolas}
+
+\usepackage[vietnamese]{babel}
+\usepackage[top=2.5cm, bottom=2.5cm, left=2.5cm, right=2cm]{geometry}
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{multirow}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{listings}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usepackage{hyperref}
+
+% Thiết lập màu sắc
+\definecolor{primary}{RGB}{26, 75, 140}
+\definecolor{secondary}{RGB}{40, 110, 180}
+\definecolor{codebg}{RGB}{245, 247, 250}
+\definecolor{grayborder}{RGB}{220, 225, 230}
+\definecolor{codestring}{RGB}{0, 128, 128}
+
+% Thiết lập hyperref
+\hypersetup{
+    colorlinks=true,
+    linkcolor=primary,
+    filecolor=magenta,
+    urlcolor=primary,
+    citecolor=primary,
+    pdftitle={Griductive Solver -- Báo cáo đồ án 2},
+    pdfauthor={Nhóm CSC14003}
+}
+
+% Định dạng tiêu đề phần
+\titleformat{\section}{\color{primary}\normalfont\Large\bfseries}{\thesection.}{0.8em}{}
+\titleformat{\subsection}{\color{secondary}\normalfont\large\bfseries}{\thesubsection.}{0.6em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{\thesubsubsection.}{0.5em}{}
+
+% Header & Footer
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gray}Cơ sở Trí tuệ nhân tạo -- Project 2: Griductive Solver}
+\fancyhead[R]{\small\color{gray}FIT -- HCMUS}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{14pt}
+\renewcommand{\headrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+% Định dạng code snippet
+\lstset{
+    backgroundcolor=\color{codebg},
+    basicstyle=\ttfamily\footnotesize,
+    breaklines=true,
+    frame=single,
+    rulecolor=\color{grayborder},
+    keywordstyle=\color{primary}\bfseries,
+    commentstyle=\color{gray}\itshape,
+    stringstyle=\color{codestring},
+    numbers=left,
+    numberstyle=\tiny\color{gray},
+    stepnumber=1,
+    numbersep=8pt,
+    tabsize=4,
+    showspaces=false,
+    showstringspaces=false
+}
+
+% ==============================================================================
+% BẮT ĐẦU TÀI LIỆU
+% ==============================================================================
+\begin{document}
+
+% ------------------------------------------------------------------------------
+% TRANG BÌA (COVER PAGE)
+% ------------------------------------------------------------------------------
+\begin{titlepage}
+    \begin{center}
+        \large
+        \textbf{ĐẠI HỌC QUỐC GIA THÀNH PHỐ HỒ CHÍ MINH}\\
+        \textbf{TRƯỜNG ĐẠI HỌC KHOA HỌC TỰ NHIÊN}\\
+        \textbf{KHOA CÔNG NGHỆ THÔNG TIN}\\
+        \textbf{BỘ MÔN KHOA HỌC MÁY TÍNH}\\[1.5cm]
+
+        \IfFileExists{figures/logo_khtn.png}{%
+            \includegraphics[width=3.2cm]{figures/logo_khtn.png}\\[1.5cm]
+        }{}
+
+        \LARGE
+        \textbf{\color{primary}BÁO CÁO ĐỒ ÁN 2}\\[0.4cm]
+        \Huge
+        \textbf{\color{primary}GRIDUCTIVE SOLVER}\\[0.5cm]
+        \Large
+        \textbf{Môn học: Cơ sở Trí tuệ nhân tạo (CSC14003)}\\[2cm]
+    \end{center}
+
+    \vfill
+
+    \begin{minipage}{0.48\textwidth}
+        \textbf{\large Giảng viên phụ trách:}\\
+        ThS. Bùi Duy Đăng\\
+        ThS. Nguyễn Ngọc Đức\\
+        ThS. Nguyễn Thanh Tình
+    \end{minipage}
+    \hfill
+    \begin{minipage}{0.48\textwidth}
+        \raggedleft
+        \textbf{\large Nhóm sinh viên thực hiện:}\\
+        24120010 -- Trần Văn Tấn Khôi\\
+        24120135 -- Nguyễn Đức Duy Tân\\
+        24120036 -- Lê Văn Thành Đạt\\
+        24120035 -- Lê Thành Đạt\\
+        24120070 -- Vương Hữu Khang\\[0.3cm]
+        \textbf{Mã nguồn GitHub:}\\
+        \href{https://github.com/TanKhoiTV/Griductive-Solver}{TanKhoiTV/Griductive-Solver}\\[0.2cm]
+        \textbf{Video minh họa (YouTube):}\\
+        \url{https://youtu.be/VIDEO_ID}
+    \end{minipage}
+
+    \vspace{1.5cm}
+    \begin{center}
+        \textbf{Thành phố Hồ Chí Minh, Học kỳ 1 -- Năm học 2026--2027}
+    \end{center}
+\end{titlepage}
+
+\newpage
+\tableofcontents
+\newpage
+
+% ==============================================================================
+% MỤC 1: KẾ HOẠCH & PHÂN CHIA CÔNG VIỆC
+% Owner: role A/C -- issue #30
+% ==============================================================================
+\section{Kế hoạch thực hiện \& Phân chia công việc (Project planning)}
+\label{sec:planning}
+...
+
+% ==============================================================================
+% MỤC 2: MÔ HÌNH HÓA BÀI TOÁN
+% Owner: role A -- issue #31. File đã có: sections/02-problem-formulation.tex
+% ==============================================================================
+\section{Phát biểu bài toán (Problem formulation)}
+\label{sec:problem}
+...
+
+% ==============================================================================
+% MỤC 3: DẪN XUẤT CNF
+% Owner: role C -- issue #32 / #40 / #41
+% ==============================================================================
+\section{Dẫn xuất CNF (CNF derivations)}
+\label{sec:cnf}
+...
+
+% ==============================================================================
+% MỤC 4: THUẬT TOÁN
+% Owner: role D/E -- DPLL, entailment, uniqueness, deduction loop
+% ==============================================================================
+\section{Cài đặt các thuật toán (Algorithms)}
+\label{sec:algorithms}
+...
+
+% ==============================================================================
+% MỤC 5: THIẾT KẾ THỰC NGHIỆM
+% Owner: role D -- issue #33/#34/#35
+% ==============================================================================
+\section{Thiết kế kịch bản thực nghiệm (Experimental setup)}
+\label{sec:setup}
+...
+
+% ==============================================================================
+% MỤC 6: KẾT QUẢ THỰC NGHIỆM
+% Owner: role D
+% ==============================================================================
+\section{Kết quả thực nghiệm \& Phân tích (Experimental results)}
+\label{sec:results}
+...
+
+% ==============================================================================
+% MỤC 7: GIAO DIỆN & DEMO
+% Owner: role B -- issue #34
+% ==============================================================================
+\section{Giao diện chương trình \& Video demo (GUI \& demo)}
+\label{sec:gui}
+...
+
+% ==============================================================================
+% MỤC 8: KẾT LUẬN
+% ==============================================================================
+\section{Kết luận (Conclusion)}
+\label{sec:conclusion}
+...
+
+% ==============================================================================
+% MỤC 9: TÀI LIỆU THAM KHẢO & PHỤ LỤC
+% Owner: role C -- issue #36
+% ==============================================================================
+\newpage
+\section{Tài liệu tham khảo \& Phụ lục (References \& appendix)}
+\label{sec:references}
+...
+
+\end{document}
