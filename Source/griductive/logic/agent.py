@@ -1,6 +1,7 @@
 """Forced-move deduction from the current public state."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Literal, Protocol
 
 from griductive.core.contracts import (
@@ -22,6 +23,15 @@ SolveOutcome = Literal["solved", "unknown", "inconsistent", "NOT_PROVABLE", "CON
 Encode = Callable[[PublicState], EncodedKB]
 SatSolve = Callable[[tuple[tuple[int, ...], ...], int, tuple[int, ...]], SATResult]
 OnStep = Callable[[DeductionStep, PublicState], None]
+
+
+@dataclass(frozen=True)
+class HintResult:
+    """A public-only hint, with an explicit outcome even when no move is available."""
+
+    outcome: Literal["FORCED", "SOLVED", "UNKNOWN", "INCONSISTENT"]
+    cell: Cell | None = None
+    status: Status | None = None
 
 
 class PublicGameEngine(Protocol):
@@ -48,6 +58,20 @@ class LogicAgent:
         if classifications == "INCONSISTENT":
             return classifications
         return self._first_forced(classifications)
+
+    def hint(self, state: PublicState) -> HintResult:
+        """Find a forced character without revealing or changing a card (ADR-007).
+
+        UNKNOWN diagnoses a stalled puzzle: valid no-guess puzzles must have a
+        forced verdict while unresolved cells remain. Never guess to hide that bug.
+        """
+        forced = self.next_forced(state)
+        if forced == "INCONSISTENT":
+            return HintResult("INCONSISTENT")
+        if forced is not None:
+            cell, status = forced
+            return HintResult("FORCED", cell, status)
+        return HintResult("UNKNOWN" if state.unsolved else "SOLVED")
 
     def solve(self, engine: PublicGameEngine, *, on_step: OnStep | None = None) -> SolveOutcome:
         """Submit forced verdicts until solved or blocked, following ADR-009."""
