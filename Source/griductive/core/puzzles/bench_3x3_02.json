@@ -1,0 +1,151 @@
+{
+  "id": "bench_3x3_02",
+  "name": "Bench 3x3 \u2014 Counting Heavy",
+  "n": 3,
+  "face_up": [
+    "A1",
+    "A2"
+  ],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Clara",
+      "profession": "Farmer",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A1",
+            "B1",
+            "A2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "B1",
+      "name": "Eliza",
+      "profession": "Detective",
+      "status": "innocent",
+      "clue": {
+        "type": "at_most",
+        "k": 1,
+        "region": {
+          "type": "row",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "C1",
+      "name": "Abel",
+      "profession": "Painter",
+      "status": "innocent",
+      "clue": {
+        "type": "at_least",
+        "k": 3,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "C1",
+            "A2",
+            "C2",
+            "A3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "A2",
+      "name": "Ivy",
+      "profession": "Cook",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A1",
+            "B1",
+            "A2",
+            "B3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "B2",
+      "name": "Franz",
+      "profession": "Guard",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "row",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "C2",
+      "name": "Bea",
+      "profession": "Clerk",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 4,
+        "region": {
+          "type": "neighbors",
+          "cell": "B3"
+        }
+      }
+    },
+    {
+      "id": "A3",
+      "name": "Derek",
+      "profession": "Astronaut",
+      "status": "criminal",
+      "clue": {
+        "type": "at_least",
+        "k": 4,
+        "region": {
+          "type": "neighbors",
+          "cell": "B1"
+        }
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Hannah",
+      "profession": "Pilot",
+      "status": "innocent",
+      "clue": {
+        "type": "at_least",
+        "k": 3,
+        "region": {
+          "type": "column",
+          "letter": "A"
+        }
+      }
+    },
+    {
+      "id": "C3",
+      "name": "Grant",
+      "profession": "Baker",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {
+          "type": "column",
+          "letter": "B"
+        }
+      }
+    }
+  ]
+}

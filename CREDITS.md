@@ -32,7 +32,13 @@ Filled by D as the set lands. Same set for every comparison in §4.5.
 
 | ID | Size | Source | Checked | Notes |
 |---|---|---|---|---|
-| _none yet_ | | | | |
+| `bench_3x3_01` | 3×3 | Authored by Role D (`Alexvuong2006`) | 2026-11-20 | Balanced mix of binary and counting clues; 2 face-up cards |
+| `bench_3x3_02` | 3×3 | Authored by Role D (`Alexvuong2006`) | 2026-11-20 | Counting-heavy regions (`exactly`, `at_least`, `at_most`); 2 face-up cards |
+| `bench_3x3_03` | 3×3 | Authored by Role D (`Alexvuong2006`) | 2026-11-20 | Sparse start (1 face-up card), binary + counting deduction chain |
+| `bench_4x4_01` | 4×4 | Authored by Role D (`Alexvuong2006`) | 2026-11-20 | Balanced 16-cell deduction across rows, columns, neighbors, explicit cells |
+| `bench_4x4_02` | 4×4 | Authored by Role D (`Alexvuong2006`) | 2026-11-20 | Counting-heavy 4×4 board; 3 face-up cards |
+| `bench_4x4_03` | 4×4 | Authored by Role D (`Alexvuong2006`) | 2026-11-20 | Deep 14-step deduction chain; 2 face-up cards |
+| `bench_5x5_stress` | 5×5 | Authored by Role D (`Alexvuong2006`) | 2026-11-20 | 25-cell counting stress case; 3 face-up cards |
 
 ## What "checked" means, and what it does not
 

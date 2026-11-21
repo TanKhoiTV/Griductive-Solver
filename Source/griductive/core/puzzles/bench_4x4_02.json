@@ -1,0 +1,275 @@
+{
+  "id": "bench_4x4_02",
+  "name": "Bench 4x4 \u2014 Counting Regions",
+  "n": 4,
+  "face_up": [
+    "C2",
+    "C3",
+    "D4"
+  ],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Bea",
+      "profession": "Painter",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "neighbors",
+          "cell": "A1"
+        }
+      }
+    },
+    {
+      "id": "B1",
+      "name": "Grant",
+      "profession": "Farmer",
+      "status": "innocent",
+      "clue": {
+        "type": "at_most",
+        "k": 1,
+        "region": {
+          "type": "column",
+          "letter": "D"
+        }
+      }
+    },
+    {
+      "id": "C1",
+      "name": "Clara",
+      "profession": "Chef",
+      "status": "innocent",
+      "clue": {
+        "type": "at_least",
+        "k": 3,
+        "region": {
+          "type": "neighbors",
+          "cell": "C1"
+        }
+      }
+    },
+    {
+      "id": "D1",
+      "name": "Jonas",
+      "profession": "Driver",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 3,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "D1",
+            "A2",
+            "A3",
+            "C4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "A2",
+      "name": "Ivy",
+      "profession": "Nurse",
+      "status": "criminal",
+      "clue": {
+        "type": "at_most",
+        "k": 4,
+        "region": {
+          "type": "neighbors",
+          "cell": "A3"
+        }
+      }
+    },
+    {
+      "id": "B2",
+      "name": "Derek",
+      "profession": "Writer",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 3,
+        "region": {
+          "type": "neighbors",
+          "cell": "B2"
+        }
+      }
+    },
+    {
+      "id": "C2",
+      "name": "Abel",
+      "profession": "Tailor",
+      "status": "criminal",
+      "clue": {
+        "type": "at_least",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "C3",
+            "A4",
+            "D4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "D2",
+      "name": "Karl",
+      "profession": "Guard",
+      "status": "innocent",
+      "clue": {
+        "type": "at_least",
+        "k": 2,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "D1",
+            "A3",
+            "A4",
+            "D4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "A3",
+      "name": "Leo",
+      "profession": "Doctor",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 3,
+        "region": {
+          "type": "row",
+          "index": 4
+        }
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Hannah",
+      "profession": "Clerk",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "column",
+          "letter": "B"
+        }
+      }
+    },
+    {
+      "id": "C3",
+      "name": "Franz",
+      "profession": "Astronaut",
+      "status": "innocent",
+      "clue": {
+        "type": "at_most",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "A3",
+            "C3",
+            "A4",
+            "D4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "D3",
+      "name": "Mara",
+      "profession": "Cook",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "row",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "A4",
+      "name": "Owen",
+      "profession": "Detective",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "C2",
+            "C4",
+            "D4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "B4",
+      "name": "Noah",
+      "profession": "Baker",
+      "status": "criminal",
+      "clue": {
+        "type": "at_most",
+        "k": 2,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "B1",
+            "C2",
+            "D2",
+            "A3",
+            "C4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "C4",
+      "name": "Priya",
+      "profession": "Pilot",
+      "status": "criminal",
+      "clue": {
+        "type": "at_most",
+        "k": 1,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "C1",
+            "A3",
+            "A4"
+          ]
+        }
+      }
+    },
+    {
+      "id": "D4",
+      "name": "Eliza",
+      "profession": "Judge",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "C2",
+            "D2",
+            "A3",
+            "C3",
+            "A4"
+          ]
+        }
+      }
+    }
+  ]
+}
