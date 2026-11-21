@@ -1,7 +1,8 @@
 # Decision records
 
-One file per delegated decision. The issue is the source of truth for whether a decision is still
-open; this directory is where the decision itself lives once it is made.
+One file per decision that constrains more than one module. The issue is the source of truth for
+whether a decision is still open; this directory is where the decision itself lives once it is
+made.
 
 ## Why these exist
 
@@ -76,6 +77,14 @@ settled once.
 | ADR-007 | Hint strategy | E | 13 |
 | ADR-008 | Uniqueness check method | E | 14 |
 | ADR-009 | Auto Solve semantics | E, with B reviewing the async surface | 15 |
+
+## Additional decisions
+
+Decisions that are not delegated in the spec but constrain more than one module.
+
+| ADR | Decision | Owner | Issue |
+|---|---|---|---|
+| ADR-010 | Extension region resolution | A, with C | 40 |
 
 ## Rules
 
