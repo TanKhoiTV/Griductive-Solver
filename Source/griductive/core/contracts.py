@@ -125,6 +125,15 @@ class VarMap:
     ``primary`` is 1-based and assigned in alphabetical display-name order (§2.1), which
     ``primary_order`` below fixes. Auxiliary variables start at ``aux_start`` and are counted
     separately, so no reader confuses one for a character.
+
+    The polarity of a primary variable is fixed: ``x_c = 1`` (true) means character ``c`` is
+    CRIMINAL, and ``x_c = 0`` means INNOCENT. Every layer agrees on this convention today:
+    ``encode_fact`` maps ``"criminal"`` to the positive literal (``logic/binary.py``), the
+    Agent assumes ``+x_c`` when testing criminal and ``-x_c`` when testing innocent
+    (``logic/agent.py``), and report §2 states ``x_c = 1 ⟺ CRIMINAL``
+    (``Report/sections/02-problem-formulation.tex``). This docstring is the authoritative
+    record, so future encoders, semantic evaluators, benchmarks, and report derivations
+    cannot silently guess the opposite sign.
     """
 
     primary: Mapping[Cell, int]
