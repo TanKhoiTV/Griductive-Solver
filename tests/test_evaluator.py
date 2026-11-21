@@ -120,8 +120,23 @@ def test_counting_rejects_invalid_k():
         evaluate_clue(clue, assignment)
 
 
+def test_count_compare_counts_criminal_status():
+    assignment: dict[Cell, Status] = {
+        "A1": "criminal", "B1": "innocent", "C1": "criminal"
+    }
+    clue = Clue(
+        id="A1",
+        kind="count_compare",
+        region_cells=("A1", "B1", "C1"),
+        payload={"left_cells": ("A1", "B1"), "right_cells": ("B1", "C1")},
+    )
+    assert evaluate_clue(clue, assignment) is True
+
+
 def test_evaluator_is_table_driven():
-    assert set(EVALUATORS) == {"fact", "same", "different", "exactly", "at_least", "at_most"}
+    assert set(EVALUATORS) == {
+        "fact", "same", "different", "exactly", "at_least", "at_most", "count_compare"
+    }
 
 
 def _satisfies(clauses, assignment_bools):
