@@ -156,3 +156,80 @@ def test_inconsistent_knowledge_takes_precedence_over_solved_or_forced(unsolved)
     assert agent.classify(state) == "INCONSISTENT"
     assert agent.solve(engine) == "inconsistent"
     assert not engine.submitted
+
+
+def test_trace_is_recorded_without_a_callback_and_exports_current_step_knowledge():
+    first = Clue("A1", "fact", ("B1",), status="criminal")
+    reveals = {
+        "B1": Clue("B1", "fact", ("A2",), status="innocent"),
+        "A2": Clue("A2", "fact", ("B2",), status="criminal"),
+        "B2": Clue("B2", "fact", ("A1",), status="innocent"),
+    }
+    engine = EngineStub(public_state((RevealedCard("A1", "innocent", first),)), reveals)
+    agent = LogicAgent(encode_facts, truth_table_solve)
+
+    assert agent.trace == ()
+    assert agent.solve(engine) == "solved"
+    assert isinstance(agent.trace, tuple)
+    assert [event.verdict for event in agent.trace] == engine.submitted
+    assert [event.step for event in agent.trace] == [1, 2, 3]
+    assert [len(event.sat_queries) for event in agent.trace] == [6, 4, 2]
+    assert [event.kb_counts.clause_count for event in agent.trace] == [2, 4, 6]
+    assert [event.active_clue_ids for event in agent.trace] == [
+        ("A1",), ("A1", "B1"), ("A1", "B1", "A2")
+    ]
+    assert [event.newly_revealed_clue for event in agent.trace] == list(reveals.values())
+    for event in agent.trace:
+        cell, status = event.verdict
+        opposite = "innocent" if status == "criminal" else "criminal"
+        assert any(
+            query.cell == cell and query.assumed == opposite and query.result == "UNSAT"
+            for query in event.sat_queries
+        )
+    exported = agent.trace_as_dicts()
+    assert exported[0]["verdict"] == {"cell": "B1", "status": "criminal"}
+    exported[0]["sat_queries"].clear()
+    assert len(agent.trace_as_dicts()[0]["sat_queries"]) == 6
+
+
+def test_callback_reads_the_same_accepted_record_even_if_presentation_fails():
+    clue = Clue("A1", "fact", ("B1",), status="criminal")
+    state = public_state((RevealedCard("A1", "innocent", clue),), ("B1",))
+    reveal = Clue("B1", "fact", ("A1",), status="innocent")
+    engine = EngineStub(state, {"B1": reveal})
+    agent = LogicAgent(encode_facts, truth_table_solve)
+
+    def failed_callback(event, snapshot):
+        assert agent.trace == (event,)
+        assert snapshot.unsolved == ()
+        assert agent.trace_as_dicts()[0]["newly_revealed_clue"]["id"] == "B1"
+        raise RuntimeError("presentation failed")
+
+    with pytest.raises(RuntimeError, match="presentation failed"):
+        agent.solve(engine, on_step=failed_callback)
+    assert agent.trace[0].verdict == ("B1", "criminal")
+    assert engine.submitted == [("B1", "criminal")]
+
+
+@pytest.mark.parametrize("outcome", ["solved", "unknown", "inconsistent", "NOT_PROVABLE",
+                                     "CONTRADICTED"])
+def test_each_solve_resets_trace_and_terminal_or_rejected_moves_add_no_record(outcome):
+    clue = Clue("A1", "fact", ("B1",), status="criminal")
+    state = public_state((RevealedCard("A1", "innocent", clue),), ("B1",))
+    agent = LogicAgent(encode_facts, truth_table_solve)
+    engine = EngineStub(state, {"B1": clue})
+    assert agent.solve(engine) == "solved"
+    previous_trace = agent.trace
+    assert len(previous_trace) == 1
+
+    if outcome in {"NOT_PROVABLE", "CONTRADICTED"}:
+        next_engine = EngineStub(state, rejection=outcome)
+    elif outcome == "inconsistent":
+        conflict = Clue("A1", "fact", ("A1",), status="criminal")
+        next_engine = EngineStub(public_state((RevealedCard("A1", "innocent", conflict),)))
+    else:
+        next_engine = EngineStub(public_state(unsolved=() if outcome == "solved" else ("B1",)))
+    assert agent.solve(next_engine) == outcome
+    assert agent.trace == ()
+    assert agent.trace_as_dicts() == []
+    assert len(previous_trace) == 1
