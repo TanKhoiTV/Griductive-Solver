@@ -67,7 +67,7 @@ class LogicAgent:
         """Return the first forced verdict in row-major order."""
         classifications = self.classify(state)
         if classifications == "INCONSISTENT":
-            return classifications
+            return "INCONSISTENT"
         return self._first_forced(classifications)
 
     def hint(self, state: PublicState) -> HintResult:
