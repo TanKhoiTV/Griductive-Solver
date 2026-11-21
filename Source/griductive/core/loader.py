@@ -36,6 +36,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 
@@ -54,10 +55,18 @@ COUNTING_KINDS = frozenset({"exactly", "at_least", "at_most"})
 #: The two-way kinds, which carry two cells.
 PAIR_KINDS = frozenset({"same", "different"})
 
-#: Registered extensions, by clue kind. Empty until ADR-004's two land (issue #40, #41); each
-#: entry is ``kind -> validator(raw_clue, source)``. An unregistered kind is a typo, not an
+#: Registered extensions, by clue kind. A registration validates an extension's non-region fields
+#: and declares which fields are regions (ADR-010). An unregistered kind is a typo, not an
 #: extension, so it is rejected instead of riding through untouched.
-EXTENSIONS: dict[str, Callable[[Mapping[str, object], str], None]] = {}
+@dataclass(frozen=True)
+class ExtensionRegistration:
+    #: Validate the fields an extension carries beyond its regions.
+    validate: Callable[[Mapping[str, object], str], None]
+    #: Names of payload fields that hold ADR-003 region spellings.
+    region_fields: tuple[str, ...] = ()
+
+
+EXTENSIONS: dict[str, ExtensionRegistration] = {}
 
 #: The two statuses, spelled as the puzzle file spells them (§2.1).
 STATUSES: tuple[Status, ...] = ("criminal", "innocent")
@@ -283,18 +292,37 @@ def _build_clue(
             raise PuzzleError(source, f"{where}.k", f"expected 0..{len(region)}, got {k}")
         return Clue(id=cell, kind=kind, region_cells=region, k=k)
 
-    validator = EXTENSIONS.get(kind)
-    if validator is None:
+    registration = EXTENSIONS.get(kind)
+    if registration is None:
         raise PuzzleError(
             source,
             f"{where}.type",
             f"unknown clue type {kind!r}; the six core kinds are {sorted(CORE_KINDS)} and an "
-            "extension must be registered in core.loader.EXTENSIONS (ADR-004)",
+            "extension must be registered in core.loader.EXTENSIONS (ADR-004, ADR-010)",
         )
-    validator(raw, source)
+    registration.validate(raw, source)
     payload = {key: value for key, value in raw.items() if key != "type"}
+    resolved_regions: list[tuple[Cell, ...]] = []
     region_cells: tuple[Cell, ...] = ()
-    if "region" in raw:
+    for field in registration.region_fields:
+        if field not in raw:
+            raise PuzzleError(
+                source, f"{where}.{field}", f"missing region field {field!r}"
+            )
+        resolved = _resolve_region(
+            raw[field], n=n, position=position, where=f"{where}.{field}", source=source
+        )
+        payload[f"{field}_cells"] = resolved
+        resolved_regions.append(resolved)
+    if resolved_regions:
+        region_cells = tuple(
+            sorted(
+                {cell for region in resolved_regions for cell in region},
+                key=position.__getitem__,
+            )
+        )
+    elif "region" in raw:
+        # Backwards-compatible spelling for one-region extensions that predate ADR-010.
         region_cells = _resolve_region(
             raw["region"], n=n, position=position, where=f"{where}.region", source=source
         )
@@ -396,6 +424,23 @@ def _cell_value(value: object, position: Mapping[Cell, int], *, key: str, source
     if cell not in position:
         raise PuzzleError(source, key, f"{cell!r} is not a cell of this puzzle")
     return cell
+
+
+def _validate_count_compare(raw: Mapping[str, object], source: str) -> None:
+    """Validate the non-region fields of the count-comparison extension (ADR-004, ADR-010)."""
+    for field in ("left", "right"):
+        if field not in raw:
+            raise PuzzleError(source, field, "missing key")
+        if not isinstance(raw[field], Mapping):
+            raise PuzzleError(
+                source, field, f"expected a region mapping, got {type(raw[field]).__name__}"
+            )
+
+
+EXTENSIONS["count_compare"] = ExtensionRegistration(
+    validate=_validate_count_compare,
+    region_fields=("left", "right"),
+)
 
 
 def _require(mapping: Mapping[str, object], key: str, where: str, source: str) -> object:

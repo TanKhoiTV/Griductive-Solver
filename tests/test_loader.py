@@ -14,6 +14,7 @@ import pytest
 
 from griductive.core.loader import (
     EXTENSIONS,
+    ExtensionRegistration,
     PuzzleError,
     load_puzzle,
     parse_payload,
@@ -349,9 +350,16 @@ def test_an_unknown_clue_type_is_not_silently_an_extension() -> None:
     assert "EXTENSIONS" in caught.value.message
 
 
-def test_a_registered_extension_carries_its_payload_and_its_region(monkeypatch) -> None:
+def test_a_registered_extension_carries_its_payload_and_resolved_regions(monkeypatch) -> None:
     seen: list[str] = []
-    monkeypatch.setitem(EXTENSIONS, "count_compare", lambda raw, source: seen.append(raw["with"]))
+    monkeypatch.setitem(
+        EXTENSIONS,
+        "count_compare",
+        ExtensionRegistration(
+            validate=lambda raw, source: seen.append(raw["with"]),
+            region_fields=("region",),
+        ),
+    )
 
     puzzle = load(cells=cells(B2={"clue": {
         "type": "count_compare",
@@ -363,7 +371,35 @@ def test_a_registered_extension_carries_its_payload_and_its_region(monkeypatch) 
     clue = puzzle._hidden_clues["B2"]
     assert clue.kind == "count_compare"
     assert clue.region_cells == ("A2", "B2"), "an extension region resolves like any other"
-    assert dict(clue.payload) == {"with": "row 1", "region": {"type": "row", "index": 2}}
+    assert dict(clue.payload) == {
+        "with": "row 1",
+        "region": {"type": "row", "index": 2},
+        "region_cells": ("A2", "B2"),
+    }
+
+
+def test_count_compare_resolves_both_regions() -> None:
+    puzzle = load(cells=cells(B2={"clue": {
+        "type": "count_compare",
+        "left": {"type": "row", "index": 1},
+        "right": {"type": "column", "letter": "B"},
+    }}))
+
+    clue = puzzle._hidden_clues["B2"]
+    assert clue.kind == "count_compare"
+    assert clue.region_cells == ("A1", "B1", "B2")
+    assert clue.payload["left_cells"] == ("A1", "B1")
+    assert clue.payload["right_cells"] == ("B1", "B2")
+
+
+def test_count_compare_requires_both_regions() -> None:
+    with pytest.raises(PuzzleError) as caught:
+        load(cells=cells(B2={"clue": {
+            "type": "count_compare",
+            "left": {"type": "row", "index": 1},
+        }}))
+
+    assert caught.value.key == "right"
 
 
 # -- shape defects are caught at parse time --------------------------------------------------
