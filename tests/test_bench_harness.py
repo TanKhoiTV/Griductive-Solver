@@ -5,9 +5,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from griductive.bench import (
     ERROR_DASH,
     TABLE_HEADERS,
+    BenchRecord,
     benchmark_puzzle,
     default_encode_kb,
     format_csv,
@@ -15,7 +18,8 @@ from griductive.bench import (
     format_markdown_table,
     run_benchmark_suite,
 )
-from griductive.core.contracts import EncodedKB, PublicState
+from griductive.bench import harness as harness_mod
+from griductive.core.contracts import EncodedKB, PublicState, RunCounts, RunResult
 from griductive.core.loader import load_puzzle
 
 
@@ -161,3 +165,125 @@ def test_table_headers_label_runtime_scopes_and_export_formats(tmp_path: Path) -
     assert r"tiny\_3x3" in tex
     assert r"\toprule" in tex
     assert r"\bottomrule" in tex
+
+
+def _make_counts(runtime_s: float, sat_calls: int = 10, steps: int = 4) -> RunCounts:
+    return RunCounts(
+        primary_vars=9,
+        aux_vars=0,
+        clauses=20,
+        sat_calls=sat_calls,
+        decisions=2,
+        propagations=8,
+        backtracks=1,
+        deduction_steps=steps,
+        reveal_waves=steps,
+        runtime_s=runtime_s,
+    )
+
+
+def test_timeout_in_later_trial_reports_timeout_without_crashing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Trial 1 solves, trial 2 times out, trial 3 solves -> reports timeout without crashing
+    and aggregates runtime strictly over timeout trials (no population mixing)."""
+    puzzle = load_puzzle(_write_valid_3x3(tmp_path / "later_to.json", puzzle_id="later_to"))
+    sequence = iter(
+        [
+            harness_mod.TrialMeasurement(
+                result=RunResult("later_to", "solved", _make_counts(0.05), None),
+                dpll_internal_runtime_s=0.04,
+            ),
+            harness_mod.TrialMeasurement(
+                result=RunResult(
+                    "later_to", "timeout", _make_counts(1.50, sat_calls=5, steps=2), "timeout"
+                ),
+                dpll_internal_runtime_s=1.40,
+            ),
+            harness_mod.TrialMeasurement(
+                result=RunResult("later_to", "solved", _make_counts(0.06), None),
+                dpll_internal_runtime_s=0.05,
+            ),
+        ]
+    )
+    monkeypatch.setattr(harness_mod, "_run_once", lambda *_a, **_kw: next(sequence))
+
+    record = benchmark_puzzle(puzzle, runs=3, timeout_s=1.0)
+    assert record.result.status == "timeout"
+    assert record.result.counts is not None
+    # Strictly from the timeout trial (1.50s), not mixed with solved trials (0.05s / 0.06s)
+    assert record.result.counts.runtime_s == pytest.approx(1.50)
+    assert record.result.counts.sat_calls == 5
+
+
+def test_timeout_in_first_trial_does_not_mix_with_solved_trials(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Trial 1 times out, trials 2 & 3 solve -> status is timeout and runtime is unmixed."""
+    puzzle = load_puzzle(_write_valid_3x3(tmp_path / "first_to.json", puzzle_id="first_to"))
+    sequence = iter(
+        [
+            harness_mod.TrialMeasurement(
+                result=RunResult(
+                    "first_to", "timeout", _make_counts(2.00, sat_calls=6, steps=3), "timeout"
+                ),
+                dpll_internal_runtime_s=1.90,
+            ),
+            harness_mod.TrialMeasurement(
+                result=RunResult("first_to", "solved", _make_counts(0.05), None),
+                dpll_internal_runtime_s=0.04,
+            ),
+            harness_mod.TrialMeasurement(
+                result=RunResult("first_to", "solved", _make_counts(0.06), None),
+                dpll_internal_runtime_s=0.05,
+            ),
+        ]
+    )
+    monkeypatch.setattr(harness_mod, "_run_once", lambda *_a, **_kw: next(sequence))
+
+    record = benchmark_puzzle(puzzle, runs=3, timeout_s=1.0)
+    assert record.result.status == "timeout"
+    assert record.result.counts is not None
+    assert record.result.counts.runtime_s == pytest.approx(2.00)
+
+
+def test_error_in_later_trial_returns_error_with_none_counts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An unhandled error in a later trial yields status='error' and counts=None."""
+    puzzle = load_puzzle(_write_valid_3x3(tmp_path / "later_err.json", puzzle_id="later_err"))
+    sequence = iter(
+        [
+            harness_mod.TrialMeasurement(
+                result=RunResult("later_err", "solved", _make_counts(0.05), None),
+                dpll_internal_runtime_s=0.04,
+            ),
+            harness_mod.TrialMeasurement(
+                result=RunResult("later_err", "error", None, "RuntimeError: boom"),
+                dpll_internal_runtime_s=None,
+            ),
+            harness_mod.TrialMeasurement(
+                result=RunResult("later_err", "solved", _make_counts(0.05), None),
+                dpll_internal_runtime_s=0.04,
+            ),
+        ]
+    )
+    monkeypatch.setattr(harness_mod, "_run_once", lambda *_a, **_kw: next(sequence))
+
+    record = benchmark_puzzle(puzzle, runs=3)
+    assert record.result.status == "error"
+    assert record.result.counts is None
+    assert record.per_call_avg_ms is None
+    assert record.per_step_avg_ms is None
+
+
+def test_latex_table_escapes_special_characters() -> None:
+    """format_latex_table escapes &, %, #, and _ cleanly."""
+    rec = BenchRecord(
+        result=RunResult("case_1&2%#3", "error", None, "boom"),
+        runs=3,
+        per_call_avg_ms=None,
+        per_step_avg_ms=None,
+    )
+    tex = format_latex_table([rec])
+    assert r"case\_1\&2\%\#3" in tex

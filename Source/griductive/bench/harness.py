@@ -8,9 +8,13 @@ Protocol (Boundary 5):
   counts as one SAT call, and this definition is labelled in table headers.
 - Runtime scopes are labelled distinctly: per-puzzle (wall-clock median), per-step, and
   per-call (DPLL's internal SatStats clock).
-- Failures and timeouts are reported, never dropped. An unhandled exception yields
-  ``RunResult(status="error", counts=None, ...)`` and renders ``-`` for every metric cell,
-  never ``0`` or ``-1``.
+- Per-puzzle ``timeout_s`` is a **cooperative timeout** checked before and after each DPLL
+  invocation; a single long DPLL call may exceed the budget before control returns.
+- Failures and timeouts are reported, never dropped. If any trial times out (regardless of
+  run order), the puzzle is reported as ``status="timeout"`` with runtime aggregated strictly
+  over the timeout trials (never mixing solved and timeout populations). An unhandled
+  exception in any trial yields ``RunResult(status="error", counts=None, ...)`` and renders
+  ``-`` for every metric cell, never ``0`` or ``-1``.
 """
 
 from __future__ import annotations
@@ -285,8 +289,15 @@ def benchmark_puzzle(
 ) -> BenchRecord:
     """Measure one puzzle over ``runs`` trials (default 3) using Boundary 5's protocol.
 
-    - Takes the median of per-puzzle ``runtime_s`` across runs.
-    - Asserts all deterministic counts are identical across runs (for non-timeout/non-error runs).
+    - ``timeout_s`` is enforced cooperatively before and after each DPLL call.
+    - Order-independent aggregation:
+      1. If any trial ends in ``status="error"``, returns an error ``RunResult`` with
+         ``counts=None``.
+      2. If any trial ends in ``status="timeout"``, returns ``status="timeout"`` with median
+         runtime computed strictly over the timeout trials (never mixing solved and timeout
+         populations, and never crashing with ``AssertionError``).
+      3. Otherwise, asserts all deterministic counts and statuses are identical across runs
+         and takes the median of per-puzzle ``runtime_s`` across all runs.
     """
     if runs < 1:
         raise ValueError(f"runs must be >= 1, got {runs}")
@@ -296,24 +307,75 @@ def benchmark_puzzle(
         for _ in range(runs)
     ]
 
-    first = trials[0].result
-    if first.status == "error" or first.counts is None:
-        return BenchRecord(result=first, runs=runs, per_call_avg_ms=None, per_step_avg_ms=None)
+    # 1. Any error trial takes precedence regardless of run order (Boundary 5).
+    for trial in trials:
+        if trial.result.status == "error" or trial.result.counts is None:
+            return BenchRecord(
+                result=trial.result, runs=runs, per_call_avg_ms=None, per_step_avg_ms=None
+            )
 
-    # For deterministic non-timeout outcomes, assert identical status and operation counts (B5).
-    if first.status != "timeout":
-        expected_sig = _deterministic_signature(first.counts)
-        for trial in trials[1:]:
-            if trial.result.status != first.status or trial.result.counts is None:
-                raise AssertionError(
-                    f"non-deterministic status on {puzzle.id}: "
-                    f"{first.status} vs {trial.result.status}"
-                )
-            actual_sig = _deterministic_signature(trial.result.counts)
-            if actual_sig != expected_sig:
-                raise AssertionError(
-                    f"non-deterministic counts on {puzzle.id}: {expected_sig} vs {actual_sig}"
-                )
+    # 2. Any timeout trial reports timeout regardless of run order; aggregate timeout trials only.
+    timeout_trials = [t for t in trials if t.result.status == "timeout"]
+    if timeout_trials:
+        timeout_trials_sorted = sorted(
+            timeout_trials,
+            key=lambda t: t.result.counts.runtime_s if t.result.counts is not None else 0.0,
+        )
+        rep = timeout_trials_sorted[len(timeout_trials_sorted) // 2]
+        assert rep.result.counts is not None
+        median_runtime_s = statistics.median(
+            t.result.counts.runtime_s for t in timeout_trials if t.result.counts is not None
+        )
+        dpll_times = [
+            t.dpll_internal_runtime_s
+            for t in timeout_trials
+            if t.dpll_internal_runtime_s is not None
+        ]
+        median_dpll_s = statistics.median(dpll_times) if dpll_times else 0.0
+        c = rep.result.counts
+        timeout_counts = RunCounts(
+            primary_vars=c.primary_vars,
+            aux_vars=c.aux_vars,
+            clauses=c.clauses,
+            sat_calls=c.sat_calls,
+            decisions=c.decisions,
+            propagations=c.propagations,
+            backtracks=c.backtracks,
+            deduction_steps=c.deduction_steps,
+            reveal_waves=c.reveal_waves,
+            runtime_s=median_runtime_s,
+        )
+        per_call_avg_ms = (median_dpll_s / c.sat_calls * 1000.0) if c.sat_calls > 0 else 0.0
+        per_step_avg_ms = (
+            (median_runtime_s / c.deduction_steps * 1000.0) if c.deduction_steps > 0 else 0.0
+        )
+        return BenchRecord(
+            result=RunResult(
+                puzzle_id=puzzle.id,
+                status="timeout",
+                counts=timeout_counts,
+                error_message=rep.result.error_message,
+            ),
+            runs=runs,
+            per_call_avg_ms=per_call_avg_ms,
+            per_step_avg_ms=per_step_avg_ms,
+        )
+
+    # 3. Deterministic non-timeout outcomes: assert identical status and operation counts (B5).
+    first = trials[0].result
+    assert first.counts is not None
+    expected_sig = _deterministic_signature(first.counts)
+    for trial in trials[1:]:
+        if trial.result.status != first.status or trial.result.counts is None:
+            raise AssertionError(
+                f"non-deterministic status on {puzzle.id}: "
+                f"{first.status} vs {trial.result.status}"
+            )
+        actual_sig = _deterministic_signature(trial.result.counts)
+        if actual_sig != expected_sig:
+            raise AssertionError(
+                f"non-deterministic counts on {puzzle.id}: {expected_sig} vs {actual_sig}"
+            )
 
     median_runtime_s = statistics.median(
         t.result.counts.runtime_s for t in trials if t.result.counts is not None
@@ -459,11 +521,32 @@ def format_csv(records: Sequence[BenchRecord]) -> str:
     return buf.getvalue()
 
 
+_LATEX_ESCAPE_TABLE = str.maketrans(
+    {
+        "\\": r"\textbackslash{}",
+        "&": r"\&",
+        "%": r"\%",
+        "$": r"\$",
+        "#": r"\#",
+        "_": r"\_",
+        "{": r"\{",
+        "}": r"\}",
+        "~": r"\textasciitilde{}",
+        "^": r"\textasciicircum{}",
+    }
+)
+
+
+def _escape_latex(text: str) -> str:
+    return text.translate(_LATEX_ESCAPE_TABLE)
+
+
 def format_latex_table(records: Sequence[BenchRecord]) -> str:
     """Format benchmark records as a booktabs LaTeX tabular fragment for Report/tables/."""
     lines = [
         "% Auto-generated by griductive.bench.harness (Boundary 5: median of 3 runs).",
         "% SAT Calls counts every DPLL invocation (including entailment checks).",
+        "% Timeout rows report median runtime over timeout trials only (cooperative timeout).",
         r"\begin{tabular}{@{}llrrrrrrrrrrr@{}}",
         r"\toprule",
         (
@@ -474,7 +557,7 @@ def format_latex_table(records: Sequence[BenchRecord]) -> str:
         r"\midrule",
     ]
     for rec in records:
-        escaped = [cell.replace("_", r"\_") for cell in _row_cells(rec)]
+        escaped = [_escape_latex(cell) for cell in _row_cells(rec)]
         lines.append(" & ".join(escaped) + r" \\")
     lines.extend([r"\bottomrule", r"\end{tabular}", ""])
     return "\n".join(lines)
@@ -496,7 +579,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="DPLL variable-selection order (ADR-006).",
     )
     parser.add_argument(
-        "--timeout", type=float, default=None, help="Per-puzzle timeout in seconds."
+        "--timeout",
+        type=float,
+        default=None,
+        help="Cooperative per-puzzle timeout in seconds (checked around each DPLL call).",
     )
     parser.add_argument(
         "--export-dir",
