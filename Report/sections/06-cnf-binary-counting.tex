@@ -1,0 +1,102 @@
+% ---------------------------------------------------------------------------
+% CNF derivations for one binary clue and one counting clue (issue #32, ADR-005).
+% ---------------------------------------------------------------------------
+\subsection{Dẫn xuất CNF cho clue nhị phân và clue đếm}
+\label{sec:cnf-binary-counting}
+
+Mục này dẫn xuất CNF cho hai template lõi: một clue nhị phân và một clue đếm.
+Ví dụ dùng bàn cờ \texttt{bench\_3x3\_01} có sẵn trong bộ puzzle; nguồn được ghi
+trong \texttt{CREDITS.md}. Biến gốc được cấp theo tên hiển thị tăng dần, với
+$x_c = 1 \iff c$ là CRIMINAL.
+
+\paragraph{Ánh xạ biến.}
+Trên bàn $3 \times 3$, ánh xạ biến thật là:
+
+\begin{center}
+\begin{tabular}{@{}rll@{}}
+\toprule
+Chỉ số & Ô & Tên hiển thị \\
+\midrule
+1 & C2 & Abel \\
+2 & A2 & Bea \\
+3 & C1 & Clara \\
+4 & C3 & Derek \\
+5 & B2 & Eliza \\
+6 & B3 & Franz \\
+7 & A1 & Grant \\
+8 & B1 & Hannah \\
+9 & A3 & Ivy \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Clue nhị phân: SAME.}
+Clue tại ô $A3$ (một ô face-up) là \texttt{same}, với $a = B3$ và $b = B2$. Ý nghĩa là
+$x_{B3} = x_{B2}$, tức hai biến phải có cùng giá trị. Theo ánh xạ trên,
+$B2$ là biến $5$ và $B3$ là biến $6$.
+
+Hai biến Boolean bằng nhau khi và chỉ khi:
+\[
+x_6 \leftrightarrow x_5.
+\]
+Tương đương:
+\[
+(\neg x_6 \lor x_5) \land (\neg x_5 \lor x_6).
+\]
+Vậy encoder sinh đúng hai mệnh đề:
+\[
+(-6,\ 5),\quad (-5,\ 6).
+\]
+Mệnh đề thứ nhất cấm $x_6 = 1$ và $x_5 = 0$; mệnh đề thứ hai cấm $x_6 = 0$ và
+$x_5 = 1$. Không có biến phụ nào được thêm.
+
+\paragraph{Clue đếm: EXACTLY.}
+Clue ẩn dưới ô $C2$ là \texttt{exactly}, với $k = 1$ và vùng là hàng 3:
+\[
+R = \{A3, B3, C3\}.
+\]
+Theo ánh xạ, các biến của vùng là:
+\[
+A3 \mapsto 9,\quad B3 \mapsto 6,\quad C3 \mapsto 4.
+\]
+Clue yêu cầu:
+\[
+\#_{\text{CRIMINAL}}(R) = 1.
+\]
+
+Theo ADR-005, clue \texttt{EXACTLY} với tham số $(k, R)$ được mã hoá bằng
+conjunction của \texttt{AT\_LEAST} và \texttt{AT\_MOST}, cũng với tham số
+$(k, R)$. Encoding này là trực
+tiếp, không dùng biến phụ; biến phụ chỉ xuất hiện nếu chọn sequential counter,
+và ADR-005 đã loại phương án đó.
+
+\emph{AT\_LEAST}$(1, R)$: với $n = 3$, $k = 1$, cần subset kích thước
+$n - k + 1 = 3$:
+\[
+(x_9 \lor x_6 \lor x_4).
+\]
+Mệnh đề này cấm cả ba ô đều innocent, tức cấm trường hợp số criminal nhỏ hơn 1.
+
+\emph{AT\_MOST}$(1, R)$: với $k = 1$, cần subset kích thước $k + 1 = 2$:
+\[
+(\neg x_9 \lor \neg x_6),\quad
+(\neg x_9 \lor \neg x_4),\quad
+(\neg x_6 \lor \neg x_4).
+\]
+Ba mệnh đề này cấm mọi cặp criminal, tức cấm trường hợp số criminal lớn hơn 1.
+
+Ghép hai phần, \texttt{EXACTLY}$(1, R)$ sinh bốn mệnh đề:
+\[
+(9,\ 6,\ 4),\quad
+(-9,\ -6),\quad
+(-9,\ -4),\quad
+(-6,\ -4).
+\]
+Không có biến phụ nào được thêm; toàn bộ encoding chỉ dùng các biến gốc
+$4, 6, 9$.
+
+\paragraph{Tóm tắt.}
+Clue nhị phân \texttt{SAME}$(B2, B3)$ sinh hai mệnh đề tương đương hai chiều của
+bằng nhau. Clue đếm \texttt{EXACTLY}$(1, \{A3,B3,C3\})$ sinh một mệnh đề
+at-least và ba mệnh đề at-most, theo đúng ADR-005. Cả hai đều không sinh biến
+phụ, và mọi chỉ số biến trong ví dụ đều là chỉ số thật của ánh xạ trên.
