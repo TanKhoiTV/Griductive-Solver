@@ -1,0 +1,89 @@
+{
+  "id": "witness_compound",
+  "name": "Witness: compound clue",
+  "n": 3,
+  "face_up": ["B1"],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "NameA1",
+      "profession": "Job",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {"type": "row", "index": 1}
+      }
+    },
+    {
+      "id": "B1",
+      "name": "NameB1",
+      "profession": "Job",
+      "status": "criminal",
+      "clue": {
+        "type": "compound",
+        "guard": {"type": "cells", "cells": ["A1"]},
+        "body": {"type": "row", "index": 1},
+        "if_criminal": {"type": "at_least", "k": 2},
+        "if_innocent": {"type": "exactly", "k": 0}
+      }
+    },
+    {
+      "id": "C1",
+      "name": "NameC1",
+      "profession": "Job",
+      "status": "innocent",
+      "clue": {"type": "same", "a": "C1", "b": "A3"}
+    },
+    {
+      "id": "A2",
+      "name": "NameA2",
+      "profession": "Job",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {"type": "row", "index": 2}
+      }
+    },
+    {
+      "id": "B2",
+      "name": "NameB2",
+      "profession": "Job",
+      "status": "innocent",
+      "clue": {"type": "different", "a": "B2", "b": "A2"}
+    },
+    {
+      "id": "C2",
+      "name": "NameC2",
+      "profession": "Job",
+      "status": "innocent",
+      "clue": {"type": "same", "a": "C2", "b": "B2"}
+    },
+    {
+      "id": "A3",
+      "name": "NameA3",
+      "profession": "Job",
+      "status": "innocent",
+      "clue": {"type": "same", "a": "A3", "b": "B3"}
+    },
+    {
+      "id": "B3",
+      "name": "NameB3",
+      "profession": "Job",
+      "status": "innocent",
+      "clue": {"type": "different", "a": "B3", "b": "C3"}
+    },
+    {
+      "id": "C3",
+      "name": "NameC3",
+      "profession": "Job",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 1,
+        "region": {"type": "column", "letter": "C"}
+      }
+    }
+  ]
+}
