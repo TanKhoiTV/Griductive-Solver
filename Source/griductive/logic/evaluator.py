@@ -1,4 +1,4 @@
-"""Direct semantic evaluators for the six core clue templates (issue #17)."""
+"""Direct semantic evaluators for the clue templates (issue #17, ADR-004)."""
 
 from __future__ import annotations
 
@@ -85,6 +85,39 @@ def _eval_count_compare(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
     return left_count == right_count
 
 
+def _counting_branch(clue: Clue, field: str) -> tuple[str, int]:
+    branch = clue.payload.get(field)
+    if not isinstance(branch, Mapping):
+        raise ValueError(f"compound requires a {field!r} branch mapping in the clue payload")
+    kind = branch.get("type")
+    if kind not in ("exactly", "at_least", "at_most"):
+        raise ValueError(
+            f"compound {field!r} must be a counting clue, got {kind!r}"
+        )
+    k = branch.get("k")
+    if isinstance(k, bool) or not isinstance(k, int):
+        raise ValueError(f"compound {field!r} requires an integer k")
+    return kind, k
+
+
+def _eval_compound(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
+    guard_cells = _resolved_cells(clue, "guard")
+    if len(guard_cells) != 1:
+        raise ValueError(f"COMPOUND requires exactly one guard cell, got {len(guard_cells)}")
+    body_cells = _resolved_cells(clue, "body")
+    guard_status = _status(assignment, guard_cells[0])
+    field = "if_criminal" if guard_status == "criminal" else "if_innocent"
+    kind, k = _counting_branch(clue, field)
+    validate_k(k, len(body_cells))
+    body_count = sum(_status(assignment, cell) == "criminal" for cell in body_cells)
+
+    if kind == "exactly":
+        return body_count == k
+    if kind == "at_least":
+        return body_count >= k
+    return body_count <= k
+
+
 EVALUATORS: dict[str, ClueEvaluator] = {
     "fact": _eval_fact,
     "same": _eval_same,
@@ -93,6 +126,7 @@ EVALUATORS: dict[str, ClueEvaluator] = {
     "at_least": _eval_at_least,
     "at_most": _eval_at_most,
     "count_compare": _eval_count_compare,
+    "compound": _eval_compound,
 }
 
 
