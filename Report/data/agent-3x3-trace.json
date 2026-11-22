@@ -1,0 +1,620 @@
+{
+  "puzzle_id": "bench_3x3_01",
+  "source_sha256": {
+    "Source/griductive/core/puzzles/bench_3x3_01.json": "244bbb6cad9fb34510db5105f084c1ec21e1ef4f98f5afd2ff61c3d8a4805d9b",
+    "tools/export_agent_report_trace.py": "49483a5e5597c5215b93ad3e197ea0c25f18c16f83df87d67669f166e1ca3c1e",
+    "Source/griductive/core/contracts.py": "26fc5162924e083241a03b87892e63e9c0dad8b3b3f3713d7ab16d048f8c6445",
+    "Source/griductive/core/engine.py": "2b718c5e321d9216ba114c27f545fa8e38ba2ec9657e00b50d1cd2050d430b17",
+    "Source/griductive/core/loader.py": "d51fe7197b686f1aa0b6f19275a0e5d37627e1b5e95dbde32ba07f5128596e07",
+    "Source/griductive/core/puzzle.py": "4de2c0e1eaf53c1adeaf3f3bdfe6bcfae02714500cf12b6b53b4581444c6e843",
+    "Source/griductive/logic/agent.py": "18559bdfec7e503981e4c36fe235acc80bd271b14c2f3d6cffa6a75d9a483d85",
+    "Source/griductive/logic/binary.py": "105e70bbb796d8fa35de330953d9451f0e47a57a9175ad90a96d4578e292493f",
+    "Source/griductive/logic/counting.py": "d8f4b8c050a0c4dd29054dd398d3a823a217078caaf7a896f0eb351558857c57",
+    "Source/griductive/logic/dpll.py": "52bfe0c6aadf60f66adc1b7d217a6332f9ebcdea2b92f2efddf6fdbd2c8f5cb3",
+    "Source/griductive/logic/trace.py": "43cbb228a5c898c90d68dd32d4ad3909ef8f8b564c20d1da8d54320a4d6d28cf",
+    "Source/griductive/logic/uniqueness.py": "4c63f9759d42b1ac1d843729eb197db912664e190ddf27727692a82a27f9e428",
+    "Source/griductive/logic/varmap.py": "c3c80c5f556a982f6d3de03ed95c358ed67b4bc82b7123c1cd57f0a57cad963b"
+  },
+  "initial_proved": [
+    [
+      "A3",
+      "innocent"
+    ],
+    [
+      "B3",
+      "criminal"
+    ]
+  ],
+  "initial_clue_ids": [
+    "A3",
+    "B3"
+  ],
+  "initial_clause_count": 6,
+  "primary_map": {
+    "C2": 1,
+    "A2": 2,
+    "C1": 3,
+    "C3": 4,
+    "B2": 5,
+    "B3": 6,
+    "A1": 7,
+    "B1": 8,
+    "A3": 9
+  },
+  "solve_outcome": "solved",
+  "steps": [
+    {
+      "step": 1,
+      "active_clue_ids": [
+        "A3",
+        "B3"
+      ],
+      "sat_queries": [
+        {
+          "cell": "A1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "A1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "B1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "B1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "A2",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "A2",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "B2",
+          "assumed": "innocent",
+          "result": "UNSAT"
+        },
+        {
+          "cell": "B2",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C2",
+          "assumed": "innocent",
+          "result": "UNSAT"
+        },
+        {
+          "cell": "C2",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C3",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C3",
+          "assumed": "criminal",
+          "result": "SAT"
+        }
+      ],
+      "verdict": {
+        "cell": "B2",
+        "status": "criminal"
+      },
+      "newly_revealed_clue": {
+        "id": "B2",
+        "kind": "exactly",
+        "region_cells": [
+          "A2",
+          "A3",
+          "B3"
+        ],
+        "status": null,
+        "k": 2,
+        "payload": {}
+      },
+      "kb_counts": {
+        "primary_vars": 9,
+        "aux_vars": 0,
+        "clause_count": 6
+      }
+    },
+    {
+      "step": 2,
+      "active_clue_ids": [
+        "A3",
+        "B3",
+        "B2"
+      ],
+      "sat_queries": [
+        {
+          "cell": "A1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "A1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "B1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "B1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "A2",
+          "assumed": "innocent",
+          "result": "UNSAT"
+        },
+        {
+          "cell": "A2",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C2",
+          "assumed": "innocent",
+          "result": "UNSAT"
+        },
+        {
+          "cell": "C2",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C3",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C3",
+          "assumed": "criminal",
+          "result": "SAT"
+        }
+      ],
+      "verdict": {
+        "cell": "A2",
+        "status": "criminal"
+      },
+      "newly_revealed_clue": {
+        "id": "A2",
+        "kind": "exactly",
+        "region_cells": [
+          "A1",
+          "A2",
+          "B2",
+          "A3"
+        ],
+        "status": null,
+        "k": 3,
+        "payload": {}
+      },
+      "kb_counts": {
+        "primary_vars": 9,
+        "aux_vars": 0,
+        "clause_count": 11
+      }
+    },
+    {
+      "step": 3,
+      "active_clue_ids": [
+        "A3",
+        "B3",
+        "B2",
+        "A2"
+      ],
+      "sat_queries": [
+        {
+          "cell": "A1",
+          "assumed": "innocent",
+          "result": "UNSAT"
+        },
+        {
+          "cell": "A1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "B1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "B1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C2",
+          "assumed": "innocent",
+          "result": "UNSAT"
+        },
+        {
+          "cell": "C2",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C3",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C3",
+          "assumed": "criminal",
+          "result": "SAT"
+        }
+      ],
+      "verdict": {
+        "cell": "A1",
+        "status": "criminal"
+      },
+      "newly_revealed_clue": {
+        "id": "A1",
+        "kind": "at_most",
+        "region_cells": [
+          "A1",
+          "B1",
+          "C1"
+        ],
+        "status": null,
+        "k": 2,
+        "payload": {}
+      },
+      "kb_counts": {
+        "primary_vars": 9,
+        "aux_vars": 0,
+        "clause_count": 19
+      }
+    },
+    {
+      "step": 4,
+      "active_clue_ids": [
+        "A3",
+        "B3",
+        "B2",
+        "A2",
+        "A1"
+      ],
+      "sat_queries": [
+        {
+          "cell": "B1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "B1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C2",
+          "assumed": "innocent",
+          "result": "UNSAT"
+        },
+        {
+          "cell": "C2",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C3",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C3",
+          "assumed": "criminal",
+          "result": "SAT"
+        }
+      ],
+      "verdict": {
+        "cell": "C2",
+        "status": "criminal"
+      },
+      "newly_revealed_clue": {
+        "id": "C2",
+        "kind": "exactly",
+        "region_cells": [
+          "A3",
+          "B3",
+          "C3"
+        ],
+        "status": null,
+        "k": 1,
+        "payload": {}
+      },
+      "kb_counts": {
+        "primary_vars": 9,
+        "aux_vars": 0,
+        "clause_count": 21
+      }
+    },
+    {
+      "step": 5,
+      "active_clue_ids": [
+        "A3",
+        "B3",
+        "B2",
+        "A2",
+        "A1",
+        "C2"
+      ],
+      "sat_queries": [
+        {
+          "cell": "B1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "B1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C3",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C3",
+          "assumed": "criminal",
+          "result": "UNSAT"
+        }
+      ],
+      "verdict": {
+        "cell": "C3",
+        "status": "innocent"
+      },
+      "newly_revealed_clue": {
+        "id": "C3",
+        "kind": "exactly",
+        "region_cells": [
+          "B1",
+          "B2",
+          "C2",
+          "B3"
+        ],
+        "status": null,
+        "k": 4,
+        "payload": {}
+      },
+      "kb_counts": {
+        "primary_vars": 9,
+        "aux_vars": 0,
+        "clause_count": 26
+      }
+    },
+    {
+      "step": 6,
+      "active_clue_ids": [
+        "A3",
+        "B3",
+        "B2",
+        "A2",
+        "A1",
+        "C2",
+        "C3"
+      ],
+      "sat_queries": [
+        {
+          "cell": "B1",
+          "assumed": "innocent",
+          "result": "UNSAT"
+        },
+        {
+          "cell": "B1",
+          "assumed": "criminal",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "criminal",
+          "result": "UNSAT"
+        }
+      ],
+      "verdict": {
+        "cell": "B1",
+        "status": "criminal"
+      },
+      "newly_revealed_clue": {
+        "id": "B1",
+        "kind": "exactly",
+        "region_cells": [
+          "A1",
+          "B1",
+          "C1"
+        ],
+        "status": null,
+        "k": 2,
+        "payload": {}
+      },
+      "kb_counts": {
+        "primary_vars": 9,
+        "aux_vars": 0,
+        "clause_count": 31
+      }
+    },
+    {
+      "step": 7,
+      "active_clue_ids": [
+        "A3",
+        "B3",
+        "B2",
+        "A2",
+        "A1",
+        "C2",
+        "C3",
+        "B1"
+      ],
+      "sat_queries": [
+        {
+          "cell": "C1",
+          "assumed": "innocent",
+          "result": "SAT"
+        },
+        {
+          "cell": "C1",
+          "assumed": "criminal",
+          "result": "UNSAT"
+        }
+      ],
+      "verdict": {
+        "cell": "C1",
+        "status": "innocent"
+      },
+      "newly_revealed_clue": {
+        "id": "C1",
+        "kind": "exactly",
+        "region_cells": [
+          "B1",
+          "B2",
+          "B3"
+        ],
+        "status": null,
+        "k": 3,
+        "payload": {}
+      },
+      "kb_counts": {
+        "primary_vars": 9,
+        "aux_vars": 0,
+        "clause_count": 36
+      }
+    }
+  ],
+  "final_proved": [
+    [
+      "A3",
+      "innocent"
+    ],
+    [
+      "B3",
+      "criminal"
+    ],
+    [
+      "B2",
+      "criminal"
+    ],
+    [
+      "A2",
+      "criminal"
+    ],
+    [
+      "A1",
+      "criminal"
+    ],
+    [
+      "C2",
+      "criminal"
+    ],
+    [
+      "C3",
+      "innocent"
+    ],
+    [
+      "B1",
+      "criminal"
+    ],
+    [
+      "C1",
+      "innocent"
+    ]
+  ],
+  "final_clause_count": 40,
+  "uniqueness": {
+    "result": "UNIQUE",
+    "primary_vars": 9,
+    "aux_vars": 0,
+    "clause_count": 33,
+    "sat_results": [
+      "SAT",
+      "UNSAT"
+    ],
+    "blocking_clause": [
+      -1,
+      -2,
+      3,
+      4,
+      -5,
+      -6,
+      -7,
+      -8,
+      9
+    ]
+  }
+}
