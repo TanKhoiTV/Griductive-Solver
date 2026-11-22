@@ -117,7 +117,7 @@ class _InstrumentedSolver:
         variable_order: VariableOrder = "lowest_index",
         deadline: float | None = None,
     ) -> None:
-        self._variable_order = variable_order
+        self._variable_order: VariableOrder = variable_order
         self._deadline = deadline
         self.sat_calls = 0
         self.decisions = 0
