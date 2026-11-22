@@ -19,18 +19,21 @@ its owner changes it, in the issue that owns it, not in passing.
 pytest -q
 ruff check .
 python tools/verify_submission.py .     # once issue #5 lands
+pyright Source                           # issue #93; locally: pip install pyright==1.1.414
 ```
 
-CI runs the same three on Python 3.11 and 3.12, for every PR. **There is no branch protection on this
-plan**, so a red run does not block the merge button. Check it before you merge; that is the whole
-guarantee.
+CI runs the same four on every PR: the first three on Python 3.11 and 3.12, the type check
+(`pyright Source`, pinned) once. **There is no branch protection on this plan**, so a red run does
+not block the merge button. Check it before you merge; that is the whole guarantee.
 
 ## Layout
 
 `Source/` is the single import root and `pytest.ini` is the one place that puts it on `sys.path`. Do
 not add a `conftest.py` that does it again, and do not touch `sys.path` from a module.
-`pyrightconfig.json` repeats the same root for the type checker, which cannot read `pytest.ini`; it
-is editor-side only and is not part of CI.
+`pyrightconfig.json` repeats the same root for the type checker, which cannot read `pytest.ini`; the
+CI type check (issue #93) runs over `Source/` with that config. `tests/` and `tools/` are inside
+the config's editor-side include but are not gated yet (77 pre-existing errors); tighten in a
+follow-up if wanted.
 
 Import direction is one way: `core` ← `logic` ← `bench` ← `gui`. Where code sits is part of the
 contract, and the test suite in `#2` asserts it.
