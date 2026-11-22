@@ -1,0 +1,83 @@
+% ---------------------------------------------------------------------------
+% References and the GenAI appendix (issue #36).
+%
+% This fragment is meant to be input under the main document's section 9,
+% "Tai lieu tham khao & Phu luc (References & appendix)". It deliberately uses
+% \subsection, not \section, so #27 can assemble the final report without a
+% duplicate heading.
+% ---------------------------------------------------------------------------
+\subsection{Tài liệu tham khảo}
+\label{sec:references-list}
+
+\begin{enumerate}[leftmargin=*, before=\raggedright]
+  \item Knotwise Games. \emph{Griductive}. Thiết kế bởi Shawn Liu.
+    \url{https://knotwise.games/games/griductive}. Truy cập 2026-11-07.
+  \item Knotwise Games. \emph{Griductive: How to Play}.
+    \url{https://knotwise.games/games/griductive/how-to-play}. Truy cập 2026-11-07.
+  \item CSC14003. \emph{AI -- Project 2}. Đề bài môn Cơ sở Trí tuệ nhân tạo,
+    Khoa Công nghệ Thông tin, Trường Đại học Khoa học Tự nhiên, 2026.
+  \item M. Davis, G. Logemann, and D. Loveland. A Machine Program for
+    Theorem-Proving. \emph{Communications of the ACM}, 5(7):394--397, 1962.
+    \url{https://doi.org/10.1145/368273.368557}.
+  \item S. Russell and P. Norvig. \emph{Artificial Intelligence: A Modern
+    Approach}. 4th edition. Pearson, 2020.
+  \item A. Biere, M. Heule, H. van Maaren, and T. Walsh (editors).
+    \emph{Handbook of Satisfiability}. 2nd edition. IOS Press, 2021.
+  \item Nhóm Griductive Solver. \emph{Griductive Solver: source code and tests}.
+    \url{https://github.com/TanKhoiTV/Griductive-Solver}.
+  \item Nhóm Griductive Solver. \emph{CREDITS.md -- puzzle provenance}.
+    \url{https://github.com/TanKhoiTV/Griductive-Solver/blob/main/CREDITS.md}.
+\end{enumerate}
+
+\paragraph{Nguồn gốc puzzle.}
+Báo cáo không chép lại bảng provenance ở đây; \texttt{CREDITS.md} là nguồn chuẩn
+cho mọi puzzle đã commit. Bảng đó ghi bộ benchmark 3x3, 4x4 và 5x5 do Role D
+tạo, với ngày kiểm tra 2026-11-20. Tài khoản tác giả và từng dòng provenance nằm
+trong \texttt{CREDITS.md}. Một puzzle chỉ được commit sau khi loader đọc được,
+agent giải được và uniqueness check trả về duy nhất.
+
+\subsection{Phụ lục: sử dụng Generative AI}
+\label{sec:genai-appendix}
+
+\paragraph{Phạm vi.}
+Mỗi thành viên dùng agent Generative AI riêng trong quá trình làm dự án. Để phụ
+lục phản ánh đúng việc sử dụng thật, mỗi người giữ một nhật ký prompt riêng trong
+\texttt{docs/genai-prompts/}. Nhật ký được cập nhật ngay khi dùng agent, không
+được dựng lại từ trí nhớ vào tuần cuối.
+
+\paragraph{Nguyên tắc ghi nhận.}
+Mỗi entry ghi ngày, issue/PR, công cụ và model nếu biết, mục đích, file bị tác
+động, cách kiểm chứng, prompt nguyên văn, và phần output được giữ, sửa hoặc loại.
+Prompt được chép nguyên văn, không tóm tắt và không dịch. Nếu prompt chứa secret
+hoặc token, chỉ phần đó được redact và entry phải nói rõ đã redact. Prompt không
+thay thế kiểm chứng: mọi thay đổi code vẫn phải qua \texttt{pytest},
+\texttt{ruff} và các kiểm tra tương ứng.
+
+\paragraph{Nhật ký theo thành viên.}
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Thành viên & Mã số & Nhật ký prompt \\
+\midrule
+Trần Văn Tân Khôi & 24120010 & \texttt{docs/genai-prompts/24120010.md} \\
+Nguyễn Đức Duy Tân & 24120135 & \texttt{docs/genai-prompts/24120135.md} \\
+Lê Văn Thành Đạt & 24120036 & \texttt{docs/genai-prompts/24120036.md} \\
+Lê Thành Đạt & 24120035 & \texttt{docs/genai-prompts/24120035.md} \\
+Vương Hữu Khang & 24120070 & \texttt{docs/genai-prompts/24120070.md} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Prompt nguyên văn.}
+Trước khi nộp, các prompt thật trong năm nhật ký trên được chép nguyên văn vào
+phần này, nhóm theo thành viên và task. Không dùng bản tóm tắt thay cho prompt.
+
+% TODO(#36): when the logs are complete, replace this comment with verbatim
+% blocks copied from docs/genai-prompts/*.md. Keep the prompt text exact.
+%
+% Suggested shape:
+%
+% \paragraph{24120010 -- <task>.}
+% \begin{verbatim}
+% <exact prompt>
+% \end{verbatim}
