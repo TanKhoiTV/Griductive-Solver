@@ -1,0 +1,40 @@
+% ---------------------------------------------------------------------------
+% CNF derivation for the count-comparison extension (issue #40, ADR-004/ADR-010).
+% ---------------------------------------------------------------------------
+\subsection{Dẫn xuất CNF cho clue so sánh số lượng (count comparison)}
+\label{sec:cnf-count-compare}
+
+Clue \texttt{count\_compare} yêu cầu:
+\[
+\sum_{c \in A} x_c = \sum_{c \in B} x_c,
+\qquad x_c = 1 \iff c \text{ là CRIMINAL}.
+\]
+
+Nếu $A$ và $B$ giao nhau tại $I = A \cap B$, thì các ô chung triệt tiêu:
+\[
+\sum_{A} x_c = \sum_{B} x_c
+\iff
+\sum_{A \setminus I} x_c = \sum_{B \setminus I} x_c.
+\]
+Bộ encoder thực hiện phép huỷ này trước khi sinh mệnh đề, nên hai miền còn lại là rời nhau.
+
+Với hai miền rời $X$, $Y$, đẳng thức được tách thành hai bất đẳng thức:
+\[
+\sum_{X} x \le \sum_{Y} y
+\quad\text{và}\quad
+\sum_{Y} y \le \sum_{X} x.
+\]
+
+Bất đẳng thức $\sum_{X} x \le \sum_{Y} y$ được mã hoá trực tiếp, không dùng biến phụ:
+với mọi $X' \subseteq X$, $Y' \subseteq Y$ sao cho $|X'| + |Y'| > |Y|$,
+sinh một mệnh đề
+\[
+\left(\bigvee_{x \in X'} \neg x\right) \lor \left(\bigvee_{y \in Y'} y\right).
+\]
+Mệnh đề này cấm trường hợp $X'$ toàn đúng và $Y'$ toàn sai, tức cấm mọi phép gán có
+$\sum_X x > \sum_Y y$. Đẳng thức là hợp của hai chiều, nên không có biến phụ nào được thêm.
+
+\paragraph{Ví dụ witness.}
+Ví dụ \texttt{count(row 1) = count(column B)} trên lưới $3 \times 3$ có
+$A = \{A1,B1,C1\}$, $B = \{B1,B2,B3\}$, $I = \{B1\}$. Sau khi huỷ giao,
+miền còn lại là $\{A1,C1\}$ và $\{B2,B3\}$; encoder chỉ sinh mệnh đề cho hai miền này.

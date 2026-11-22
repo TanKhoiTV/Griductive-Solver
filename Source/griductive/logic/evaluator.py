@@ -69,6 +69,22 @@ def _eval_at_most(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
     return _criminal_count(clue, assignment) <= clue.k
 
 
+def _resolved_cells(clue: Clue, field: str) -> tuple[Cell, ...]:
+    for key in (f"{field}_cells", field):
+        value = clue.payload.get(key)
+        if isinstance(value, (list, tuple)) and all(isinstance(item, str) for item in value):
+            return tuple(value)
+    raise ValueError(f"count comparison requires resolved {field}_cells in the clue payload")
+
+
+def _eval_count_compare(clue: Clue, assignment: Mapping[Cell, Status]) -> bool:
+    left_cells = _resolved_cells(clue, "left")
+    right_cells = _resolved_cells(clue, "right")
+    left_count = sum(_status(assignment, cell) == "criminal" for cell in left_cells)
+    right_count = sum(_status(assignment, cell) == "criminal" for cell in right_cells)
+    return left_count == right_count
+
+
 EVALUATORS: dict[str, ClueEvaluator] = {
     "fact": _eval_fact,
     "same": _eval_same,
@@ -76,6 +92,7 @@ EVALUATORS: dict[str, ClueEvaluator] = {
     "exactly": _eval_exactly,
     "at_least": _eval_at_least,
     "at_most": _eval_at_most,
+    "count_compare": _eval_count_compare,
 }
 
 
