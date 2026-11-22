@@ -35,6 +35,9 @@ on import order. Registration must therefore live in `core`.
   loader owns. Loading a puzzle never imports `logic`.
 - A registration names the extension kind, validates its non-region fields, and
   declares which fields are regions.
+- A registration may also provide a post-resolution validator. The loader calls
+  it after resolving every declared region, so an extension can check invariants
+  such as a one-cell guard or `k <= |body|`.
 - The loader resolves every declared region field once, using ADR-003's four
   region spellings and its error keys.
 - For each declared region field `name`, the loader adds a resolved cell tuple
@@ -120,7 +123,9 @@ encoder subtracts the intersection before building clauses (issue #40), while
   not change; consumers that only display raw fields are unaffected.
 - Issue #40 adds the `count_compare` registration, the `left_cells` /
   `right_cells` payload, and loader tests for overlapping and disjoint regions.
-  Issue #41 reuses the same hook.
+  Issue #41 reuses the same hook with the `compound` registration, whose
+  `guard` and `body` regions resolve to `guard_cells` and `body_cells`; the guard
+  must resolve to exactly one cell.
 - The GUI still reads only `Clue.region_cells`, so Boundary 4 is unchanged.
 - A malformed extension region is a `PuzzleError` keyed to the extension's field,
   just like a core clue's `region`.

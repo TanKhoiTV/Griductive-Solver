@@ -402,6 +402,132 @@ def test_count_compare_requires_both_regions() -> None:
     assert caught.value.key == "right"
 
 
+def test_compound_resolves_guard_and_body() -> None:
+    puzzle = load(cells=cells(B2={"clue": {
+        "type": "compound",
+        "guard": {"type": "cells", "cells": ["A1"]},
+        "body": {"type": "row", "index": 1},
+        "if_criminal": {"type": "at_least", "k": 1},
+        "if_innocent": {"type": "exactly", "k": 0},
+    }}))
+
+    clue = puzzle._hidden_clues["B2"]
+    assert clue.kind == "compound"
+    assert clue.region_cells == ("A1", "B1")
+    assert clue.payload["guard_cells"] == ("A1",)
+    assert clue.payload["body_cells"] == ("A1", "B1")
+    assert clue.payload["if_criminal"] == {"type": "at_least", "k": 1}
+    assert clue.payload["if_innocent"] == {"type": "exactly", "k": 0}
+
+
+def test_compound_region_cells_is_the_union_of_guard_and_body() -> None:
+    puzzle = load(cells=cells(B2={"clue": {
+        "type": "compound",
+        "guard": {"type": "cells", "cells": ["B2"]},
+        "body": {"type": "row", "index": 1},
+        "if_criminal": {"type": "at_most", "k": 1},
+        "if_innocent": {"type": "at_least", "k": 0},
+    }}))
+
+    clue = puzzle._hidden_clues["B2"]
+    assert clue.region_cells == ("A1", "B1", "B2")
+    assert clue.payload["guard_cells"] == ("B2",)
+    assert clue.payload["body_cells"] == ("A1", "B1")
+
+
+def test_compound_requires_both_branches() -> None:
+    with pytest.raises(PuzzleError) as caught:
+        load(cells=cells(B2={"clue": {
+            "type": "compound",
+            "guard": {"type": "cells", "cells": ["A1"]},
+            "body": {"type": "row", "index": 1},
+            "if_criminal": {"type": "at_least", "k": 1},
+        }}))
+
+    assert caught.value.key == "if_innocent"
+
+
+def test_compound_rejects_a_non_counting_branch() -> None:
+    with pytest.raises(PuzzleError) as caught:
+        load(cells=cells(B2={"clue": {
+            "type": "compound",
+            "guard": {"type": "cells", "cells": ["A1"]},
+            "body": {"type": "row", "index": 1},
+            "if_criminal": {"type": "same", "k": 1},
+            "if_innocent": {"type": "exactly", "k": 0},
+        }}))
+
+    assert caught.value.key == "if_criminal.type"
+    assert "at_least" in caught.value.message
+
+
+def test_compound_rejects_a_multi_cell_guard() -> None:
+    with pytest.raises(PuzzleError) as caught:
+        load(cells=cells(B2={"clue": {
+            "type": "compound",
+            "guard": {"type": "cells", "cells": ["A1", "B1"]},
+            "body": {"type": "row", "index": 1},
+            "if_criminal": {"type": "at_least", "k": 1},
+            "if_innocent": {"type": "exactly", "k": 0},
+        }}))
+
+    assert caught.value.key == "guard"
+    assert "exactly one guard cell" in caught.value.message
+
+
+def test_compound_rejects_a_branch_k_outside_the_body() -> None:
+    with pytest.raises(PuzzleError) as caught:
+        load(cells=cells(B2={"clue": {
+            "type": "compound",
+            "guard": {"type": "cells", "cells": ["A1"]},
+            "body": {"type": "row", "index": 1},
+            "if_criminal": {"type": "at_least", "k": 3},
+            "if_innocent": {"type": "exactly", "k": 0},
+        }}))
+
+    assert caught.value.key == "if_criminal.k"
+    assert "expected 0..2" in caught.value.message
+
+
+def test_compound_rejects_a_branch_with_its_own_region() -> None:
+    with pytest.raises(PuzzleError) as caught:
+        load(cells=cells(B2={"clue": {
+            "type": "compound",
+            "guard": {"type": "cells", "cells": ["A1"]},
+            "body": {"type": "row", "index": 1},
+            "if_criminal": {
+                "type": "at_least",
+                "k": 1,
+                "region": {"type": "row", "index": 1},
+            },
+            "if_innocent": {"type": "exactly", "k": 0},
+        }}))
+
+    assert caught.value.key == "if_criminal.region"
+    assert "branches carry only type and k" in caught.value.message
+
+
+@pytest.mark.parametrize(
+    ("branch", "key"),
+    [
+        ({"k": 1}, "if_criminal.type"),
+        ({"type": "at_least"}, "if_criminal.k"),
+    ],
+    ids=["missing type", "missing k"],
+)
+def test_compound_branch_requires_type_and_k(branch, key) -> None:
+    with pytest.raises(PuzzleError) as caught:
+        load(cells=cells(B2={"clue": {
+            "type": "compound",
+            "guard": {"type": "cells", "cells": ["A1"]},
+            "body": {"type": "row", "index": 1},
+            "if_criminal": branch,
+            "if_innocent": {"type": "exactly", "k": 0},
+        }}))
+
+    assert caught.value.key == key
+
+
 # -- shape defects are caught at parse time --------------------------------------------------
 
 
