@@ -133,9 +133,116 @@ def test_count_compare_counts_criminal_status():
     assert evaluate_clue(clue, assignment) is True
 
 
+def test_compound_selects_the_criminal_branch():
+    assignment: dict[Cell, Status] = {
+        "A1": "criminal", "B1": "criminal", "C1": "innocent"
+    }
+    clue = Clue(
+        id="A1",
+        kind="compound",
+        region_cells=("A1", "B1", "C1"),
+        payload={
+            "guard_cells": ("A1",),
+            "body_cells": ("A1", "B1", "C1"),
+            "if_criminal": {"type": "at_least", "k": 2},
+            "if_innocent": {"type": "exactly", "k": 0},
+        },
+    )
+    assert evaluate_clue(clue, assignment) is True
+
+
+def test_compound_selects_the_innocent_branch():
+    assignment: dict[Cell, Status] = {
+        "A1": "innocent", "B1": "criminal", "C1": "innocent"
+    }
+    clue = Clue(
+        id="A1",
+        kind="compound",
+        region_cells=("A1", "B1", "C1"),
+        payload={
+            "guard_cells": ("A1",),
+            "body_cells": ("A1", "B1", "C1"),
+            "if_criminal": {"type": "at_least", "k": 2},
+            "if_innocent": {"type": "exactly", "k": 0},
+        },
+    )
+    assert evaluate_clue(clue, assignment) is False
+
+
+def test_compound_innocent_branch_can_be_satisfied():
+    assignment: dict[Cell, Status] = {
+        "A1": "innocent", "B1": "innocent", "C1": "innocent"
+    }
+    clue = Clue(
+        id="A1",
+        kind="compound",
+        region_cells=("A1", "B1", "C1"),
+        payload={
+            "guard_cells": ("A1",),
+            "body_cells": ("A1", "B1", "C1"),
+            "if_criminal": {"type": "at_least", "k": 2},
+            "if_innocent": {"type": "exactly", "k": 0},
+        },
+    )
+    assert evaluate_clue(clue, assignment) is True
+
+
+def test_compound_supports_at_most_branch():
+    assignment: dict[Cell, Status] = {
+        "A1": "criminal", "B1": "criminal", "C1": "innocent"
+    }
+    clue = Clue(
+        id="A1",
+        kind="compound",
+        region_cells=("A1", "B1", "C1"),
+        payload={
+            "guard_cells": ("A1",),
+            "body_cells": ("A1", "B1", "C1"),
+            "if_criminal": {"type": "at_most", "k": 1},
+            "if_innocent": {"type": "exactly", "k": 0},
+        },
+    )
+    assert evaluate_clue(clue, assignment) is False
+
+
+def test_compound_requires_a_single_guard_cell():
+    assignment: dict[Cell, Status] = {"A1": "criminal", "B1": "innocent"}
+    clue = Clue(
+        id="A1",
+        kind="compound",
+        region_cells=("A1", "B1"),
+        payload={
+            "guard_cells": ("A1", "B1"),
+            "body_cells": ("A1", "B1"),
+            "if_criminal": {"type": "at_least", "k": 1},
+            "if_innocent": {"type": "exactly", "k": 0},
+        },
+    )
+    with pytest.raises(ValueError):
+        evaluate_clue(clue, assignment)
+
+
+def test_compound_rejects_a_non_counting_branch():
+    assignment: dict[Cell, Status] = {"A1": "criminal", "B1": "innocent"}
+    clue = Clue(
+        id="A1",
+        kind="compound",
+        region_cells=("A1", "B1"),
+        payload={
+            "guard_cells": ("A1",),
+            "body_cells": ("A1", "B1"),
+            "if_criminal": {"type": "same", "k": 1},
+            "if_innocent": {"type": "exactly", "k": 0},
+        },
+    )
+    with pytest.raises(ValueError):
+        evaluate_clue(clue, assignment)
+
+
 def test_evaluator_is_table_driven():
     assert set(EVALUATORS) == {
-        "fact", "same", "different", "exactly", "at_least", "at_most", "count_compare"
+        "fact", "same", "different", "exactly", "at_least", "at_most",
+        "count_compare", "compound",
     }
 
 

@@ -64,6 +64,10 @@ class ExtensionRegistration:
     validate: Callable[[Mapping[str, object], str], None]
     #: Names of payload fields that hold ADR-003 region spellings.
     region_fields: tuple[str, ...] = ()
+    #: Validate invariants that need the resolved regions, after the loader resolves them.
+    validate_resolved: (
+        Callable[[Mapping[str, object], Mapping[str, tuple[Cell, ...]], str], None] | None
+    ) = None
 
 
 EXTENSIONS: dict[str, ExtensionRegistration] = {}
@@ -303,6 +307,7 @@ def _build_clue(
     registration.validate(raw, source)
     payload = {key: value for key, value in raw.items() if key != "type"}
     resolved_regions: list[tuple[Cell, ...]] = []
+    resolved_by_field: dict[str, tuple[Cell, ...]] = {}
     region_cells: tuple[Cell, ...] = ()
     for field in registration.region_fields:
         if field not in raw:
@@ -314,6 +319,9 @@ def _build_clue(
         )
         payload[f"{field}_cells"] = resolved
         resolved_regions.append(resolved)
+        resolved_by_field[field] = resolved
+    if registration.validate_resolved is not None:
+        registration.validate_resolved(raw, resolved_by_field, source)
     if resolved_regions:
         region_cells = tuple(
             sorted(
@@ -440,6 +448,85 @@ def _validate_count_compare(raw: Mapping[str, object], source: str) -> None:
 EXTENSIONS["count_compare"] = ExtensionRegistration(
     validate=_validate_count_compare,
     region_fields=("left", "right"),
+)
+
+
+COMPOUND_BRANCHES = ("if_criminal", "if_innocent")
+COMPOUND_BRANCH_KEYS = frozenset({"type", "k"})
+
+
+def _validate_compound(raw: Mapping[str, object], source: str) -> None:
+    """Validate the shape of a compound clue before its regions are resolved (ADR-004)."""
+    for field in ("guard", "body"):
+        if field not in raw:
+            raise PuzzleError(source, field, "missing key")
+        if not isinstance(raw[field], Mapping):
+            raise PuzzleError(
+                source, field, f"expected a region mapping, got {type(raw[field]).__name__}"
+            )
+
+    for field in COMPOUND_BRANCHES:
+        if field not in raw:
+            raise PuzzleError(source, field, "missing key")
+        branch = raw[field]
+        if not isinstance(branch, Mapping):
+            raise PuzzleError(
+                source, field, f"expected a branch mapping, got {type(branch).__name__}"
+            )
+        unexpected = set(branch) - COMPOUND_BRANCH_KEYS
+        if unexpected:
+            key = sorted(unexpected)[0]
+            raise PuzzleError(
+                source,
+                f"{field}.{key}",
+                "unexpected key in a compound branch; branches carry only type and k",
+            )
+        branch_type = branch.get("type")
+        if not isinstance(branch_type, str) or branch_type not in COUNTING_KINDS:
+            raise PuzzleError(
+                source,
+                f"{field}.type",
+                f"expected one of {sorted(COUNTING_KINDS)}, got {branch_type!r}",
+            )
+        branch_k = branch.get("k")
+        if not isinstance(branch_k, int) or isinstance(branch_k, bool):
+            raise PuzzleError(
+                source,
+                f"{field}.k",
+                f"expected an integer, got {type(branch_k).__name__}",
+            )
+
+
+def _validate_compound_resolved(
+    raw: Mapping[str, object],
+    regions: Mapping[str, tuple[Cell, ...]],
+    source: str,
+) -> None:
+    """Check the invariants that need the resolved guard and body regions."""
+    guard_cells = regions["guard"]
+    if len(guard_cells) != 1:
+        raise PuzzleError(
+            source, "guard", f"expected exactly one guard cell, got {len(guard_cells)}"
+        )
+
+    body_cells = regions["body"]
+    for field in COMPOUND_BRANCHES:
+        branch = raw[field]
+        assert isinstance(branch, Mapping)
+        branch_k = branch["k"]
+        assert isinstance(branch_k, int)
+        if not 0 <= branch_k <= len(body_cells):
+            raise PuzzleError(
+                source,
+                f"{field}.k",
+                f"expected 0..{len(body_cells)}, got {branch_k}",
+            )
+
+
+EXTENSIONS["compound"] = ExtensionRegistration(
+    validate=_validate_compound,
+    region_fields=("guard", "body"),
+    validate_resolved=_validate_compound_resolved,
 )
 
 

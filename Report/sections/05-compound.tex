@@ -1,0 +1,85 @@
+% ---------------------------------------------------------------------------
+% CNF derivation for the compound-clue extension (issue #41, ADR-004/ADR-010).
+% ---------------------------------------------------------------------------
+\subsection{Dẫn xuất CNF cho clue ghép có điều kiện (compound clue)}
+\label{sec:cnf-compound}
+
+Clue \texttt{compound} có một ô guard $g$ và một vùng body $R$ dùng chung cho cả hai
+nhánh. Mỗi nhánh là một ràng buộc số lượng (counting constraint) $C_1$ hoặc $C_2$:
+\[
+(g \rightarrow C_1) \land (\neg g \rightarrow C_2),
+\qquad x_c = 1 \iff c \text{ là CRIMINAL}.
+\]
+Clue vẫn đúng vô điều kiện; guard chỉ chọn nhánh nào đang có hiệu lực. Vì vậy
+\texttt{compound} không đưa bài toán vào lãnh địa truth-teller/liar.
+
+Ví dụ trong ADR-004, với guard $A1$ và body là hàng 1:
+\[
+\begin{aligned}
+x_{A1} \rightarrow{}&
+  \#_{\text{CRIMINAL}}(\{A1,B1,C1\}) \ge 2, \\
+\neg x_{A1} \rightarrow{}&
+  \#_{\text{CRIMINAL}}(\{A1,B1,C1\}) = 0.
+\end{aligned}
+\]
+Nếu $A1$ innocent thì hàng 1 phải có đúng 0 criminal; nếu $A1$ criminal thì hàng 1
+phải có ít nhất 2 criminal. Đây là dạng đúng của ADR-004: một guard literal, một
+consequent cho mỗi nhánh, không lồng clue và không dùng guard nhiều literal.
+
+\paragraph{Mã hoá CNF.}
+Theo ADR-005, mỗi counting constraint $C_i$ được mã hoá trực tiếp thành một hợp
+(conjunction) các mệnh đề:
+\[
+C_i = \bigwedge_j \left(\bigvee_{\ell \in L_j} \ell\right).
+\]
+Phép kéo theo phân phối qua conjunction:
+\[
+g \rightarrow C_1
+=
+\bigwedge_j \left(\neg g \lor \bigvee_{\ell \in L_j} \ell\right),
+\qquad
+\neg g \rightarrow C_2
+=
+\bigwedge_j \left(g \lor \bigvee_{\ell \in L_j} \ell\right).
+\]
+Nói cách khác, encoder chỉ thêm literal $\neg g$ vào từng mệnh đề của $C_1$ và thêm
+literal $g$ vào từng mệnh đề của $C_2$. Guard không tạo biến phụ, không cần Tseitin,
+và DPLL vẫn làm việc trên đúng tập biến gốc.
+
+Nếu guard nằm trong body, một mệnh đề sau khi thêm guard có thể chứa cả $g$ lẫn
+$\neg g$; đó là tautology và được bỏ đi. Việc rút gọn này không đổi tập mô hình,
+nhưng làm số clause sát với ràng buộc thực sự còn lại.
+
+\paragraph{Ví dụ witness.}
+Witness dùng lưới $3\times 3$; $B1$ face-up criminal giữ clue \texttt{compound}.
+Clue này có guard $A1$, body là hàng 1, nhánh criminal là \texttt{at\_least} với
+$k=2$, nhánh innocent là \texttt{exactly} với $k=0$. Vì $B1$ đang criminal, nếu $A1$
+innocent thì hàng 1 phải có đúng 0 criminal, mâu thuẫn; do đó $A1$ criminal ngay
+bước đầu.
+
+Encoding của clue này như sau. Nhánh criminal dùng các mệnh đề \texttt{at\_least}
+với $k=2$ trên $\{A1,B1,C1\}$:
+\[
+(A1 \lor B1),\quad (A1 \lor C1),\quad (B1 \lor C1).
+\]
+Thêm $\neg A1$, hai mệnh đề đầu thành tautology và bị bỏ; còn
+\[
+(\neg A1 \lor B1 \lor C1).
+\]
+Nhánh innocent dùng \texttt{exactly} với $k=0$:
+\[
+(\neg A1),\quad (\neg B1),\quad (\neg C1).
+\]
+Thêm $A1$, mệnh đề đầu thành tautology và bị bỏ; còn
+\[
+(A1 \lor \neg B1),\quad (A1 \lor \neg C1).
+\]
+Với $B1$ criminal, mệnh đề $(A1 \lor \neg B1)$ lập tức buộc $A1$ criminal.
+
+Sau bước đầu, các clue còn lại tạo một chuỗi bắt buộc không có nhánh rẽ:
+$A1$ mở clue \texttt{exactly 2} trên hàng 1, buộc $C1$ innocent; $C1$ same với
+$A3$ buộc $A3$ innocent; $A3$ same với $B3$ buộc $B3$ innocent; $B3$ different với
+$C3$ buộc $C3$ criminal; $C3$ có \texttt{exactly 1} trên cột C, buộc $C2$ innocent;
+$C2$ same với $B2$ buộc $B2$ innocent; $B2$ different với $A2$ buộc $A2$ criminal.
+Clue \texttt{exactly 1} trên hàng 2 của $A2$ đã được thoả. Kiểm tra uniqueness trên
+toàn bộ clue cùng fact ban đầu \texttt{B1=criminal} cho kết quả \texttt{UNIQUE}.
