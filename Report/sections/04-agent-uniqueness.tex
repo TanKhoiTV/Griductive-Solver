@@ -1,0 +1,213 @@
+% Issue #34. Vietnamese per ADR-001; implementation: logic/agent.py, uniqueness.py, trace.py.
+% Standalone fragment, like 04-dpll-and-entailment.tex. Final report assembly belongs to #27.
+% Preamble: XeLaTeX/fontspec, amsmath, amssymb, booktabs, tabularx, enumitem.
+% Compile from the repository root. Input this fragment after the DPLL/entailment section.
+
+\section{Kiểm tra nghiệm duy nhất và vòng suy diễn (Uniqueness and deduction loop)}
+\label{sec:agent-uniqueness}
+
+Hai phép kiểm tra phục vụ hai câu hỏi khác nhau: bộ gợi ý đầy đủ có xác định duy nhất
+trạng thái các nhân vật không, và người chơi có thể đi đến lời giải chỉ từ những gì
+đã được công khai không? Cài đặt tách chúng thành
+\texttt{uniqueness\_check} và \texttt{LogicAgent.solve}, theo ADR-008 và ADR-009.
+Trong toàn bộ mục này, $x_c=1$ nghĩa là nhân vật ở ô $c$ phạm tội
+(\texttt{CRIMINAL}); $x_c=0$ nghĩa là vô tội (\texttt{INNOCENT}).
+
+\subsection{Cơ sở tri thức và hai thứ tự tất định}
+\label{sec:agent-public-kb}
+
+Ở trạng thái công khai $S_t$, cơ sở tri thức (knowledge base) được dựng lại thành
+\[
+ KB_t = \bigwedge_{r\in S_t.\mathrm{revealed}}\operatorname{CNF}(r.\mathrm{clue})
+ \;\land\!
+ \bigwedge_{(c,s)\in S_t.\mathrm{proved}}\ell(c,s),
+ \qquad
+ \ell(c,s)=\begin{cases}x_c&s=\mathrm{criminal},\\\neg x_c&s=\mathrm{innocent}.
+ \end{cases}
+\]
+Không đưa clue chưa mở hoặc nhãn đáp án ẩn vào $KB_t$.
+\texttt{PublicState} chỉ mang danh tính nhân vật, các thẻ đã mở, phán quyết đã chứng
+minh và danh sách ô chưa giải. Encoder nhận đúng ảnh chụp công khai này; Agent
+không được giữ một đối tượng puzzle để tìm đáp án.
+
+Chỉ số biến gốc (primary variable) được cấp theo \emph{tên hiển thị theo alphabet},
+còn phán quyết tiếp theo được chọn theo \emph{thứ tự hàng trước, cột sau}
+(row-major). Do đó chỉ số SAT nhỏ nhất không đồng nghĩa với ô được chọn trước.
+Biến phụ (auxiliary variable), nếu có, có chỉ số riêng sau các biến nhân vật.
+
+\subsection{Vòng suy diễn đúng với cài đặt}
+\label{sec:agent-implemented-loop}
+
+\texttt{LogicAgent.solve(engine, on\_step=...)} thực hiện lần lượt:
+\begin{enumerate}[leftmargin=*]
+ \item Xóa trace của lần giải trước và lấy \texttt{engine.public\_state()}.
+       Dựng $KB_t$ qua encoder được truyền vào Agent.
+ \item Kiểm tra $KB_t$ bằng DPLL. Nếu vô nghiệm, trả \texttt{inconsistent};
+       bước này có trước kiểm tra đã giải xong, tránh kết luận thành công trên KB mâu thuẫn.
+ \item Với mỗi ô chưa giải $c$, thực hiện hai truy vấn giả thiết (assumption queries):
+       $KB_t\land\neg x_c$ và $KB_t\land x_c$.
+       Nếu truy vấn thứ nhất là \texttt{UNSAT}, phân loại \texttt{CRIMINAL};
+       nếu truy vấn thứ hai là \texttt{UNSAT}, phân loại \texttt{INNOCENT};
+       nếu cả hai là \texttt{SAT}, phân loại \texttt{UNKNOWN}.
+       Các giả thiết không được tính thêm vào số clause của $KB_t$.
+ \item Nếu không còn ô chưa giải, trả \texttt{solved}. Nếu còn ô nhưng không có
+       phán quyết bắt buộc (forced verdict), trả \texttt{unknown}, không đoán.
+       Trong một puzzle bảo đảm chơi không đoán, đây là dấu hiệu bị kẹt cần kiểm tra.
+ \item Duyệt kết quả phân loại theo row-major và chọn ô bắt buộc đầu tiên.
+       Gọi \texttt{submit\_verdict} trên Engine với ô và trạng thái đó. Nếu bị từ chối,
+       dừng với \texttt{NOT\_PROVABLE} hoặc \texttt{CONTRADICTED} và không tạo bước thành công.
+ \item Khi Engine trả \texttt{ACCEPTED}, việc ghi nhận trạng thái và mở clue là
+       \emph{một chuyển trạng thái duy nhất}. Agent lấy trạng thái công khai mới,
+       kiểm tra ô đã rời danh sách chưa giải và kết quả có \texttt{revealed}.
+       Nếu thiếu, cài đặt báo lỗi giao thức thay vì tiếp tục với KB sai.
+ \item Ghi \texttt{DeductionStep} vào trace trước khi gọi callback với record đó
+       và trạng thái mới. Lặp lại từ KB mới, bao gồm clue vừa mở.
+\end{enumerate}
+
+Không có lời gọi mở thẻ thứ hai từ Agent. Vòng lặp không gọi kiểm tra nghiệm duy nhất
+để lấy đáp án; tính bắt buộc luôn được chứng minh trên $KB_t$.
+Hint tái sử dụng cùng đường chọn ô qua \texttt{next\_forced},
+nhưng không gửi phán quyết hoặc thay đổi bàn chơi.
+
+\subsection{Kiểm tra nghiệm duy nhất bằng mệnh đề chặn}
+\label{sec:agent-blocking-clause}
+
+Đặt $F$ là CNF của \emph{toàn bộ clue} và các trạng thái được cho sẵn lúc bắt đầu.
+Không thêm các phán quyết vừa suy ra trong lần chơi: nếu dùng tất cả đáp án đã tìm
+được làm unit clause, phép kiểm tra có thể báo duy nhất một cách vòng tròn.
+$F$ dành riêng cho kiểm định puzzle, không thay thế $KB_t$ khi chơi.
+
+Theo ADR-008, hàm \texttt{uniqueness\_check(full\_kb, solve=...)} gọi SAT trên $F$.
+Nếu kết quả \texttt{UNSAT}, trả giá trị \texttt{INCONSISTENT}.
+Nếu có mô hình $M$, gọi $P$ là tập \emph{chỉ số biến nhân vật} trong
+\texttt{VarMap.primary}. Tạo đúng một mệnh đề chặn (blocking clause):
+\[
+ B_M=\bigvee_{i\in P}
+ \begin{cases}
+   \neg x_i,&M[i-1]=1,\\
+   x_i,&M[i-1]=0.
+ \end{cases}
+\]
+Chỉ số biến bắt đầu từ 1, nên cài đặt đọc \texttt{assignment[i - 1]}.
+Giải $F\land B_M$: \texttt{UNSAT} cho \texttt{UNIQUE}, còn \texttt{SAT} cho
+\texttt{AMBIGUOUS}. Mệnh đề bổ sung chỉ tồn tại trong lần gọi thứ hai; CNF gốc
+không bị sửa. Chi phí là một lần gọi SAT nếu $F$ mâu thuẫn, hai lần nếu $F$ khả thỏa.
+
+Tại sao chỉ chặn biến gốc? Hai mô hình SAT có thể trùng trạng thái mọi nhân vật
+nhưng khác biến phụ. Chẳng hạn $F=x_1\land\neg x_2$ với biến phụ $a$ tự do có
+hai mô hình $(1,0,0)$ và $(1,0,1)$, nhưng chỉ một lời giải nhân vật $(1,0)$.
+Chặn cả ba biến vẫn cho mô hình còn lại và báo nhầm \texttt{AMBIGUOUS}.
+Mệnh đề đúng $\neg x_1\lor x_2$ loại mọi cách hoàn thiện biến phụ của cùng lời giải;
+chỉ mô hình đổi ít nhất một trạng thái nhân vật mới vượt qua được.
+
+Tính duy nhất của $F$ không tự chứng minh khả năng suy diễn liên tục từ
+\emph{tập clue hiện đang mở}. Do đó kiểm tra duy nhất và trace chơi không đoán
+được trình bày, kiểm tra và báo kết quả riêng.
+
+\subsection{Trace và ý nghĩa kiểm chứng}
+\label{sec:agent-trace-fields}
+
+Mỗi bước được chấp nhận lưu một \texttt{DeductionStep} bất biến, gồm:
+\begin{description}[leftmargin=0pt,style=nextline]
+ \item[\texttt{step}, \texttt{active\_clue\_ids}]
+       Số thứ tự từ 1 và các clue thực sự có trong KB trước phán quyết.
+ \item[\texttt{sat\_queries}]
+       Ô, trạng thái giả thiết và kết quả \texttt{SAT}/\texttt{UNSAT} cho mỗi
+       truy vấn phân loại. Truy vấn giả thiết đối lập phải vô nghiệm để chứng minh
+       phán quyết đã chọn.
+ \item[\texttt{verdict}, \texttt{newly\_revealed\_clue}]
+       Ô và trạng thái đã chứng minh, cùng nội dung clue Engine vừa công khai;
+       clue này chỉ được dùng trong KB của bước tiếp theo.
+ \item[\texttt{kb\_counts}]
+       Số biến gốc, biến phụ và clause \emph{trước phán quyết}. Các số đếm nằm
+       trong từng bước, theo quyết định B3 của issue \#44.
+\end{description}
+
+\texttt{agent.trace} vẫn lưu bước ngay cả khi không truyền callback.
+Để xuất dict, GUI và báo cáo dùng \texttt{step\_to\_dict} cho một record hoặc
+\texttt{trace\_to\_dicts} cho cả dãy. Agent cung cấp thêm
+\texttt{trace\_as\_dicts()} cho lần giải gần nhất. Các cách xuất dùng cùng một
+cấu trúc dict thuần, sao chép cả payload lồng nhau.
+Trace cho phép kiểm tra thứ tự chọn ô, nguồn tri thức tại thời điểm chứng minh,
+phép phản chứng và thời điểm clue mới xuất hiện. Tuy nhiên trace chỉ ghi bước
+\emph{đã được chấp nhận}; nó không phải nhật ký đầy đủ mọi lỗi hay lần gọi SAT.
+Truy vấn nhất quán ban đầu, kiểm tra lại của Engine và hai lần gọi kiểm tra duy nhất
+không nằm trong \texttt{sat\_queries} của bước.
+
+\subsection{Ví dụ chạy đầy đủ trên bàn $3\times3$}
+\label{sec:agent-worked-trace}
+
+Sử dụng puzzle \texttt{bench\_3x3\_01} đã có trong thư mục
+\texttt{core/puzzles/} của gói \texttt{griductive}, do Alexvuong2006 tạo và ghi nguồn ở
+\texttt{CREDITS.md}. Chạy qua loader, \texttt{GameEngine}, các encoder cơ bản,
+DPLL và \texttt{LogicAgent} thật. Bộ ghép trong công cụ xuất báo cáo nhận
+\texttt{PublicState}; đây là ví dụ tái lập cho mục \#34, không phải số liệu đo
+thời gian của benchmark hay minh chứng GUI đã tích hợp.
+
+Theo thứ tự tên, ánh xạ chỉ số $1,\ldots,9$ là:
+\[
+ (C2,\ A2,\ C1,\ C3,\ B2,\ B3,\ A1,\ B1,\ A3).
+\]
+Ban đầu A3 vô tội và B3 phạm tội đã mở. Clue A3 cho $x_{B3}=x_{B2}$;
+clue B3 cho $x_{B2}=x_{C2}$. Hai clue SAME tạo bốn clause, hai trạng thái cho
+sẵn tạo hai unit clause, nên $KB_0$ có 9 biến gốc, 0 biến phụ và 6 clause.
+Agent chọn B2 trước C2 theo row-major, mặc dù chỉ số biến C2 nhỏ hơn.
+
+\begin{table}[htbp]
+ \centering\small
+ \caption{Toàn bộ 7 bước chấp nhận, sinh trực tiếp từ trace.
+ C/I: phạm tội/vô tội; $P,A,C$: biến gốc, biến phụ, clause trước phán quyết;
+ $Q$: số truy vấn giả thiết được ghi trong bước.}
+ \label{tab:agent-full-trace}
+ \input{Report/tables/agent-3x3-trace.tex}
+\end{table}
+
+Chuỗi mở clue giải thích từng phán quyết ở Bảng~\ref{tab:agent-full-trace}:
+\begin{enumerate}[leftmargin=*]
+ \item B2 phạm tội do SAME với B3. Clue B2 yêu cầu đúng 2 người phạm tội
+       trong $\{A2,A3,B3\}$.
+ \item A2 phạm tội vì clue B2 yêu cầu đúng 2 người phạm tội trong
+       $\{A2,A3,B3\}$, với B3 phạm tội và A3 vô tội.
+       Sau khi A2 được chấp nhận, clue A2 mới được mở; clue này yêu cầu đúng 3 người
+       phạm tội trong tập $\{A1,\allowbreak A2,\allowbreak B2,\allowbreak A3\}$.
+ \item A1 phạm tội vì A2, B2 đã phạm tội và A3 vô tội. Clue A1 giới hạn
+       tối đa 2 người phạm tội ở hàng 1.
+ \item C2 phạm tội từ chuỗi SAME ban đầu. Clue C2 yêu cầu đúng 1 người
+       phạm tội ở hàng 3.
+ \item C3 vô tội vì hàng 3 đã có B3 phạm tội và A3 vô tội. Clue C3 yêu cầu
+       đúng 4 người phạm tội trong $\{B1,B2,C2,B3\}$.
+ \item B1 phạm tội vì ba ô còn lại của tập trên đều phạm tội. Clue B1 yêu cầu
+       đúng 2 người phạm tội ở hàng 1.
+ \item C1 vô tội vì A1, B1 đã là hai người phạm tội ở hàng 1.
+       Clue C1 (đúng 3 người phạm tội ở cột B) được mở cuối cùng.
+\end{enumerate}
+
+Ở cả bảy bước, truy vấn giả thiết đối lập với phán quyết là \texttt{UNSAT},
+còn truy vấn cùng trạng thái là \texttt{SAT}. Trace JSON lưu cả hai kết quả
+cho \emph{mọi ô chưa giải}, tổng cộng $14+12+10+8+6+4+2=56$ truy vấn giả thiết.
+Đây không phải tổng số lần gọi SAT của lần chơi.
+Kết quả cuối là \texttt{solved}; sau khi mở clue cuối và thêm phán quyết cuối,
+KB có 40 clause. Các số trong bảng là số clause do encoder tạo, trước bước
+chuẩn hóa nội bộ của DPLL, không gồm unit giả thiết.
+
+Kiểm tra duy nhất riêng dùng toàn bộ 9 clue và \emph{chỉ hai trạng thái ban đầu},
+cho $F$ gồm 33 clause. Lần gọi đầu là \texttt{SAT}, lần gọi thứ hai là
+\texttt{UNSAT} sau khi thêm
+\[
+ B_M=(\neg x_1\lor\neg x_2\lor x_3\lor x_4\lor
+       \neg x_5\lor\neg x_6\lor\neg x_7\lor\neg x_8\lor x_9).
+\]
+Vì vậy kết quả là \texttt{UNIQUE}. Chênh lệch $40-33=7$ chính là bảy unit
+phán quyết phát sinh trong lần chơi, được loại khỏi đầu vào kiểm tra duy nhất.
+
+\paragraph{Tái lập số liệu.}
+Chạy công cụ xuất với \texttt{Source/} trong \texttt{PYTHONPATH}:
+\begin{center}\small
+\texttt{tools/export\_agent\_report\_trace.py}
+\end{center}
+Công cụ sinh bảng và
+\texttt{Report/data/agent-3x3-trace.json}, chứa đủ truy vấn, clue được mở,
+ánh xạ biến và SHA-256 của các tệp đầu vào/cài đặt.
+Hướng dẫn lệnh cụ thể nằm trong \texttt{Report/data/README-agent-trace.md}.
+Không sử dụng nhãn đáp án chưa mở để quyết định bước đi; bộ kiểm tra duy nhất
+thu gom toàn bộ clue đã công khai ở cuối ví dụ nhưng chỉ giữ các fact ban đầu.
