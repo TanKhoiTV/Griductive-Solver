@@ -48,3 +48,30 @@ jobs:
           if [ "$code" -ne 0 ] && [ "$code" -ne 5 ]; then
             exit "$code"
           fi
+
+  # Issue #93: the repo ships pyrightconfig.json, so the tree carries a
+  # type-checking promise CI must enforce. The gate covers Source only:
+  # tests/ and tools/ carry 77 pre-existing errors that stay out of scope
+  # (see the #93 discussion). Pinned so the gate cannot flap between
+  # Pyright releases; bump deliberately in one PR.
+  typecheck:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          # requirements first: pyright resolves imports (pygame, matplotlib)
+          # from the environment, so the gui layer needs them installed.
+          pip install -r requirements.txt
+          pip install pyright==1.1.414
+
+      - name: Type-check Source
+        run: pyright Source
