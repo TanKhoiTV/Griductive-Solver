@@ -45,6 +45,8 @@ from griductive.core.loader import load_puzzle
 from griductive.core.puzzle import Puzzle
 from griductive.logic.agent import LogicAgent
 from griductive.logic.binary import encode_binary_clue
+from griductive.logic.comparison import encode_count_compare
+from griductive.logic.compound import encode_compound
 from griductive.logic.counting import encode_counting_clue
 from griductive.logic.dpll import solve as dpll_solve
 from griductive.logic.varmap import build_var_map
@@ -79,7 +81,7 @@ class BenchRecord:
 
 
 def default_encode_kb(state: PublicState) -> EncodedKB:
-    """Encode ``PublicState`` into CNF using the core binary and counting templates (§4.2)."""
+    """Encode ``PublicState`` into CNF using core and ADR-004 extension templates (§4.2)."""
     var_map = build_var_map(state.cells)
     clauses: list[tuple[int, ...]] = []
 
@@ -89,6 +91,10 @@ def default_encode_kb(state: PublicState) -> EncodedKB:
             encoded = encode_binary_clue(clue, var_map)
         elif clue.kind in ("exactly", "at_least", "at_most"):
             encoded = encode_counting_clue(clue, var_map)
+        elif clue.kind == "count_compare":
+            encoded = encode_count_compare(clue, var_map)
+        elif clue.kind == "compound":
+            encoded = encode_compound(clue, var_map)
         else:
             raise ValueError(f"unsupported clue kind in benchmark encoder: {clue.kind!r}")
         clauses.extend(tuple(c) for c in encoded)

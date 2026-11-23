@@ -287,3 +287,18 @@ def test_latex_table_escapes_special_characters() -> None:
     )
     tex = format_latex_table([rec])
     assert r"case\_1\&2\%\#3" in tex
+
+
+@pytest.mark.parametrize(
+    "fixture_name",
+    ["witness_count_compare.json", "witness_compound.json"],
+)
+def test_benchmark_puzzle_supports_adr004_extension_clues(fixture_name: str) -> None:
+    """Issue #90: default_encode_kb encodes count_compare and compound extension clues."""
+    fixture_path = Path(__file__).resolve().parent / "fixtures" / fixture_name
+    puzzle = load_puzzle(fixture_path)
+    record = benchmark_puzzle(puzzle, runs=3)
+    assert record.result.status == "solved"
+    assert record.result.counts is not None
+    assert record.result.counts.clauses > 0
+    assert record.result.counts.sat_calls > 0
