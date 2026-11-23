@@ -298,6 +298,7 @@ def test_benchmark_puzzle_supports_adr004_extension_clues(fixture_name: str) -> 
     fixture_path = Path(__file__).resolve().parent / "fixtures" / fixture_name
     puzzle = load_puzzle(fixture_path)
     record = benchmark_puzzle(puzzle, runs=3)
+    assert record.runs == 3
     assert record.result.status == "solved"
     assert record.result.counts is not None
     assert record.result.counts.clauses > 0
