@@ -1,0 +1,185 @@
+% ---------------------------------------------------------------------------------------------
+% §4.6 - "Thực nghiệm, phân tích, trường hợp thất bại và giới hạn"
+% (Experiments, observations, failure cases, and limitations). Issue #35.
+%
+% Tables are auto-exported by `python -m griductive.bench.harness` into Report/tables/ and
+% imported via \input so rerunning the benchmark refreshes the report without manual retyping.
+% Figures live in Report/figures/.
+%
+% Preamble assumptions (identical to Report/main.tex, issue #27):
+% XeLaTeX + fontspec, amsmath, amssymb, booktabs, graphicx.
+% ---------------------------------------------------------------------------------------------
+
+\section{Thực nghiệm, phân tích và đánh giá (Experiments, observations, and failures)}
+\label{sec:experiments}
+
+Mục này trình bày kịch bản đo đạc theo mục 4.5 và Ranh giới 5 (Boundary 5), kết quả thực nghiệm
+được xuất tự động từ khung đo \texttt{griductive.bench.harness} trên bộ bài đố cố định
+(7 bài đố gồm $3\times 3$, $4\times 4$ và bài kiểm tra tải $5\times 5$), phân tích nguyên nhân đằng
+sau các con số, cách hệ thống báo cáo các trường hợp thất bại/quá giờ (failure cases và timeouts),
+cũng như các giới hạn hiện tại của cài đặt.
+
+\subsection{Giao thức đo và bộ bài đố cố định (Measurement protocol and benchmark set)}
+\label{sec:exp-protocol}
+
+Để mọi phép so sánh đều công bằng và lặp lại được (mục 4.5, Ranh giới 5), thực nghiệm tuân thủ năm
+quy tắc cố định sau:
+\begin{enumerate}
+  \item \textbf{Bộ bài đố cố định có truy xuất nguồn gốc (Fixed set with provenance):} Toàn bộ 7 bài
+        đố nằm tại \texttt{Source/griductive/core/puzzles/} và được ghi nguồn đầy đủ trong
+        \texttt{CREDITS.md}, gồm ba bài $3\times 3$ (\texttt{bench\_3x3\_01..03}), ba bài
+        $4\times 4$ (\texttt{bench\_4x4\_01..03}) và một bài kiểm tra tải $5\times 5$
+        (\texttt{bench\_5x5\_stress}). Mọi bài đố đều đã vượt qua kiểm tra nạp chuẩn (ADR-003),
+        giải hoàn toàn không đoán mò bởi \texttt{LogicAgent} và có nghiệm duy nhất
+        (\texttt{UNIQUE}, ADR-008).
+  \item \textbf{Trung vị 3 lần chạy và kiểm định tất định (Median-of-3 protocol):} Thời gian đọc tệp
+        JSON nằm \emph{ngoài} cửa sổ đo. Mỗi bài đố được giải đúng $3$ lần liên tiếp; toàn bộ các
+        bộ đếm tất định ($V_p, V_a$, số mệnh đề, số lần gọi SAT, \texttt{decisions},
+        \texttt{propagations}, \texttt{backtracks}, số bước suy diễn) được khẳng định (assert) bằng
+        nhau tuyệt đối giữa 3 lần chạy, còn thời gian chạy lấy giá trị \emph{trung vị} (median).
+  \item \textbf{Định nghĩa \texttt{SAT Calls}:} Mọi lệnh gọi vào \texttt{dpll.solve()}---bao gồm
+        kiểm tra nhất quán $KB_t$, hai truy vấn phản chứng cho mỗi ô chưa giải trong
+        \texttt{LogicAgent}, và các truy vấn xác minh từ \texttt{EntailmentOracle} trong
+        \texttt{GameEngine}---đều được tính là một lần gọi SAT.
+  \item \textbf{Phân tách ba phạm vi thời gian (Runtime scopes):} Bảng kết quả tách biệt rõ thời
+        gian tổng giải toàn bài đố (\emph{per-puzzle}, trung vị 3 lần), thời gian trung bình mỗi
+        bước suy diễn (\emph{per-step}), và thời gian nội bộ trung bình mỗi lần gọi DPLL từ
+        \texttt{SatStats.runtime\_s} (\emph{per-call}).
+  \item \textbf{Không bỏ qua lỗi hay quá giờ:} Mọi kết quả \texttt{unknown}, \texttt{inconsistent},
+        \texttt{timeout} (kiểm tra hợp tác -- cooperative timeout -- trước/sau mỗi lần gọi DPLL) và
+        \texttt{error} đều được giữ nguyên trong bảng. Khi có ngoại lệ chưa xử lý, các cột số liệu
+        hiển thị dấu gạch ngang (\texttt{-}), tuyệt đối không điền \texttt{0} hay \texttt{-1}.
+\end{enumerate}
+
+\subsection{Bảng số liệu và biểu đồ thực nghiệm (Benchmark tables and charts)}
+\label{sec:exp-results}
+
+Bảng~\ref{tab:bench-lowest} trình bày đầy đủ 6 nhóm chỉ số của mục 4.5 khi chạy chiến lược chọn
+biến mặc định \texttt{lowest\_index} (ADR-006), còn Bảng~\ref{tab:bench-static} trình bày kết quả
+trên \emph{cùng chính xác bộ 7 bài đố đó} khi bật biến thể tần suất tĩnh
+\texttt{static\_frequency}. Cả hai bảng được xuất trực tiếp từ
+\texttt{griductive.bench.harness} vào \texttt{Report/tables/} và nhúng tự động bằng lệnh
+\texttt{\textbackslash input}.
+
+\begin{table}[H]
+  \centering
+  \caption{Kết quả thực nghiệm trên bộ 7 bài đố cố định với chiến lược mặc định
+  \texttt{lowest\_index} (ADR-006; trung vị 3 lần chạy, mọi bộ đếm tất định đồng nhất 100\%).}
+  \label{tab:bench-lowest}
+  \resizebox{\textwidth}{!}{\input{tables/bench_results.tex}}
+\end{table}
+
+\begin{table}[H]
+  \centering
+  \caption{Kết quả so sánh trên cùng bộ 7 bài đố với biến thể \texttt{static\_frequency}
+  (ADR-006; đếm tần suất biến một lần trước khi tìm kiếm, phá hoà theo chỉ số nhỏ nhất).}
+  \label{tab:bench-static}
+  \resizebox{\textwidth}{!}{\input{tables/bench_results_static_freq.tex}}
+\end{table}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/bench_scaling_metrics.png}
+  \caption{Sự tăng trưởng số mệnh đề CNF, số lần gọi SAT và số bước lan truyền đơn nguyên
+  (\emph{unit propagations}) từ lưới $3\times 3$ đến $4\times 4$ và bài tải $5\times 5$.}
+  \label{fig:bench-scaling}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=\textwidth]{figures/bench_heuristic_comparison.png}
+  \caption{So sánh thời gian chạy trung vị (ms) và tổng số lần rẽ nhánh (\emph{decisions}) giữa
+  \texttt{lowest\_index} và \texttt{static\_frequency} trên cùng bộ 7 bài đố.}
+  \label{fig:bench-heuristic}
+\end{figure}
+
+\subsection{Nhận xét và giải thích số liệu (Observations)}
+\label{sec:exp-observations}
+
+Thay vì chỉ nhắc lại các con số trong bảng, bốn quy luật kỹ thuật nổi bật sau giải thích trực tiếp
+cơ chế vận hành của bộ mã hoá và bộ giải:
+
+\begin{enumerate}
+  \item \textbf{Số mệnh đề CNF phụ thuộc mạnh vào mật độ gợi ý đếm (cardinality clues), không chỉ
+        kích thước lưới:} Trên cùng kích thước $3\times 3$ ($V_p = 9$), bài nhiều gợi ý nhị phân
+        \texttt{bench\_3x3\_03} chỉ sinh $34$ mệnh đề ($6{,}83\,\text{ms}$), trong khi bài nhiều
+        gợi ý đếm \texttt{bench\_3x3\_02} sinh tới $62$ mệnh đề ($12{,}63\,\text{ms}$---gần gấp
+        đôi). Tương tự ở $4\times 4$ ($V_p = 16$), số mệnh đề dao động từ $166$
+        (\texttt{bench\_4x4\_03}) đến $208$ (\texttt{bench\_4x4\_02}). Đồng thời, cột biến phụ
+        $V_a = 0$ trên toàn bộ 7 bài vì ADR-005 chọn mã hoá tổ hợp trực tiếp (direct combinatorial
+        encoding): đánh đổi số mệnh đề tăng theo tổ hợp $\binom{|R|}{k+1}$ để không tạo thêm bất
+        kỳ biến phụ nào cho DPLL phải rẽ nhánh.
+
+  \item \textbf{Số lần gọi SAT tăng bậc hai $O((n^2)^2)$ theo kích thước bàn cờ:} Tại bước suy diễn
+        có $u$ ô chưa giải, \texttt{LogicAgent} thực hiện $1 + 2u$ lần gọi DPLL ($1$ lần kiểm tra
+        nhất quán và $2$ lần kiểm tra phản chứng cho từng ô), cộng thêm các lần gọi xác minh từ
+        \texttt{EntailmentOracle} khi \texttt{GameEngine} duyệt phán quyết. Tổng trên suốt quá
+        trình giải tỷ lệ với $\sum_{u=1}^{m} (2u + O(1)) = \Theta(m^2)$: tăng từ $78$--$97$ lần gọi
+        ($3\times 3$) lên $222$--$253$ lần gọi ($4\times 4$) và $573$ lần gọi ($5\times 5$). Dù mỗi
+        lần gọi DPLL đơn lẻ rất nhanh ($0{,}05$--$0{,}68\,\text{ms}$ per-call), việc gọi lặp lại
+        $573$ lần là nguyên nhân chính đẩy tổng thời gian bài $5\times 5$ lên $419{,}91\,\text{ms}$.
+
+  \item \textbf{Đánh đổi giữa chi phí tính heuristic và khả năng cắt tỉa rẽ nhánh (ADR-006):}
+        Hình~\ref{fig:bench-heuristic} cho thấy một sự phân hoá rất rõ giữa hai chiến lược chọn
+        biến:
+        \begin{itemize}
+          \item Trên các bài nhỏ $3\times 3$ hoặc chuỗi suy diễn thuần lan truyền
+                (\texttt{bench\_3x3\_03}, \texttt{bench\_4x4\_01}, \texttt{bench\_4x4\_03} đều có
+                \texttt{Decisions = 0}), \texttt{lowest\_index} nhanh hơn vì không tốn chi phí
+                duyệt tập mệnh đề để đếm tần suất ở mỗi lần gọi SAT.
+          \item Trên các bài có rẽ nhánh thực sự ở kích thước lớn, \texttt{static\_frequency} giảm
+                mạnh số quyết định: giảm $55\%$ trên \texttt{bench\_4x4\_02} (từ $200$ xuống $90$
+                decisions) và giảm $72{,}8\%$ trên \texttt{bench\_5x5\_stress} (từ $880$ xuống $239$
+                decisions), kéo thời gian bài $5\times 5$ từ $419{,}91\,\text{ms}$ xuống còn
+                $349{,}16\,\text{ms}$ (nhanh hơn $16{,}8\%$).
+        \end{itemize}
+
+  \item \textbf{Hiệu quả của lan truyền đơn nguyên (\texttt{Backtracks = 0}):} Toàn bộ 7 bài đố hợp
+        lệ đều ghi nhận \texttt{Backtracks = 0} với hàng trăm đến $7\,671$ bước lan truyền đơn
+        nguyên. Khi kiểm tra phản chứng một ô bị ép giá trị, giả thiết trái chiều lập tức kích hoạt
+        chuỗi lan truyền dẫn đến mệnh đề rỗng mà không cần quay lui sâu; còn với các truy vấn
+        \texttt{SAT}, nhánh đầu tiên thường tìm thấy mô hình thỏa mãn ngay sau khi lan truyền.
+\end{enumerate}
+
+\subsection{Trường hợp thất bại, quá giờ và giới hạn (Failure cases and limitations)}
+\label{sec:exp-failures}
+
+\paragraph{Báo cáo các trạng thái không giải được và quá giờ (Failure \& timeout reporting).}
+Khung đo không loại bỏ bất kỳ trường hợp thất bại nào (mục 4.5, Ranh giới 5):
+\begin{itemize}
+  \item \textbf{Quá giờ có kiểm soát (\texttt{timeout}):} Khi đặt ngân sách hợp tác chặt
+        \texttt{timeout\_s = 0.05} (50\,ms) trên bài tải \texttt{bench\_5x5\_stress}, khung đo dừng
+        sau đúng $50{,}23\,\text{ms}$ ở bước suy diễn thứ $4$ (hoàn tất $179$ lần gọi SAT, $114$
+        decisions, $1\,353$ propagations) và ghi nhận \texttt{status = "timeout"} cùng toàn bộ số
+        liệu cục bộ thay vì xoá khỏi bảng. Khi một bài có hỗn hợp lần chạy giải xong và lần chạy
+        quá giờ giữa 3 trial, khung đo luôn trả về \texttt{timeout} độc lập với thứ tự chạy và chỉ
+        tính trung vị thời gian trên nhóm các trial bị timeout (không trộn hai quần thể số liệu).
+  \item \textbf{Trạng thái mơ hồ (\texttt{unknown}) và mâu thuẫn (\texttt{inconsistent}):} Nếu một
+        bàn cờ thiếu dữ kiện để ép bất kỳ ô nào tiếp theo, \texttt{LogicAgent} dừng an toàn với
+        \texttt{status = "unknown"} (không đoán mò); nếu tập gợi ý tự mâu thuẫn, trả về
+        \texttt{status = "inconsistent"}.
+  \item \textbf{Ngoại lệ chưa xử lý (\texttt{error}):} Khi tệp bài đố hỏng cú pháp JSON hoặc bộ mã
+        hoá phát sinh ngoại lệ, \texttt{RunResult} trả về \texttt{counts = None} và toàn bộ 11 cột
+        số liệu được xuất thành dấu gạch ngang (\texttt{-}), tránh hoàn toàn ngộ nhận giữa ``chưa
+        đo được'' và ``đo được bằng 0''.
+\end{itemize}
+
+\paragraph{Giới hạn hiện tại (Limitations).}
+\begin{enumerate}
+  \item \textbf{Bùng nổ mệnh đề của mã hoá tổ hợp trực tiếp (ADR-005):} Với vùng lớn (ví dụ vùng
+        lân cận 8 ô hoặc vùng $k \approx |R|/2$ trên lưới $\ge 6\times 6$), số mệnh đề tăng theo hệ
+        số nhị thức $\binom{|R|}{k+1}$; khi mở rộng lên bàn cờ lớn hơn $5\times 5$, cần chuyển sang
+        mã hoá bộ đếm tuần tự (sequential counter) có số mệnh đề tuyến tính kèm biến phụ $V_a > 0$.
+  \item \textbf{DPLL thuần chưa có CDCL và watched literals:} Bộ giải tự cài đặt ở mục 4.3 chưa áp
+        dụng học mệnh đề xung đột (Conflict-Driven Clause Learning) hay hai literal theo dõi
+        (two-watched literals), đồng thời mỗi truy vấn SAT xây lại trạng thái từ đầu thay vì giải
+        tăng dần (incremental SAT).
+  \item \textbf{Cơ chế timeout mang tính hợp tác (cooperative timeout):} Giới hạn thời gian được
+        kiểm tra trước và sau mỗi lệnh gọi \texttt{dpll.solve()}; nếu một lời gọi DPLL đơn lẻ trên
+        bài cờ rất khó kéo dài vượt quá ngân sách, lời gọi đó chỉ dừng sau khi trả về.
+  \item \textbf{Số lượng gọi SAT lặp lại trong vòng suy diễn:} \texttt{LogicAgent} kiểm tra cả hai
+        cực cho mọi ô chưa giải ở từng bước và \texttt{GameEngine} xác minh lại phán quyết được
+        chọn; trên bàn cờ lớn, có thể tối ưu bằng cách tận dụng mô hình thỏa mãn từ lần kiểm tra
+        nhất quán $KB_t$ (nếu một mô hình đã gán $C_i = \text{True}$ thì không cần chạy lại truy
+        vấn $KB_t \land C_i$).
+\end{enumerate}
