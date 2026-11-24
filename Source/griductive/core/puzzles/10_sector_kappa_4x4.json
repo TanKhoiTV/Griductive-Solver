@@ -1,0 +1,203 @@
+{
+  "id": "sector_kappa_4x4",
+  "name": "SECTOR 10 // KAPPA LABYRINTH",
+  "n": 4,
+  "face_up": [
+    "B2"
+  ],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Anselm",
+      "profession": "Cryptographer",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A1",
+        "b": "B1"
+      }
+    },
+    {
+      "id": "B1",
+      "name": "Balthazar",
+      "profession": "Surgeon",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "row",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "C1",
+      "name": "Cressida",
+      "profession": "Cartographer",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "C1",
+        "b": "D1"
+      }
+    },
+    {
+      "id": "D1",
+      "name": "Dante",
+      "profession": "Inquisitor",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "D1",
+        "b": "D2"
+      }
+    },
+    {
+      "id": "A2",
+      "name": "Eleanora",
+      "profession": "Magistrate",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "A2",
+        "b": "A1"
+      }
+    },
+    {
+      "id": "B2",
+      "name": "Felix",
+      "profession": "Marshal",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 0,
+        "region": {
+          "type": "cells",
+          "cells": [
+            "B2",
+            "C2",
+            "B3",
+            "C3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "C2",
+      "name": "Gideon",
+      "profession": "Botanist",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "C2",
+        "b": "C1"
+      }
+    },
+    {
+      "id": "D2",
+      "name": "Hannelore",
+      "profession": "Armorer",
+      "status": "criminal",
+      "clue": {
+        "type": "same",
+        "a": "D2",
+        "b": "D3"
+      }
+    },
+    {
+      "id": "A3",
+      "name": "Ignacio",
+      "profession": "Astrologer",
+      "status": "criminal",
+      "clue": {
+        "type": "same",
+        "a": "A3",
+        "b": "A2"
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Jemima",
+      "profession": "Alchemist",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 4,
+        "region": {
+          "type": "neighbors",
+          "cell": "B2"
+        }
+      }
+    },
+    {
+      "id": "C3",
+      "name": "Klaus",
+      "profession": "Watchman",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 4,
+        "region": {
+          "type": "neighbors",
+          "cell": "C3"
+        }
+      }
+    },
+    {
+      "id": "D3",
+      "name": "Leontine",
+      "profession": "Physician",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "D3",
+        "b": "D4"
+      }
+    },
+    {
+      "id": "A4",
+      "name": "Maximilian",
+      "profession": "Quartermaster",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A4",
+        "b": "A3"
+      }
+    },
+    {
+      "id": "B4",
+      "name": "Nicolette",
+      "profession": "Pilot",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "B4",
+        "b": "A4"
+      }
+    },
+    {
+      "id": "C4",
+      "name": "Oberon",
+      "profession": "Archivist",
+      "status": "criminal",
+      "clue": {
+        "type": "same",
+        "a": "C4",
+        "b": "B4"
+      }
+    },
+    {
+      "id": "D4",
+      "name": "Persephone",
+      "profession": "Constable",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "D4",
+        "b": "C4"
+      }
+    }
+  ]
+}

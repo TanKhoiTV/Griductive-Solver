@@ -21,6 +21,18 @@ from griductive.core.contracts import (
 )
 from griductive.gui.app import GriductiveApp
 from griductive.gui.controls import ControlsBar
+from griductive.gui.theme import (
+    BOTTOM_BAR_HEIGHT,
+    COLOR_ACCENT_CYAN,
+    COLOR_ACCENT_LIME,
+    COLOR_FOOTER_BG,
+    COLOR_HEADER_BG,
+    COLOR_SURFACE,
+    HEADER_HEIGHT,
+    HEADER_TICKER_HEIGHT,
+    WINDOW_HEIGHT,
+    WINDOW_WIDTH,
+)
 
 # Ensure headless video driver
 os.environ["SDL_VIDEODRIVER"] = "dummy"
@@ -283,6 +295,83 @@ def test_load_puzzle_resets_and_initialises():
     assert len(app.state.proved) == 0
     assert app.selected_cell is None
     assert len(app.highlight_cells) == 0
+
+
+def test_controls_bar_render_states_and_ticker():
+    """Renders 74px Graphic Realism header, hover inversions, active loader, and 22px ticker."""
+    pygame.init()
+    try:
+        bar = ControlsBar(pygame.Rect(0, 0, WINDOW_WIDTH, HEADER_HEIGHT))
+        assert bar.ticker_rect.height == HEADER_TICKER_HEIGHT
+        assert bar.btn_autosolve_rect.bottom <= bar.ticker_rect.top
+
+        surface = pygame.Surface((WINDOW_WIDTH, HEADER_HEIGHT))
+
+        # 1. Idle state: hero AUTO SOLVE button has solid Acid Lime background
+        bar.render(
+            surface,
+            mouse_pos=(0, 0),
+            is_solving=False,
+            status_message=None,
+            board_meta="3x3 GRID // KB 01/09",
+        )
+        assert surface.get_at((2, 2))[:3] == COLOR_HEADER_BG
+        assert surface.get_at((bar.btn_autosolve_rect.left + 4, bar.btn_autosolve_rect.top + 4))[
+            :3
+        ] == COLOR_ACCENT_LIME
+
+        # 2. Hovered HINT button inverts to solid Electric Cyan
+        bar.render(
+            surface,
+            mouse_pos=bar.btn_hint_rect.center,
+            is_solving=False,
+            status_message="HINT: Cell B2 is logically forced as INNOCENT!",
+            board_meta="3x3 GRID // KB 01/09",
+        )
+        assert surface.get_at((bar.btn_hint_rect.left + 4, bar.btn_hint_rect.top + 4))[
+            :3
+        ] == COLOR_ACCENT_CYAN
+
+        # 3. Active Auto Solve flips to obsidian fill with Acid Lime border & pixel loader
+        bar.render(
+            surface,
+            mouse_pos=(0, 0),
+            is_solving=True,
+            status_message="Auto Solve running...",
+            board_meta="3x3 GRID // KB 01/09",
+            loader_phase=2,
+        )
+        assert surface.get_at((bar.btn_autosolve_rect.left + 4, bar.btn_autosolve_rect.top + 4))[
+            :3
+        ] == COLOR_SURFACE
+    finally:
+        pygame.quit()
+
+
+def test_app_shell_frame_geometry_and_bottom_bar():
+    """Workspace, board, and inspector fit cleanly between 74px header and 32px bottom bar."""
+    initial_state = make_initial_3x3_state()
+    app = GriductiveApp(state=initial_state)
+
+    assert app.controls_bar.bounds == pygame.Rect(0, 0, WINDOW_WIDTH, HEADER_HEIGHT)
+    assert app.bottom_bar_rect == pygame.Rect(
+        0,
+        WINDOW_HEIGHT - BOTTOM_BAR_HEIGHT,
+        WINDOW_WIDTH,
+        BOTTOM_BAR_HEIGHT,
+    )
+    assert app.board_renderer.bounds.top >= HEADER_HEIGHT
+    assert app.board_renderer.bounds.bottom <= app.bottom_bar_rect.top
+    assert app.side_panel_rect.top >= HEADER_HEIGHT
+    assert app.side_panel_rect.bottom <= app.bottom_bar_rect.top
+    assert app.verdict_panel.bounds.bottom <= app.side_panel_rect.bottom
+
+    # Renders loaded and empty states cleanly
+    app.render_frame()
+    assert app.screen.get_at((2, app.bottom_bar_rect.bottom - 2))[:3] == COLOR_FOOTER_BG
+
+    empty_app = GriductiveApp(state=None)
+    empty_app.render_frame()
 
 
 def test_gui_boundary_b4_no_cnf_or_dpll():

@@ -1,0 +1,193 @@
+{
+  "id": "sector_lambda_4x4",
+  "name": "SECTOR 11 // LAMBDA MATRIX",
+  "n": 4,
+  "face_up": [
+    "A4",
+    "D1"
+  ],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Aethelgard",
+      "profession": "Cryptographer",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "A1",
+        "b": "C3"
+      }
+    },
+    {
+      "id": "B1",
+      "name": "Barnaby",
+      "profession": "Surgeon",
+      "status": "innocent",
+      "clue": {
+        "type": "same",
+        "a": "B1",
+        "b": "C1"
+      }
+    },
+    {
+      "id": "C1",
+      "name": "Cordelia",
+      "profession": "Cartographer",
+      "status": "innocent",
+      "clue": {
+        "type": "same",
+        "a": "C1",
+        "b": "B3"
+      }
+    },
+    {
+      "id": "D1",
+      "name": "Desmond",
+      "profession": "Inquisitor",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "D1",
+        "b": "D2"
+      }
+    },
+    {
+      "id": "A2",
+      "name": "Elfrida",
+      "profession": "Magistrate",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A2",
+        "b": "A1"
+      }
+    },
+    {
+      "id": "B2",
+      "name": "Ferdinand",
+      "profession": "Marshal",
+      "status": "criminal",
+      "clue": {
+        "type": "same",
+        "a": "B2",
+        "b": "C4"
+      }
+    },
+    {
+      "id": "C2",
+      "name": "Galatea",
+      "profession": "Botanist",
+      "status": "criminal",
+      "clue": {
+        "type": "same",
+        "a": "C2",
+        "b": "B2"
+      }
+    },
+    {
+      "id": "D2",
+      "name": "Hildegard",
+      "profession": "Armorer",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "D2",
+        "b": "D3"
+      }
+    },
+    {
+      "id": "A3",
+      "name": "Ignatius",
+      "profession": "Astrologer",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "A3",
+        "b": "A2"
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Juliana",
+      "profession": "Alchemist",
+      "status": "innocent",
+      "clue": {
+        "type": "same",
+        "a": "B3",
+        "b": "A4"
+      }
+    },
+    {
+      "id": "C3",
+      "name": "Konrad",
+      "profession": "Watchman",
+      "status": "innocent",
+      "clue": {
+        "type": "same",
+        "a": "C3",
+        "b": "B1"
+      }
+    },
+    {
+      "id": "D3",
+      "name": "Lavinia",
+      "profession": "Physician",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "column",
+          "letter": "D"
+        }
+      }
+    },
+    {
+      "id": "A4",
+      "name": "Montgomery",
+      "profession": "Quartermaster",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A4",
+        "b": "A3"
+      }
+    },
+    {
+      "id": "B4",
+      "name": "Nerida",
+      "profession": "Pilot",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "row",
+          "index": 4
+        }
+      }
+    },
+    {
+      "id": "C4",
+      "name": "Oswald",
+      "profession": "Archivist",
+      "status": "criminal",
+      "clue": {
+        "type": "same",
+        "a": "C4",
+        "b": "B4"
+      }
+    },
+    {
+      "id": "D4",
+      "name": "Philomena",
+      "profession": "Constable",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "D4",
+        "b": "C2"
+      }
+    }
+  ]
+}
