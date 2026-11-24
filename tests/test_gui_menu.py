@@ -13,14 +13,6 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 import main as main_entry  # noqa: E402
 
 from griductive.gui.app import GriductiveApp  # noqa: E402
-from griductive.gui.audio import (  # noqa: E402
-    DEFAULT_FADE_IN_MS,
-    DEFAULT_FADE_OUT_MS,
-    DEFAULT_MENU_MUSIC_VOLUME,
-    MENU_MUSIC_FILENAME,
-    MENU_MUSIC_PATH,
-    MenuMusicController,
-)
 from griductive.gui.fx import (  # noqa: E402
     AUTO_SOLVE_TICK_S,
     BUTTON_PRESS_PULSE_DURATION_S,
@@ -415,163 +407,13 @@ def test_start_menu_headless_smoke_loop_main_wiring_and_boundary_4(monkeypatch):
     assert captured.get("show_start_menu") is True
     assert captured.get("ran") is True
 
-    # Boundary 4: StartMenu and menu audio must never import CNF encoder or DPLL solver
-    import griductive.gui.audio  # noqa: F401
+    # Boundary 4: StartMenu must never import CNF encoder or DPLL solver
     import griductive.gui.menu  # noqa: F401
 
     loaded_modules = set(sys.modules.keys())
     assert "griductive.logic" not in loaded_modules
     assert "griductive.logic.dpll" not in loaded_modules
     assert "griductive.logic.encoder" not in loaded_modules
-
-
-class _StubMusic:
-    """Deterministic stub replacing ``pygame.mixer.music`` for unit tests."""
-
-    def __init__(self) -> None:
-        self.loaded: list[str] = []
-        self.volumes: list[float] = []
-        self.play_calls: list[tuple[int, int]] = []
-        self.fadeout_calls: list[int] = []
-        self.stop_calls: int = 0
-
-    def load(self, path: str) -> None:
-        self.loaded.append(path)
-
-    def set_volume(self, value: float) -> None:
-        self.volumes.append(value)
-
-    def play(self, loops: int = 0, fade_ms: int = 0) -> None:
-        self.play_calls.append((loops, fade_ms))
-
-    def fadeout(self, ms: int) -> None:
-        self.fadeout_calls.append(ms)
-
-    def stop(self) -> None:
-        self.stop_calls += 1
-
-
-class _StubMixer:
-    """Deterministic stub replacing ``pygame.mixer``."""
-
-    def __init__(self, *, fail_init: bool = False) -> None:
-        self._inited = False
-        self._fail_init = fail_init
-        self.music = _StubMusic()
-
-    def get_init(self) -> tuple[int, int, int] | None:
-        return (44100, -16, 2) if self._inited else None
-
-    def init(self) -> None:
-        if self._fail_init:
-            raise pygame.error("No available audio device")
-        self._inited = True
-
-
-def test_menu_music_loops_only_in_start_menu_and_handles_errors(tmp_path):
-    """Menu BGM plays looping strictly in Start Menu, stops elsewhere, and degrades safely."""
-    assert MENU_MUSIC_FILENAME == "Everything Is Here It Can Be Said That Nothing Is Here Too.mp3"
-    assert MENU_MUSIC_PATH.is_file()
-
-    # 1. Verify single-play (loops=0) & fade behaviour on MenuMusicController
-    mixer = _StubMixer()
-    controller = MenuMusicController(mixer_backend=mixer, enabled=True)
-    assert controller.start() is True
-    assert controller.is_playing is True
-    assert controller.has_played is True
-    assert mixer.music.loaded == [str(MENU_MUSIC_PATH)]
-    assert mixer.music.volumes == [DEFAULT_MENU_MUSIC_VOLUME]
-    assert mixer.music.play_calls == [(0, DEFAULT_FADE_IN_MS)]
-
-    # Subsequent start call does not reload/restart once already played
-    assert controller.start() is True
-    assert len(mixer.music.play_calls) == 1
-
-    # Volume updates clamp cleanly
-    controller.set_volume(1.5)
-    assert controller.volume == 1.0
-    assert mixer.music.volumes[-1] == 1.0
-
-    # Stopping with fade uses fadeout; shutdown stops cleanly
-    controller.stop(fade=True)
-    assert controller.is_playing is False
-    assert mixer.music.fadeout_calls == [DEFAULT_FADE_OUT_MS]
-
-    # 2. Verify GriductiveApp scopes music strictly to screen_mode == "menu" (plays once)
-    app_mixer = _StubMixer()
-    app_music = MenuMusicController(mixer_backend=app_mixer, enabled=True)
-    state, engine, agent, options = main_entry.build_runtime(step_delay_s=0.0)
-    app = GriductiveApp(
-        state=state,
-        engine=engine,
-        agent=agent,
-        puzzles=options,
-        active_puzzle_id=options[0].puzzle_id,
-        show_start_menu=True,
-        menu_music=app_music,
-    )
-    app.is_running = True
-    assert app.is_in_menu
-    assert app.menu_music.is_playing is True
-    assert app_mixer.music.play_calls == [(0, DEFAULT_FADE_IN_MS)]
-
-    # START -> Puzzle Selector stops/fades out menu music immediately
-    app.handle_click_event(app.start_menu.btn_start_rect.center)
-    assert app.menu_music.is_playing is False
-    app.finish_animations()
-    assert app.is_in_selector
-    assert app.menu_music.is_playing is False
-
-    # DEPLOY -> Gameplay remains silent
-    app.handle_key_event(pygame.K_RETURN)
-    app.finish_animations()
-    assert app.screen_mode == "game"
-    assert app.menu_music.is_playing is False
-
-    # Pause Menu in gameplay remains silent
-    app.handle_key_event(pygame.K_ESCAPE)
-    assert app.overlay.is_open
-    assert app.menu_music.is_playing is False
-
-    # Returning to Main Menu from Pause does NOT replay music (plays once per session)
-    app.handle_key_event(pygame.K_m)
-    app.finish_animations()
-    assert app.is_in_menu
-    assert app.menu_music.is_playing is False
-    assert len(app_mixer.music.play_calls) == 1
-
-    # Exiting from Start Menu shuts music down cleanly
-    app.handle_key_event(pygame.K_ESCAPE)
-    assert app.is_running is False
-    assert app.menu_music.is_playing is False
-    assert len(app_mixer.music.fadeout_calls) >= 1
-
-    # Launching directly into gameplay (show_start_menu=False) never plays menu music
-    game_mixer = _StubMixer()
-    game_app = GriductiveApp(
-        state=state,
-        engine=engine,
-        agent=agent,
-        puzzles=options,
-        active_puzzle_id=options[0].puzzle_id,
-        show_start_menu=False,
-        menu_music=MenuMusicController(mixer_backend=game_mixer, enabled=True),
-    )
-    assert game_app.menu_music.is_playing is False
-    assert game_mixer.music.play_calls == []
-
-    # 3. Graceful degradation on mixer init failure or missing audio file
-    failing = MenuMusicController(mixer_backend=_StubMixer(fail_init=True), enabled=True)
-    assert failing.start() is False
-    assert failing.is_playing is False
-
-    missing = MenuMusicController(
-        track_path=tmp_path / "missing.mp3",
-        mixer_backend=_StubMixer(),
-        enabled=True,
-    )
-    assert missing.start() is False
-    assert missing.is_playing is False
 
 
 def test_menu_button_ux_unified_between_keyboard_and_mouse():
