@@ -32,6 +32,7 @@ from griductive.gui.app import GriductiveApp
 from griductive.gui.overlays import PuzzleOption
 
 PUZZLES_DIR: Path = Path(__file__).resolve().parent / "griductive" / "core" / "puzzles"
+CAMPAIGN_PUZZLES_DIR: Path = PUZZLES_DIR / "campaign"
 
 
 @dataclass(frozen=True)
@@ -524,8 +525,8 @@ class DemoAgent:
 
 
 def discover_puzzle_files(puzzles_dir: Path | None = None) -> list[Path]:
-    """Finds file-based puzzle definitions under ``Source/griductive/core/puzzles/``."""
-    target_dir = puzzles_dir if puzzles_dir is not None else PUZZLES_DIR
+    """Finds file-based puzzle definitions under ``Source/griductive/core/puzzles/campaign/``."""
+    target_dir = puzzles_dir if puzzles_dir is not None else CAMPAIGN_PUZZLES_DIR
     if not target_dir.is_dir():
         return []
     supported = {".json"}
@@ -590,7 +591,7 @@ def build_runtime(
     puzzle_files = discover_puzzle_files(puzzles_dir)
     if not puzzle_files:
         raise FileNotFoundError(
-            f"No puzzle JSON files found in {puzzles_dir or PUZZLES_DIR}."
+            f"No puzzle JSON files found in {puzzles_dir or CAMPAIGN_PUZZLES_DIR}."
         )
 
     production = _try_build_production_runtime(puzzle_files)
