@@ -35,12 +35,12 @@ It describes every GUI-related module, layout region, interaction flow, contract
 | `Source/griductive/gui/primitives.py` | Procedural Pygame drawing helpers (`draw_crosshair`, `draw_crosshairs`, `draw_reticle`, `draw_keycap`, `draw_diagonal_stripes`, `draw_pixel_loader`). |
 | `Source/griductive/gui/fx.py` | Deterministic 60 FPS mechanical-optical animation helpers: easing (`ease_out_expo`, `ease_out_cubic`, `ease_in_out_cubic`, `quantized_step`), staggered window mapping (`sub_progress`), interpolation, menu/transition phase timing budgets, card-flip/flash seam, shake, amber pulse, and breathing math. |
 | `Source/griductive/gui/menu.py` | Full-viewport Graphic Realism Start Menu (`StartMenu`, `MenuAction`, `EYEBROW_TEXT`) with `START` and `EXIT` controls, Swiss-poster wordmark, minimalist right-wing Obsidian logic-matrix focal card, slow `2.4 s` strictly sequential boot reveal (Title L→R → Subheading → Buttons Top→Bottom → Periphery), unified keyboard-style fixed button geometry (no push-out shift), press recoil, click pulse, and calm `2.4 s` ambient deduction patrol. |
-| `Source/griductive/gui/puzzle_selector.py` | Full-viewport Graphic Realism Puzzle Selector (`PuzzleSelectorMenu`, `SelectorAction`) shown after the Main Menu, listing puzzles discovered from `Source/griductive/core/puzzles/` with `DEPLOY`/`BACK` controls, once-per-launch `450 ms` staggered cascade entrance with alpha fade and slide, `120 ms` reticle lock-on snap, `160 ms` optical cyan wireframe scanline, `70 ms` per-row hover blends, pointer press recoil, `180 ms` confirm pulse, `1.8 s` breathing status pips, and `3.0 s` ambient wireframe radar preview. |
+| `Source/griductive/gui/puzzle_selector.py` | Full-viewport Graphic Realism Puzzle Selector (`PuzzleSelectorMenu`, `SelectorAction`) shown after the Main Menu, listing campaign puzzles discovered from `Source/griductive/core/puzzles/campaign/` with `DEPLOY`/`BACK` controls, once-per-launch `450 ms` staggered cascade entrance with alpha fade and slide, `120 ms` reticle lock-on snap, `160 ms` optical cyan wireframe scanline, `70 ms` per-row hover blends, pointer press recoil, `180 ms` confirm pulse, `1.8 s` breathing status pips, and `3.0 s` ambient wireframe radar preview. |
 | `Source/griductive/gui/transitions.py` | Unified 60 FPS 3-phase full-screen slide transition engine (`SceneTransition`, `TransitionConfig`, `TransitionFrame`, `TransitionPhase`, `TransitionDirection`, `DEFAULT_TRANSITION_CONFIG`, `TRANSITION_RENDERERS`) implementing `Enter (Slide In) → Hold (Load) → Exit (Slide Out)` across all screen flows (`slide_curtain`, `none`). |
 | `Source/griductive/gui/overlays.py` | Full-width Marathon-style modal banners (`ModalOverlay`, `PuzzleOption`, `SolvedStats`): Puzzle Solved, Load Puzzle Picker, Pause Menu (`Continue` / `Puzzle Selector` / `Main Menu`), Confirm Exit, and Confirm Restart with `180 ms` wipe animation. |
 | `Source/griductive/gui/assets/fonts/` | Bundled static Google Font `.ttf` files (5 families, 11 weights) wired into `theme.load_font()`. |
-| `Source/griductive/core/puzzles/` | ADR-003 JSON puzzle archive files (`01_sector_alpha_3x3.json` through `12_sector_mu_5x5.json`). |
-| `Source/main.py` | Playable application entry point; discovers ADR-003 JSON puzzles from `Source/griductive/core/puzzles/` and auto-wires official `GameEngine` (Role A) & `LogicAgent` (Role E) when present on `main`, with a true-entailment fallback runtime (`LoadedPuzzle`, `load_puzzle_file()`, `DemoEngine`, `DemoAgent`, `build_runtime()`). |
+| `Source/griductive/core/puzzles/campaign/` | ADR-003 JSON GUI campaign puzzle archive files (`01_sector_alpha_3x3.json` through `12_sector_mu_5x5.json`), kept separate from the fixed §4.5 benchmark set in `Source/griductive/core/puzzles/`. |
+| `Source/main.py` | Playable application entry point; discovers ADR-003 JSON campaign puzzles from `Source/griductive/core/puzzles/campaign/` and wires `GriductiveApp` directly to `load_puzzle()`, `GameEngine` (via `DpllEntailmentOracle`), `LogicAgent`, `default_encode_kb`, and `dpll.solve()` (`discover_puzzle_files()`, `build_runtime()`, `main()`). |
 | `DESIGN.md` | Visual design system (Graphic Realism theme, color tokens, bundled fonts, UI specs, and 60 FPS animations). |
 | `docs/avatar-system.md` | Usage guide, fallback configuration, error handling, edge cases, and performance notes for the procedural character avatar module. |
 | `docs/decisions/ADR-002-gui-stack.md` | Architecture Decision Record documenting the choice of Pygame and async Auto Solve design. |
@@ -111,7 +111,7 @@ Re-exports the public GUI API:
 Main orchestrator owning the Pygame window, event loop, scene transitions, and sub-components.
 
 - **Type `ScreenMode = Literal["menu", "selector", "game"]`**
-- **Class `GriductiveApp(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=False, transition_config=None)`**
+- **Class `GriductiveApp(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=False, transition_config=None, step_delay_s=0.0)`**
   - **Sub-components & Layout Rects:** `start_menu` (`StartMenu`), `puzzle_selector` (`PuzzleSelectorMenu`), `scene_transition` (`SceneTransition`), `board_renderer` (`BoardRenderer`), `verdict_panel` (`VerdictPanel`), `controls_bar` (`ControlsBar`), `overlay` (`ModalOverlay`), `workspace_rect`, `side_panel_rect`, `telemetry_row_rects` (`SOLVED`, `UNSOLVED`, `CLUES` 65%/35% split-row rects), `bottom_bar_rect`.
   - **State attributes:**
     - `screen_mode: ScreenMode` (`"menu"` when `show_start_menu=True`, else `"game"`), properties `is_in_menu`, `is_in_selector`, `is_transitioning`
@@ -136,14 +136,14 @@ Main orchestrator owning the Pygame window, event loop, scene transitions, and s
     - `load_puzzle(puzzle_source=None, *, animate=False)` — stops Auto Solve, loads a new `PublicState` (or delegates to `engine.load_puzzle` / `engine.load`), closes overlays, and resets selections, highlights, feedback, telemetry counters, and gameplay animations via `finish_animations(include_transition=False)` (preserving any active scene transition's Hold → Exit lifecycle; triggers board entrance cascade when `animate=True`).
     - `restart(*, animate=False)` — stops Auto Solve, resets engine or restores `_initial_state`, closes overlays, and clears all UI traces, session stats, and gameplay animations via `finish_animations(include_transition=False)` (triggers board entrance cascade when `animate=True`).
     - `request_hint()` — queries `agent.hint(state)` (supports tuple, dataclass with `outcome`/`cell`/`forced_cell`, or dict), highlights the forced cell without modifying game state, and sets `hint_message`.
-    - `step_auto_solve() -> bool` — advances one solver step via `solver.step(...)`.
-    - `start_auto_solve()` / `stop_auto_solve()` — spawns a daemon `threading.Thread` invoking `solver.solve(state, on_step=...)` (falls back to `step_auto_solve()` if only `step` exists).
+    - `step_auto_solve() -> bool` — advances one solver step via `solver.step(...)` when present, or via `agent.hint(state)` + `engine.submit_verdict(...)` for `LogicAgent`.
+    - `start_auto_solve()` / `stop_auto_solve()` — spawns a daemon `threading.Thread` invoking `solver.solve(engine, on_step=...)` (with optional `step_delay_s` pacing via `_solve_stop_event`, or falls back to `step_auto_solve()` when only `step`/`hint` exists).
     - `handle_key_event(key, mod=0)` / `handle_click_event(pos)` — unified event routers suppressing input mid-transition (`scene_transition.is_active`), enforcing Start Menu & Puzzle Selector isolation, modal input isolation, Arrow/WASD navigation, top controls, board selection, and verdict submission.
     - `update_animations(dt=1/FPS, mouse_pos=None)` / `finish_animations(*, include_transition=True)` — deterministically advances or completes active animations across `scene_transition` (when `include_transition=True`), `start_menu`, `puzzle_selector`, `controls_bar`, `verdict_panel`, `board_renderer`, and `overlay` (pausing session elapsed timer outside active gameplay).
   - **Rendering & Loop:**
     - `render_frame(dt=None)`, `_render_active_scene(surface, mouse_pos)`, `_build_board_meta()`, `_build_telemetry_row_rects()`, `_render_header(...)`, `_render_side_panel(...)`, `_render_bottom_bar(...)`, `_render_empty_state(...)`
     - `run(max_frames=None)` — processes `QUIT`, `KEYDOWN`, and left-click `MOUSEBUTTONDOWN` / `MOUSEBUTTONUP` events (with tactile `MOUSEBUTTONDOWN` press recoil + `MOUSEBUTTONUP` release activation on the Start Menu and Puzzle Selector) through `handle_key_event` / `handle_click_event`, passes clamped frame `dt` to `render_frame(dt=...)`, and ticks `FPS`.
-- **Helper `launch_gui(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=True, transition_config=None)`** — instantiates `GriductiveApp` (defaulting to the Start Menu) and calls `run()`.
+- **Helper `launch_gui(state=None, engine=None, agent=None, puzzles=None, active_puzzle_id=None, on_select_puzzle=None, show_start_menu=True, transition_config=None, step_delay_s=0.0)`** — instantiates `GriductiveApp` (defaulting to the Start Menu) and calls `run()`.
 
 ### 4.3 `Source/griductive/gui/board.py`
 Renders the $N \times N$ board, axes, cards, highlights, and flip animations purely from `PublicState`.
@@ -300,9 +300,9 @@ Static `.ttf` font assets bundled for the Graphic Realism visual design system (
 
 ---
 
-## 5. Entry Point & Runtime Wiring (`Source/main.py` & `Source/griductive/core/puzzles/`)
+## 5. Entry Point & Runtime Wiring (`Source/main.py` & `Source/griductive/core/puzzles/campaign/`)
 
-All playable puzzles live as pure ADR-003 JSON files in `Source/griductive/core/puzzles/` (no hardcoded puzzles in `Source/main.py`):
+All playable GUI campaign puzzles live as pure ADR-003 JSON files in `Source/griductive/core/puzzles/campaign/` (no hardcoded puzzles and no duplicate region/clue parser in `Source/main.py`):
 - `01_sector_alpha_3x3.json` (`3×3`, starter chain)
 - `02_sector_beta_3x3.json` (`3×3`, neighbor & counting deductions)
 - `03_sector_gamma_4x4.json` (`4×4`, full 6-template grammar & all 4 ADR-003 region types)
@@ -316,12 +316,11 @@ All playable puzzles live as pure ADR-003 JSON files in `Source/griductive/core/
 - `11_sector_lambda_4x4.json` (`4×4`, opposite-corner reveal and cross-axial matrix)
 - `12_sector_mu_5x5.json` (`5×5`, center-revealed 25-cell apex deduction cascade)
 
-`Source/main.py` connects `GriductiveApp` to the official Role A `GameEngine` and Role E `LogicAgent` automatically when those modules are present on `main`, and falls back seamlessly to a true-entailment ADR-003 runtime while they are finalized:
-- `LoadedPuzzle` & `load_puzzle_file(path)` — validates ADR-003 JSON files, enforces unique display names, resolves regions (`row`, `column`, `neighbors`, `cells`) in row-major order, and builds the initial `PublicState`.
-- `DemoEngine` — fallback interactive engine implementing `from_loaded_puzzle()`, `public_state()`, `restart()`, `load_puzzle()`, and single-reveal `submit_verdict()` evaluated via true entailment over `PublicState` (`ACCEPTED`, `CONTRADICTED`, `NOT_PROVABLE`).
-- `DemoAgent` — implements row-major forced `hint(state)`, `step(state)`, and non-blocking `solve(state, on_step=...)` strictly from `PublicState`.
-- `discover_puzzle_files()`, `_try_build_production_runtime()`, `build_runtime()` — discovers JSON puzzles from `Source/griductive/core/puzzles/`, returning `(initial_state, engine, agent, options)` for `GriductiveApp`.
-- `main()` — launches `GriductiveApp` with `show_start_menu=True` and the discovered runtime and puzzle catalog.
+`Source/main.py` wires `GriductiveApp` directly to the official core loader, engine, CNF encoder, DPLL solver, and `LogicAgent`:
+- `DpllEntailmentOracle` — implements `EntailmentOracle.entails(state, cell, status)` via `default_encode_kb` and `dpll.solve(..., assumptions=...)`.
+- `_solve_sat(clauses, num_vars, assumptions)` — typed `SatSolve` adapter wrapping `dpll.solve` for `LogicAgent`.
+- `discover_puzzle_files()` & `build_runtime()` — discovers JSON campaign puzzles from `Source/griductive/core/puzzles/campaign/`, loads them with `griductive.core.loader.load_puzzle()`, constructs `GameEngine(puzzles[0], DpllEntailmentOracle())` and `LogicAgent(default_encode_kb, _solve_sat)`, and returns `(initial_state, engine, agent, options)` for `GriductiveApp`.
+- `main()` — launches `GriductiveApp` with `show_start_menu=True`, `step_delay_s=0.3`, and the official runtime and campaign puzzle catalog.
 
 ---
 
@@ -355,7 +354,7 @@ The GUI depends only on the frozen core data structures:
 - `Cell`, `Status`, `Verdict`
 - `CellInfo`, `Clue`, `RevealedCard`, `PublicState`
 - `VerdictResult`
-- `DeductionStep`, `KbCounts` (in `app.py` / `main.py` for Auto Solve callbacks)
+- `DeductionStep`, `KbCounts` (in `app.py` for Auto Solve step events)
 
 ---
 
@@ -369,8 +368,8 @@ The GUI depends only on the frozen core data structures:
 | `tests/test_gui_verdict.py` | `VerdictFeedback` messaging/colors/headers for all 3 verdicts, engine submission behavior, button hit-testing & `I`/`C` shortcuts, Obsidian Inspector & telemetry split-rows (`SOLVED`, `UNSOLVED`, `CLUES`), dossier states, dual verdict button rest/hover/disabled pixel inversion, terminal feedback cards with amber diagonal stripes, and Boundary 4 isolation. |
 | `tests/test_gui_card_reveal.py` | Single reveal path on manual play & Auto Solve, zero reveals on rejected verdicts, card-flip animation progression (`0.0 → 1.0`), no duplicate reveals, Boundary 4 check. |
 | `tests/test_gui_clue_highlight.py` | Region highlighting for binary, counting, and fact clues; `select_clue` direct API; unrevealed card protection; deselection; Electric Cyan region & Acid Lime clue-source pip render verification; no grammar parsing in GUI. |
-| `tests/test_gui_controls.py` | Hit-testing & shortcuts for all 4 controls, clean restart with no residual trace, hint surfacing (forced & stalled/unknown), Auto Solve stepping, puzzle load reset, 74px header/hover/loader/ticker rendering, 32px bottom bar & workspace geometry, Boundary 4 check. |
+| `tests/test_gui_controls.py` | Hit-testing & shortcuts for all 4 controls, clean restart with no residual trace, hint surfacing (forced & stalled/unknown), Auto Solve stepping (both `.step()` mocks and `LogicAgent`-style `.hint()` + `solve(engine, on_step=...)` contracts), puzzle load reset, 74px header/hover/loader/ticker rendering, 32px bottom bar & workspace geometry, Boundary 4 check. |
 | `tests/test_gui_fx_animations.py` | `fx.py` easing/quantization/interpolation/effect curves, 260 ms card flip midpoint flash seam & 200 ms Signal Mint proof pulse, 120 ms reticle lock-on snap & padding contraction, 160 ms clue scan-in & 1.8 s breathing loop, `NOT_PROVABLE` amber pulse vs `CONTRADICTED` damped shake & card flash, 120 ms pixel-matrix step clock, 70 ms hover transitions, `app.restart()` animation reset, and Boundary 4 isolation. |
 | `tests/test_gui_overlays_nav.py` | `overlays.py` 180 ms vertical wipe & 16px stripe slide, 70 ms button hover inversion, semantic accent rails for all 4 overlay kinds, automatic `PUZZLE SOLVED` banner on manual & Auto Solve completion, `LOAD PUZZLE` 3×3↔4×4 switching, full 4×4 6-clue-kind chain, `CONFIRM EXIT` & `CONFIRM RESTART` input isolation, Arrow/WASD reticle-synced grid navigation, 60 FPS headless smoke loop, and Boundary 4 isolation. |
 | `tests/test_gui_menu.py` | `menu.py` Start Menu layout & hit-testing, `START`/`EXIT` mouse and keyboard navigation (`↑/↓`, `W/S`, `Enter`, `Space`, `Esc`), 180 ms entry wipe & 16px stripe slide, 120 ms reticle lock-on snap, 70 ms hover transition, 120 ms pixel loader clock, Acid Lime / Stark White / Signal Crimson visual token rendering, `GriductiveApp` Start Menu input isolation & timer pause, `main()` `show_start_menu=True` wiring, 60 FPS headless smoke loop, and Boundary 4 isolation. |
-| `tests/test_gui_selector_pause_transitions.py` | ADR-003 JSON puzzle discovery & zero-guess true-entailment solving (confirming no hardcoded puzzles remain in `Source/main.py`), `PuzzleSelectorMenu` browsing/reticle/wireframe rendering, unified 3-phase `slide_curtain` (`Enter → Hold → Exit`) in both directions plus async `is_ready` hold and `none` instant mode, `PauseMenu` (`Continue`/`Puzzle Selector`/`Main Menu`) timer freeze & transitions, unified `menu ↔ selector ↔ game` transition verification (ensuring puzzle load during Hold never aborts Exit), and Boundary 4 isolation. |
+| `tests/test_gui_selector_pause_transitions.py` | ADR-003 JSON campaign puzzle discovery (`puzzles/campaign/`), `CREDITS.md` provenance & official `GameEngine`/`LogicAgent` DPLL solving (confirming no hardcoded puzzles or duplicate parser remain in `Source/main.py`), `PuzzleSelectorMenu` browsing/reticle/wireframe rendering, unified 3-phase `slide_curtain` (`Enter → Hold → Exit`) in both directions plus async `is_ready` hold and `none` instant mode, `PauseMenu` (`Continue`/`Puzzle Selector`/`Main Menu`) timer freeze & transitions, unified `menu ↔ selector ↔ game` transition verification (ensuring puzzle load during Hold never aborts Exit), and Boundary 4 isolation. |
