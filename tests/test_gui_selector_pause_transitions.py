@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 
 import pygame
 import pytest
@@ -12,6 +13,9 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import main as main_entry  # noqa: E402
 
+from griductive.bench.harness import default_encode_kb  # noqa: E402
+from griductive.core.engine import GameEngine  # noqa: E402
+from griductive.core.loader import load_puzzle  # noqa: E402
 from griductive.gui.app import GriductiveApp  # noqa: E402
 from griductive.gui.fx import (  # noqa: E402
     BOARD_INTRO_DURATION_S,
@@ -64,31 +68,36 @@ def _build_app(
 
 
 def test_puzzles_loaded_from_directory_and_no_hardcoded_puzzles_in_main():
-    """All puzzles live in Source/griductive/core/puzzles/ as valid ADR-003 JSON files."""
-    assert not hasattr(main_entry, "build_demo_puzzle")
-    assert not hasattr(main_entry, "build_demo_3x3_spec")
-    assert not hasattr(main_entry, "build_demo_4x4_spec")
+    """All campaign puzzles live in puzzles/campaign/ and run through the official DPLL stack."""
+    for legacy_attr in (
+        "build_demo_puzzle",
+        "build_demo_3x3_spec",
+        "build_demo_4x4_spec",
+        "load_puzzle_file",
+        "_resolve_region",
+        "_parse_clue",
+        "DemoEngine",
+        "DemoAgent",
+    ):
+        assert not hasattr(main_entry, legacy_attr)
 
     files = main_entry.discover_puzzle_files()
-    assert len(files) >= 4
+    assert len(files) == 12
+    assert all(path.parent == main_entry.CAMPAIGN_PUZZLES_DIR for path in files)
+
+    credits_text = (Path(__file__).resolve().parents[1] / "CREDITS.md").read_text(encoding="utf-8")
 
     for path in files:
         raw = json.loads(path.read_text(encoding="utf-8"))
         # Pure ADR-003 schema: no derived/cached deduction_order or prerequisites fields
         assert set(raw.keys()) == {"id", "name", "n", "face_up", "cells"}
-        loaded = main_entry.load_puzzle_file(path)
+        puzzle = load_puzzle(path)
+        assert f"`{puzzle.id}`" in credits_text
 
-        # Hidden solution satisfies every clue and solves 100% with zero guesses
-        truth = {cid: (st == "criminal") for cid, st in loaded.hidden_statuses.items()}
-        for clue in loaded.hidden_clues.values():
-            assert main_entry._clue_consistent(clue, truth)
-
-        engine = main_entry.DemoEngine.from_loaded_puzzle(loaded)
-        agent = main_entry.DemoAgent(engine, step_delay_s=0.0)
-        while engine.public_state().unsolved:
-            step_res = agent.step(engine.public_state())
-            assert step_res is not None, f"{loaded.puzzle_id} stalled without a forced move"
-        assert dict(engine.public_state().proved) == loaded.hidden_statuses
+        engine = GameEngine(puzzle, main_entry.DpllEntailmentOracle())
+        agent = main_entry.LogicAgent(default_encode_kb, main_entry._solve_sat)
+        assert agent.solve(engine) == "solved"
+        assert dict(engine.public_state().proved) == dict(puzzle._hidden_statuses)
 
 
 def test_puzzle_selector_layout_navigation_animations_and_render():

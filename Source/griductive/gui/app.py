@@ -13,6 +13,7 @@ from griductive.core.contracts import (
     Cell,
     Clue,
     DeductionStep,
+    KbCounts,
     PublicState,
     Status,
     VerdictResult,
@@ -73,6 +74,7 @@ class GriductiveApp:
         on_select_puzzle: Callable[[PuzzleOption], None] | None = None,
         show_start_menu: bool = False,
         transition_config: TransitionConfig | None = None,
+        step_delay_s: float = 0.0,
     ) -> None:
         """Initialises Pygame window, menus, board renderer, verdict panel, controls, and overlays.
 
@@ -85,6 +87,7 @@ class GriductiveApp:
             on_select_puzzle: Optional callback invoked when the user picks a puzzle option.
             show_start_menu: When True, opens on the Graphic Realism Start Menu before gameplay.
             transition_config: Optional default ``TransitionConfig`` for scene transitions.
+            step_delay_s: Optional delay in seconds between Auto Solve step callbacks.
         """
         pygame.init()
         self.screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -137,6 +140,8 @@ class GriductiveApp:
 
         self.hint_message: str | None = None
         self.is_auto_solving: bool = False
+        self.step_delay_s: float = max(0.0, float(step_delay_s))
+        self._solve_stop_event = threading.Event()
 
         # Puzzle archive catalog & session completion telemetry
         self._puzzle_options: tuple[PuzzleOption, ...] = tuple(puzzles) if puzzles else ()
@@ -611,6 +616,35 @@ class GriductiveApp:
         if animate:
             self.board_renderer.trigger_intro_cascade()
 
+    @staticmethod
+    def _extract_hint_verdict(hint_result: Any) -> tuple[str, Cell | None, Status | None]:
+        """Normalizes tuple, ``HintResult``, or dict payloads into ``(outcome, cell, status)``."""
+        if hint_result is None:
+            return "UNKNOWN", None, None
+        if isinstance(hint_result, tuple):
+            if len(hint_result) >= 2:
+                return "FORCED", hint_result[0], hint_result[1]
+            return "UNKNOWN", None, None
+        if hasattr(hint_result, "outcome"):
+            return (
+                str(getattr(hint_result, "outcome")),
+                getattr(hint_result, "cell", None),
+                getattr(hint_result, "status", None),
+            )
+        if hasattr(hint_result, "forced_cell"):
+            return (
+                "FORCED",
+                getattr(hint_result, "forced_cell", None),
+                getattr(hint_result, "status", None),
+            )
+        if isinstance(hint_result, dict):
+            return (
+                str(hint_result.get("outcome", "FORCED")),
+                hint_result.get("cell") or hint_result.get("forced_cell"),
+                hint_result.get("status"),
+            )
+        return "UNKNOWN", None, None
+
     def request_hint(self) -> Any:
         """Surfaces a forced character and/or relevant clue from the logic agent (§4.1, §4.4).
 
@@ -627,25 +661,7 @@ class GriductiveApp:
             return None
 
         hint_result = hint_provider.hint(self.state) if self.agent else hint_provider.hint()
-
-        cell: Cell | None = None
-        status: Status | None = None
-        outcome = "FORCED"
-
-        if isinstance(hint_result, tuple):
-            if len(hint_result) >= 2:
-                cell, status = hint_result[0], hint_result[1]
-        elif hasattr(hint_result, "outcome"):
-            outcome = getattr(hint_result, "outcome")
-            cell = getattr(hint_result, "cell", None)
-            status = getattr(hint_result, "status", None)
-        elif hasattr(hint_result, "forced_cell"):
-            cell = getattr(hint_result, "forced_cell", None)
-            status = getattr(hint_result, "status", None)
-        elif isinstance(hint_result, dict):
-            outcome = hint_result.get("outcome", "FORCED")
-            cell = hint_result.get("cell") or hint_result.get("forced_cell")
-            status = hint_result.get("status")
+        outcome, cell, status = self._extract_hint_verdict(hint_result)
 
         if outcome == "FORCED" and cell is not None:
             self.hinted_cell = cell
@@ -679,17 +695,59 @@ class GriductiveApp:
             return False
 
         solver = self.agent or self.engine
-        if solver is None or not hasattr(solver, "step"):
+        if solver is None:
             self.is_auto_solving = False
             return False
 
-        step_res = solver.step(self.state) if self.agent else solver.step()
-        if step_res is None:
+        if hasattr(solver, "step"):
+            step_res = solver.step(self.state) if self.agent else solver.step()
+            if step_res is None:
+                self.is_auto_solving = False
+                self.hint_message = "Auto Solve finished: no further moves."
+                return False
+            step, new_state = step_res
+        elif self.agent is not None and hasattr(self.agent, "hint") and self.engine is not None:
+            if len(self.state.unsolved) == 0:
+                self.is_auto_solving = False
+                self.hint_message = "Auto Solve finished: no further moves."
+                return False
+            outcome, cell, status = self._extract_hint_verdict(self.agent.hint(self.state))
+            if outcome != "FORCED" or cell is None or status is None:
+                self.is_auto_solving = False
+                self.hint_message = "Auto Solve finished: no further moves."
+                return False
+            active_clue_ids = tuple(rc.clue.id for rc in self.state.revealed)
+            result: VerdictResult = self.engine.submit_verdict(cell, status)
+            if result.verdict != "ACCEPTED":
+                self.is_auto_solving = False
+                self.hint_message = f"Auto Solve stopped: {result.verdict}."
+                return False
+            new_state = (
+                self.engine.public_state()
+                if hasattr(self.engine, "public_state")
+                else self.state
+            )
+            revealed_clue = result.revealed
+            if revealed_clue is None:
+                revealed_clue = next(
+                    (rc.clue for rc in new_state.revealed if rc.cell == cell), None
+                )
+            step = DeductionStep(
+                step=self._session_steps + 1,
+                active_clue_ids=active_clue_ids,
+                sat_queries=(),
+                verdict=(cell, status),
+                newly_revealed_clue=revealed_clue,
+                kb_counts=KbCounts(
+                    primary_vars=new_state.n * new_state.n,
+                    aux_vars=0,
+                    clause_count=len(new_state.revealed),
+                ),
+            )
+        else:
             self.is_auto_solving = False
-            self.hint_message = "Auto Solve finished: no further moves."
             return False
 
-        step, new_state = step_res
         self.on_auto_solve_step(step, new_state)
 
         if len(new_state.unsolved) == 0:
@@ -706,6 +764,7 @@ class GriductiveApp:
             return
 
         self.is_auto_solving = True
+        self._solve_stop_event.clear()
         self.hint_message = "Auto Solve running..."
 
         solver = self.agent or self.engine
@@ -715,9 +774,20 @@ class GriductiveApp:
                     if not self.is_auto_solving:
                         return
                     self.on_auto_solve_step(step, new_state)
+                    if (
+                        self.step_delay_s > 0.0
+                        and self.is_auto_solving
+                        and len(new_state.unsolved) > 0
+                    ):
+                        self._solve_stop_event.wait(self.step_delay_s)
 
                 try:
-                    solver.solve(self.state, on_step=_callback)
+                    target = (
+                        self.engine
+                        if (self.agent is not None and self.engine is not None)
+                        else self.state
+                    )
+                    solver.solve(target, on_step=_callback)
                 finally:
                     self.is_auto_solving = False
                     if self.state and len(self.state.unsolved) == 0:
@@ -725,12 +795,13 @@ class GriductiveApp:
 
             thread = threading.Thread(target=_worker, daemon=True)
             thread.start()
-        elif solver is not None and hasattr(solver, "step"):
+        elif solver is not None and (hasattr(solver, "step") or hasattr(solver, "hint")):
             self.step_auto_solve()
 
     def stop_auto_solve(self) -> None:
         """Cancels or pauses any running Auto Solve process."""
         self.is_auto_solving = False
+        self._solve_stop_event.set()
 
     def update_animations(
         self,
@@ -1368,6 +1439,7 @@ def launch_gui(
     on_select_puzzle: Callable[[PuzzleOption], None] | None = None,
     show_start_menu: bool = True,
     transition_config: TransitionConfig | None = None,
+    step_delay_s: float = 0.0,
 ) -> None:
     """Helper entry point to launch the GUI."""
     app = GriductiveApp(
@@ -1379,6 +1451,7 @@ def launch_gui(
         on_select_puzzle=on_select_puzzle,
         show_start_menu=show_start_menu,
         transition_config=transition_config,
+        step_delay_s=step_delay_s,
     )
     app.run()
 

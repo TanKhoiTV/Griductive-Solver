@@ -162,10 +162,9 @@ def test_puzzle_solved_banner_manual_and_autosolve_triggers():
 
     # Solve all 8 unsolved cells manually using true entailment hints from the loaded 3x3 puzzle
     while app.state.unsolved:
-        forced = app.agent.hint(app.state)
-        assert forced is not None
-        cell, status = forced
-        res = app.submit_verdict(cell, status)
+        hint = app.agent.hint(app.state)
+        assert hint.outcome == "FORCED" and hint.cell is not None and hint.status is not None
+        res = app.submit_verdict(hint.cell, hint.status)
         assert res is not None and res.verdict == "ACCEPTED"
 
     assert len(app.state.unsolved) == 0
@@ -224,7 +223,7 @@ def test_load_picker_overlay_selection_and_4x4_full_chain():
 
     # Verify 4x4 puzzle exercises all 6 core clue kinds and returns all three verdict outcomes
     loaded_4x4 = app.puzzle_options[2].source
-    clue_kinds = {clue.kind for clue in loaded_4x4.hidden_clues.values()}
+    clue_kinds = {clue.kind for clue in loaded_4x4._hidden_clues.values()}
     assert {"fact", "same", "different", "exactly", "at_least", "at_most"}.issubset(clue_kinds)
 
     # Speculative guess on D4 before prerequisites are revealed -> NOT_PROVABLE
@@ -237,10 +236,9 @@ def test_load_picker_overlay_selection_and_4x4_full_chain():
 
     # Full 15-step forced deduction solves the 4x4 puzzle and opens PUZZLE SOLVED
     while app.state.unsolved:
-        forced = app.agent.hint(app.state)
-        assert forced is not None
-        cell, status = forced
-        res = app.submit_verdict(cell, status)
+        hint = app.agent.hint(app.state)
+        assert hint.outcome == "FORCED" and hint.cell is not None and hint.status is not None
+        res = app.submit_verdict(hint.cell, hint.status)
         assert res is not None and res.verdict == "ACCEPTED"
 
     assert len(app.state.unsolved) == 0

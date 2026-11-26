@@ -374,6 +374,56 @@ def test_app_shell_frame_geometry_and_bottom_bar():
     empty_app.render_frame()
 
 
+def test_auto_solve_supports_hint_and_engine_solve_contract():
+    """GriductiveApp works directly with LogicAgent-style hint() and solve(engine, on_step=...)."""
+    initial_state = make_initial_3x3_state()
+    engine = MockEngine(initial_state)
+
+    class _HintAndSolveOnlyAgent:
+        def __init__(self) -> None:
+            self.solve_target = None
+
+        def hint(self, state: PublicState) -> MockHintResult:
+            if "B2" in state.unsolved:
+                return MockHintResult(outcome="FORCED", cell="B2", status="innocent")
+            return MockHintResult(outcome="UNKNOWN")
+
+        def solve(self, solve_engine, *, on_step=None) -> str:
+            self.solve_target = solve_engine
+            res = solve_engine.submit_verdict("B2", "innocent")
+            assert res.verdict == "ACCEPTED"
+            new_state = solve_engine.public_state()
+            step = DeductionStep(
+                step=1,
+                active_clue_ids=("A1",),
+                sat_queries=(),
+                verdict=("B2", "innocent"),
+                newly_revealed_clue=res.revealed,
+                kb_counts=KbCounts(9, 0, len(new_state.revealed)),
+            )
+            if on_step is not None:
+                on_step(step, new_state)
+            return "solved"
+
+    agent = _HintAndSolveOnlyAgent()
+    app = GriductiveApp(engine=engine, agent=agent, step_delay_s=0.0)
+
+    # Single step works via agent.hint() + engine.submit_verdict() without requiring .step()
+    assert app.step_auto_solve() is True
+    assert "B2" not in app.state.unsolved
+
+    # Async start_auto_solve passes engine (not PublicState) to LogicAgent.solve()
+    app.restart()
+    app.start_auto_solve()
+    # Wait briefly for daemon worker to invoke solve(engine, on_step=...)
+    deadline = 100
+    while app.is_auto_solving and deadline > 0:
+        pygame.time.wait(5)
+        deadline -= 1
+    assert agent.solve_target is engine
+    assert "B2" not in app.state.unsolved
+
+
 def test_gui_boundary_b4_no_cnf_or_dpll():
     """Boundary 4: importing the controls bar must not pull in the encoder or the solver.
 
