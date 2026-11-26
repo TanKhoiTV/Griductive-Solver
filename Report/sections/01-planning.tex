@@ -1,0 +1,114 @@
+% ---------------------------------------------------------------------------
+% Project planning and completion percentage (issue #30).
+% ---------------------------------------------------------------------------
+\section{Kế hoạch thực hiện \& Phân chia công việc (Project planning)}
+\label{sec:planning}
+
+Mục này ghi lại cách nhóm phân chia công việc, tỷ lệ hoàn thành của từng thành
+viên, và quy tắc nhân điểm cá nhân theo \S4.6. Các tỷ lệ dưới đây là bản nháp;
+mỗi thành viên cần xác nhận hoặc điều chỉnh trước khi nộp, và mọi thay đổi phải
+nêu rõ lý do.
+
+\subsection{Phân chia trách nhiệm theo rubric}
+\label{sec:planning-ownership}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Phân chia trách nhiệm và trọng số theo rubric \S4.1--\S4.7.}
+\label{tab:planning-ownership}
+\begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X r@{}}
+\toprule
+Thành viên (GitHub) & Mã số & Phần sở hữu & Trọng số \\
+\midrule
+Trần Văn Tấn Khôi (\texttt{TanKhoiTV}) & 24120010 & Engine, loader, contract, CI & 5 \\
+Nguyễn Đức Duy Tân (\texttt{zetomis-was-taken}) & 24120135 & GUI, demo, packaging & 15 \\
+Lê Thành Đạt (\texttt{aFlyingSeal}) & 24120035 & Encoder, extensions, report & 40 \\
+Vương Hữu Khang (\texttt{Alexvuong2006}) & 24120070 & DPLL, benchmark, experiments & 20 \\
+Lê Văn Thành Đạt (\texttt{BinElvan3126}) & 24120036 & Agent, uniqueness, contract tests & 20 \\
+\midrule
+\textbf{Tổng} & & & \textbf{100} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Trọng số là phần rubric được giao, không phải số issue đã đóng. Một thành viên
+có thể đóng nhiều issue nhỏ nhưng vẫn chưa hoàn thành phần rubric chính; khi đó
+tỷ lệ hoàn thành phải phản ánh phần rubric còn thiếu.
+
+\subsection{Bảng tỷ lệ hoàn thành}
+\label{sec:planning-completion}
+
+\begin{table}[htbp]
+\centering
+\caption{Bảng tỷ lệ hoàn thành (bản nháp, cần cả nhóm xác nhận trước khi nộp).}
+\label{tab:planning-completion}
+\begin{tabular}{@{}llr@{}}
+\toprule
+Thành viên & Phần được giao & Tỷ lệ hoàn thành \\
+\midrule
+Trần Văn Tấn Khôi & Engine, loader, contract, CI & 100\% \\
+Nguyễn Đức Duy Tân & GUI, demo, packaging & 100\% \\
+Lê Thành Đạt & Encoder, extensions, report & 100\% \\
+Vương Hữu Khang & DPLL, benchmark, experiments & 100\% \\
+Lê Văn Thành Đạt & Agent, uniqueness, contract tests & 100\% \\
+\midrule
+\textbf{Nhóm} & \textbf{Trọng số rubric} & \textbf{100\%} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Tỷ lệ nhóm được tính theo trọng số:
+\[
+\frac{5\cdot 1.00 + 15\cdot 1.00 + 40\cdot 1.00 + 20\cdot 1.00 + 20\cdot 1.00}{100}
+= 1.00
+\]
+
+\subsection{Quy tắc nhân điểm}
+\label{sec:planning-score-rule}
+
+Theo \S4.6, điểm cá nhân được tính từ điểm nhóm và tỷ lệ hoàn thành:
+\[
+\text{Điểm cá nhân} = \text{Điểm nhóm} \times \text{Tỷ lệ hoàn thành}.
+\]
+
+Ví dụ: nếu điểm nhóm là $88$ và một thành viên hoàn thành $90\%$ phần được giao,
+điểm cá nhân của thành viên đó là
+\[
+88 \times 0.90 = 79.2.
+\]
+Tỷ lệ hoàn thành là phần trăm công việc rubric đã hoàn thành, không phải số issue
+đã đóng chia cho tổng số issue.
+
+\subsection{Justification theo từng thành viên}
+\label{sec:planning-justification}
+
+\paragraph{Trần Văn Tấn Khôi (24120010).}
+Hoàn thành contract v1, loader, game engine, ADR-003 và ADR-010, cùng CI và
+\texttt{CONTRIBUTING.md}. Đây là nền tảng cho toàn bộ pipeline, nên tỷ lệ
+hoàn thành rubric được giao là $100\%$.
+
+\paragraph{Nguyễn Đức Duy Tân (24120135).}
+Hoàn thành các thành phần GUI, clue highlighting, verdict input, controls và bộ
+test GUI. Tỷ lệ hoàn thành rubric được giao là $100\%$.
+
+\paragraph{Lê Thành Đạt (24120035).}
+Hoàn thành varmap,
+binary/counting templates, semantic evaluators, hai extension ADR-004 và các section
+report liên quan. Tỷ lệ hoàn thành rubric được giao là $100\%$.
+
+\paragraph{Vương Hữu Khang (24120070).}
+Hoàn thành DPLL, benchmark harness, bộ puzzle benchmark, experiments và các bảng
+số liệu. Tỷ lệ hoàn thành rubric được giao là $100\%$.
+
+\paragraph{Lê Văn Thành Đạt (24120036).}
+Hoàn thành deductive agent, uniqueness check, deduction trace, hint và contract
+tests. Tỷ lệ hoàn thành rubric được giao là $100\%$.
+
+\subsection{Ghi chú trước khi nộp}
+\label{sec:planning-notes}
+
+\begin{itemize}
+  \item Bảng tỷ lệ hoàn thành là bản nháp và phải được cả nhóm đồng ý trước khi nộp.
+  \item Nếu một thành viên điều chỉnh tỷ lệ của mình, lý do phải được ghi rõ trong phần justification.
+  \item Issue \#27 vẫn là công việc liên quan nhưng không thay đổi tỷ lệ rubric đã phân chia ở trên.
+\end{itemize}
