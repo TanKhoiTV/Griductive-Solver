@@ -60,6 +60,34 @@ from griductive.gui.verdict_panel import VerdictPanel
 
 ScreenMode = Literal["menu", "selector", "game"]
 
+AUTO_SOLVE_STEP_EVENT: int = pygame.USEREVENT + 1
+AUTO_SOLVE_DONE_EVENT: int = pygame.USEREVENT + 2
+
+
+class _AutoSolveCancelled(Exception):
+    """Internal signal raised on the Auto Solve worker when cancelled."""
+
+
+class _CancellableEngineProxy:
+    """Engine proxy that aborts a cancelled Auto Solve worker before mutating state."""
+
+    def __init__(self, engine: Any, stop_event: threading.Event) -> None:
+        self._engine = engine
+        self._stop_event = stop_event
+
+    def public_state(self) -> PublicState:
+        if self._stop_event.is_set():
+            raise _AutoSolveCancelled()
+        return self._engine.public_state()
+
+    def submit_verdict(self, cell: Cell, status: Status) -> VerdictResult:
+        if self._stop_event.is_set():
+            raise _AutoSolveCancelled()
+        return self._engine.submit_verdict(cell, status)
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._engine, name)
+
 
 class GriductiveApp:
     """Pygame application displaying the Griductive start menu, game board, and controls."""
@@ -141,7 +169,9 @@ class GriductiveApp:
         self.hint_message: str | None = None
         self.is_auto_solving: bool = False
         self.step_delay_s: float = max(0.0, float(step_delay_s))
-        self._solve_stop_event = threading.Event()
+        self._solve_run_id: int = 0
+        self._solve_stop_event: threading.Event | None = None
+        self._solve_thread: threading.Thread | None = None
 
         # Puzzle archive catalog & session completion telemetry
         self._puzzle_options: tuple[PuzzleOption, ...] = tuple(puzzles) if puzzles else ()
@@ -396,6 +426,9 @@ class GriductiveApp:
         Returns:
             The VerdictResult from the engine, or None if no engine attached.
         """
+        if self.is_auto_solving:
+            self.hint_message = "Auto Solve running: pause before submitting manual verdicts."
+            return None
         if self.engine is None or not hasattr(self.engine, "submit_verdict"):
             return None
 
@@ -505,6 +538,9 @@ class GriductiveApp:
 
     def open_load_picker(self) -> None:
         """Opens the Load Puzzle Picker overlay with registered archive entries."""
+        if self.is_auto_solving:
+            self.hint_message = "Auto Solve running: pause before loading another puzzle."
+            return
         self.stop_auto_solve()
         self.overlay.open_load_picker(
             self._puzzle_options,
@@ -517,6 +553,9 @@ class GriductiveApp:
 
     def open_confirm_restart(self) -> None:
         """Opens the full-width Confirm Restart overlay."""
+        if self.is_auto_solving:
+            self.hint_message = "Auto Solve running: pause before restarting."
+            return
         self.overlay.open_confirm_restart()
 
     def dismiss_overlay(self) -> None:
@@ -651,6 +690,9 @@ class GriductiveApp:
         Queries the agent's hint() API without altering game state, selecting and highlighting
         the forced character on the board.
         """
+        if self.is_auto_solving:
+            self.hint_message = "Auto Solve running: pause before requesting a hint."
+            return None
         if self.state is None:
             self.hint_message = "HINT: No puzzle loaded."
             return None
@@ -757,51 +799,139 @@ class GriductiveApp:
             self.hint_message = f"Auto Solve step {step.step} proved {step.verdict}."
         return True
 
+    @staticmethod
+    def _post_solve_event(event_type: int, payload: dict[str, Any]) -> None:
+        """Posts an Auto Solve event to Pygame's queue if the video/event loop is initialized."""
+        if not pygame.get_init():
+            return
+        try:
+            pygame.event.post(pygame.event.Event(event_type, payload))
+        except pygame.error:
+            pass
+
+    def _join_solve_worker(self) -> None:
+        """Waits for the active Auto Solve worker thread (if any) to exit cleanly."""
+        thread = self._solve_thread
+        self._solve_thread = None
+        self._solve_stop_event = None
+        if thread is not None and thread is not threading.current_thread() and thread.is_alive():
+            thread.join()
+
+    def handle_auto_solve_event(self, event: pygame.event.Event) -> bool:
+        """Consumes a queued Auto Solve event on the UI thread (ADR-002 §2, ADR-009)."""
+        if event.type == AUTO_SOLVE_STEP_EVENT:
+            if getattr(event, "run_id", None) != self._solve_run_id or not self.is_auto_solving:
+                return False
+            step: DeductionStep = event.step
+            new_state: PublicState = event.state
+            self.on_auto_solve_step(step, new_state)
+            if len(new_state.unsolved) == 0:
+                self.hint_message = "Auto Solve complete! All cards solved."
+            else:
+                self.hint_message = f"Auto Solve step {step.step} proved {step.verdict}."
+            return True
+
+        if event.type == AUTO_SOLVE_DONE_EVENT:
+            if getattr(event, "run_id", None) != self._solve_run_id:
+                return False
+            self.is_auto_solving = False
+            self._solve_thread = None
+            self._solve_stop_event = None
+            outcome = getattr(event, "outcome", None)
+            if self.state is not None and len(self.state.unsolved) == 0:
+                self.hint_message = "Auto Solve complete! All cards solved."
+            elif outcome in ("unknown", "inconsistent", "NOT_PROVABLE", "CONTRADICTED"):
+                self.hint_message = f"Auto Solve stopped: {outcome}."
+            return True
+
+        return False
+
+    def pump_auto_solve_events(self) -> int:
+        """Drains pending Auto Solve events from the Pygame queue on the UI thread."""
+        if not pygame.get_init():
+            return 0
+        handled = 0
+        for event in pygame.event.get((AUTO_SOLVE_STEP_EVENT, AUTO_SOLVE_DONE_EVENT)):
+            if self.handle_auto_solve_event(event):
+                handled += 1
+        return handled
+
     def start_auto_solve(self) -> None:
-        """Starts Auto Solve driven by per-step callbacks (ADR-009, Boundary 4)."""
+        """Starts Auto Solve on one worker thread, posting step events to the UI queue."""
+        if self.is_auto_solving:
+            return
         if self.state is None or len(self.state.unsolved) == 0:
             self.hint_message = "Puzzle already solved."
             return
 
-        self.is_auto_solving = True
-        self._solve_stop_event.clear()
-        self.hint_message = "Auto Solve running..."
+        self._join_solve_worker()
 
         solver = self.agent or self.engine
         if solver is not None and hasattr(solver, "solve"):
+            self._solve_run_id += 1
+            run_id = self._solve_run_id
+            stop_event = threading.Event()
+            self._solve_stop_event = stop_event
+            self.is_auto_solving = True
+            self.hint_message = "Auto Solve running..."
+
+            step_delay_s = self.step_delay_s
+            engine_ref = self.engine
+            state_ref = self.state
+            use_engine = self.agent is not None and engine_ref is not None
+
             def _worker() -> None:
+                cancelled = False
+                outcome: Any = None
+
                 def _callback(step: DeductionStep, new_state: PublicState) -> None:
-                    if not self.is_auto_solving:
-                        return
-                    self.on_auto_solve_step(step, new_state)
+                    if stop_event.is_set():
+                        raise _AutoSolveCancelled()
+                    self._post_solve_event(
+                        AUTO_SOLVE_STEP_EVENT,
+                        {"run_id": run_id, "step": step, "state": new_state},
+                    )
                     if (
-                        self.step_delay_s > 0.0
-                        and self.is_auto_solving
+                        step_delay_s > 0.0
                         and len(new_state.unsolved) > 0
+                        and stop_event.wait(step_delay_s)
                     ):
-                        self._solve_stop_event.wait(self.step_delay_s)
+                        raise _AutoSolveCancelled()
 
                 try:
                     target = (
-                        self.engine
-                        if (self.agent is not None and self.engine is not None)
-                        else self.state
+                        _CancellableEngineProxy(engine_ref, stop_event)
+                        if use_engine
+                        else state_ref
                     )
-                    solver.solve(target, on_step=_callback)
+                    outcome = solver.solve(target, on_step=_callback)
+                except _AutoSolveCancelled:
+                    cancelled = True
                 finally:
-                    self.is_auto_solving = False
-                    if self.state and len(self.state.unsolved) == 0:
-                        self.hint_message = "Auto Solve complete! All cards solved."
+                    if not cancelled and not stop_event.is_set():
+                        self._post_solve_event(
+                            AUTO_SOLVE_DONE_EVENT,
+                            {"run_id": run_id, "outcome": outcome},
+                        )
 
             thread = threading.Thread(target=_worker, daemon=True)
+            self._solve_thread = thread
             thread.start()
         elif solver is not None and (hasattr(solver, "step") or hasattr(solver, "hint")):
             self.step_auto_solve()
 
     def stop_auto_solve(self) -> None:
-        """Cancels or pauses any running Auto Solve process."""
+        """Cancels any active Auto Solve worker, drops stale events, and joins the thread."""
+        self._solve_run_id += 1
+        if self._solve_stop_event is not None:
+            self._solve_stop_event.set()
         self.is_auto_solving = False
-        self._solve_stop_event.set()
+        self._join_solve_worker()
+        if pygame.get_init():
+            try:
+                pygame.event.clear((AUTO_SOLVE_STEP_EVENT, AUTO_SOLVE_DONE_EVENT))
+            except pygame.error:
+                pass
 
     def update_animations(
         self,
@@ -837,7 +967,7 @@ class GriductiveApp:
         )
 
         can_submit = False
-        if self.state is not None and self.selected_cell is not None:
+        if not self.is_auto_solving and self.state is not None and self.selected_cell is not None:
             can_submit = (
                 self.selected_cell in self.state.unsolved
                 and self.selected_cell not in dict(self.state.proved)
@@ -1208,7 +1338,12 @@ class GriductiveApp:
 
         # Render Selected Dossier Inspector, adjacent verdict bar & terminal feedback log
         cursor = mouse_pos if mouse_pos is not None else pygame.mouse.get_pos()
-        self.verdict_panel.render(surface, self.state, cursor)
+        self.verdict_panel.render(
+            surface,
+            self.state,
+            cursor,
+            allow_submit=not self.is_auto_solving,
+        )
 
     def _render_empty_state(self, target: pygame.Surface | None = None) -> None:
         """Draws placeholder when no puzzle is loaded."""
@@ -1268,6 +1403,11 @@ class GriductiveApp:
 
     def _trigger_control_action(self, ctrl_action: str | None) -> None:
         """Executes a top-bar control action (Load, Restart, Hint, Auto Solve)."""
+        if ctrl_action is None:
+            return
+        if self.is_auto_solving and ctrl_action != "auto_solve":
+            self.hint_message = f"Auto Solve running: pause before {ctrl_action}."
+            return
         if ctrl_action == "load":
             if self._puzzle_options:
                 self.open_load_picker()
@@ -1333,8 +1473,8 @@ class GriductiveApp:
             self._trigger_control_action(ctrl_action)
             return
 
-        # 2. Verdict panel shortcuts: Innocent (I), Criminal (C)
-        if self.state is not None and self.selected_cell is not None:
+        # 2. Verdict panel shortcuts: Innocent (I), Criminal (C) — locked during Auto Solve
+        if not self.is_auto_solving and self.state is not None and self.selected_cell is not None:
             is_unsolved = (
                 self.selected_cell in self.state.unsolved
                 and self.selected_cell not in dict(self.state.proved)
@@ -1375,8 +1515,8 @@ class GriductiveApp:
             self.select_cell(clicked_cell)
             return
 
-        # 3. Click on verdict submission buttons
-        if self.state is not None and self.selected_cell is not None:
+        # 3. Click on verdict submission buttons — locked during Auto Solve
+        if not self.is_auto_solving and self.state is not None and self.selected_cell is not None:
             is_unsolved = (
                 self.selected_cell in self.state.unsolved
                 and self.selected_cell not in dict(self.state.proved)
@@ -1400,7 +1540,9 @@ class GriductiveApp:
 
         while self.is_running:
             for event in pygame.event.get():
-                if event.type == pygame.QUIT:
+                if event.type in (AUTO_SOLVE_STEP_EVENT, AUTO_SOLVE_DONE_EVENT):
+                    self.handle_auto_solve_event(event)
+                elif event.type == pygame.QUIT:
                     self.is_running = False
                 elif event.type == pygame.KEYDOWN:
                     self.handle_key_event(event.key, getattr(event, "mod", 0))
@@ -1427,6 +1569,7 @@ class GriductiveApp:
             if max_frames is not None and frame_count >= max_frames:
                 break
 
+        self.stop_auto_solve()
         pygame.quit()
 
 

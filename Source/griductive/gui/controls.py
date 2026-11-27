@@ -26,6 +26,9 @@ from griductive.gui.theme import (
     COLOR_BTN_CONTROL,
     COLOR_BTN_CONTROL_BORDER,
     COLOR_BTN_CONTROL_HOVER,
+    COLOR_BTN_DISABLED,
+    COLOR_BTN_DISABLED_BORDER,
+    COLOR_BTN_DISABLED_TEXT,
     COLOR_HEADER_BG,
     COLOR_INK_DARK,
     COLOR_INVERT_BG,
@@ -142,9 +145,17 @@ class ControlsBar:
             self._hover_driven = True
             hover_step = elapsed / HOVER_DURATION_S if HOVER_DURATION_S > 0 else 1.0
             targets = {
-                "load": 1.0 if self.btn_load_rect.collidepoint(mouse_pos) else 0.0,
-                "restart": 1.0 if self.btn_restart_rect.collidepoint(mouse_pos) else 0.0,
-                "hint": 1.0 if self.btn_hint_rect.collidepoint(mouse_pos) else 0.0,
+                "load": (
+                    1.0 if (not is_solving and self.btn_load_rect.collidepoint(mouse_pos)) else 0.0
+                ),
+                "restart": (
+                    1.0
+                    if (not is_solving and self.btn_restart_rect.collidepoint(mouse_pos))
+                    else 0.0
+                ),
+                "hint": (
+                    1.0 if (not is_solving and self.btn_hint_rect.collidepoint(mouse_pos)) else 0.0
+                ),
                 "auto_solve": 1.0 if self.btn_autosolve_rect.collidepoint(mouse_pos) else 0.0,
             }
             for key, target in targets.items():
@@ -242,19 +253,22 @@ class ControlsBar:
             self.btn_load_rect,
             label="LOAD",
             key_label="L",
-            hover_t=_hover_t("load", self.btn_load_rect),
+            hover_t=0.0 if is_solving else _hover_t("load", self.btn_load_rect),
+            disabled=is_solving,
         )
         self._render_neutral_button(
             surface,
             self.btn_restart_rect,
             label="RESTART",
             key_label="R",
-            hover_t=_hover_t("restart", self.btn_restart_rect),
+            hover_t=0.0 if is_solving else _hover_t("restart", self.btn_restart_rect),
+            disabled=is_solving,
         )
         self._render_hint_button(
             surface,
             self.btn_hint_rect,
-            hover_t=_hover_t("hint", self.btn_hint_rect),
+            hover_t=0.0 if is_solving else _hover_t("hint", self.btn_hint_rect),
+            disabled=is_solving,
         )
 
         if loader_phase is not None:
@@ -380,12 +394,22 @@ class ControlsBar:
         label: str,
         key_label: str,
         hover_t: float,
+        *,
+        disabled: bool = False,
     ) -> None:
         """Renders LOAD [L] / RESTART [R] with crisp 70 ms chalk-white border inversion."""
-        bg = lerp_color(COLOR_BTN_CONTROL, COLOR_BTN_CONTROL_HOVER, hover_t)
-        border = lerp_color(COLOR_BTN_CONTROL_BORDER, COLOR_TEXT_PRIMARY, hover_t)
-        key_bg = lerp_color(COLOR_SURFACE_BORDER, COLOR_INVERT_BG, hover_t)
-        key_fg = lerp_color(COLOR_TEXT_PRIMARY, COLOR_INK_DARK, hover_t)
+        if disabled:
+            bg = COLOR_BTN_DISABLED
+            border = COLOR_BTN_DISABLED_BORDER
+            text_color = COLOR_BTN_DISABLED_TEXT
+            key_bg = COLOR_SURFACE_BORDER
+            key_fg = COLOR_BTN_DISABLED_TEXT
+        else:
+            bg = lerp_color(COLOR_BTN_CONTROL, COLOR_BTN_CONTROL_HOVER, hover_t)
+            border = lerp_color(COLOR_BTN_CONTROL_BORDER, COLOR_TEXT_PRIMARY, hover_t)
+            text_color = COLOR_TEXT_PRIMARY
+            key_bg = lerp_color(COLOR_SURFACE_BORDER, COLOR_INVERT_BG, hover_t)
+            key_fg = lerp_color(COLOR_TEXT_PRIMARY, COLOR_INK_DARK, hover_t)
 
         pygame.draw.rect(surface, bg, rect, border_radius=CONTROL_CORNER_RADIUS)
         pygame.draw.rect(surface, border, rect, width=1, border_radius=CONTROL_CORNER_RADIUS)
@@ -395,7 +419,7 @@ class ControlsBar:
             rect,
             label=label,
             key_label=key_label,
-            text_color=COLOR_TEXT_PRIMARY,
+            text_color=text_color,
             key_bg=key_bg,
             key_fg=key_fg,
         )
@@ -405,17 +429,27 @@ class ControlsBar:
         surface: pygame.Surface,
         rect: pygame.Rect,
         hover_t: float,
+        *,
+        disabled: bool = False,
     ) -> None:
         """Renders Electric Cyan tactical outlined HINT [H], inverting solid cyan on hover."""
-        bg = lerp_color(COLOR_ACCENT_CYAN_BG, COLOR_ACCENT_CYAN, hover_t)
-        text_color = lerp_color(COLOR_ACCENT_CYAN, COLOR_INK_DARK, hover_t)
-        key_bg = lerp_color(COLOR_ACCENT_CYAN, COLOR_INK_DARK, hover_t)
-        key_fg = lerp_color(COLOR_INK_DARK, COLOR_ACCENT_CYAN, hover_t)
+        if disabled:
+            bg = COLOR_BTN_DISABLED
+            border = COLOR_BTN_DISABLED_BORDER
+            text_color = COLOR_BTN_DISABLED_TEXT
+            key_bg = COLOR_SURFACE_BORDER
+            key_fg = COLOR_BTN_DISABLED_TEXT
+        else:
+            bg = lerp_color(COLOR_ACCENT_CYAN_BG, COLOR_ACCENT_CYAN, hover_t)
+            border = COLOR_ACCENT_CYAN
+            text_color = lerp_color(COLOR_ACCENT_CYAN, COLOR_INK_DARK, hover_t)
+            key_bg = lerp_color(COLOR_ACCENT_CYAN, COLOR_INK_DARK, hover_t)
+            key_fg = lerp_color(COLOR_INK_DARK, COLOR_ACCENT_CYAN, hover_t)
 
         pygame.draw.rect(surface, bg, rect, border_radius=CONTROL_CORNER_RADIUS)
         pygame.draw.rect(
             surface,
-            COLOR_ACCENT_CYAN,
+            border,
             rect,
             width=1,
             border_radius=CONTROL_CORNER_RADIUS,

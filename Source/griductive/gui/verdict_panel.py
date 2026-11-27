@@ -459,10 +459,12 @@ class VerdictPanel:
         surface: pygame.Surface,
         state: PublicState,
         mouse_pos: tuple[int, int],
+        *,
+        allow_submit: bool = True,
     ) -> None:
         """Draws the dossier inspector, dual verdict bar, and terminal feedback log."""
         self._render_selected_details(surface, state)
-        self._render_action_buttons(surface, state, mouse_pos)
+        self._render_action_buttons(surface, state, mouse_pos, allow_submit=allow_submit)
         self._render_feedback_box(surface)
 
     def _render_selected_details(
@@ -693,6 +695,8 @@ class VerdictPanel:
         surface: pygame.Surface,
         state: PublicState,
         mouse_pos: tuple[int, int],
+        *,
+        allow_submit: bool = True,
     ) -> None:
         """Renders the adjacent [I] INNOCENT and [C] CRIMINAL dual verdict action bar."""
         font_prompt = load_font("mono_bold", 10)
@@ -701,7 +705,8 @@ class VerdictPanel:
 
         proved_dict = dict(state.proved)
         can_submit = (
-            self.selected_cell is not None
+            allow_submit
+            and self.selected_cell is not None
             and self.selected_cell in state.unsolved
             and self.selected_cell not in proved_dict
         )
