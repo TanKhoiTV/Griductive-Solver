@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import os
 import threading
-import time
 from dataclasses import dataclass
 
 import pygame
@@ -657,7 +656,6 @@ def test_auto_solve_stop_restart_load_stops_worker_cleanly():
     assert app.state.n == 2
     assert app.is_auto_solving is True
     app.is_auto_solving = False
-    time.sleep(0.01)
 
 
 def test_gui_boundary_b4_no_cnf_or_dpll():
