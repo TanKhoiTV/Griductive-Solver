@@ -55,7 +55,7 @@ def _build_app(
     show_start_menu: bool = True,
     transition_config: TransitionConfig | None = None,
 ) -> GriductiveApp:
-    state, engine, agent, options = main_entry.build_runtime(step_delay_s=0.0)
+    state, engine, agent, options = main_entry.build_runtime()
     return GriductiveApp(
         state=state,
         engine=engine,
@@ -102,11 +102,12 @@ def test_puzzles_loaded_from_directory_and_no_hardcoded_puzzles_in_main():
 
 def test_puzzle_selector_layout_navigation_animations_and_render():
     """PuzzleSelectorMenu supports browsing, 120 ms reticle snap, click/double-click, and render."""
-    _, _, _, options = main_entry.build_runtime(step_delay_s=0.0)
+    _, _, _, options = main_entry.build_runtime()
     viewport = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
     selector = PuzzleSelectorMenu(viewport, options=options, active_puzzle_id=options[0].puzzle_id)
 
     assert len(selector.options) == len(options)
+    assert all(isinstance(opt.source, Path) for opt in options)
     assert selector.selected_index == 0
     assert len(selector.row_rects) == min(5, len(options))
     assert viewport.contains(selector.btn_deploy_rect)
@@ -178,7 +179,7 @@ def test_puzzle_selector_layout_navigation_animations_and_render():
 
 def test_puzzle_selector_advanced_animations_and_tactile_feedback():
     """PuzzleSelectorMenu supports scanline sweep, row hover, press recoil, and confirm pulse."""
-    _, _, _, options = main_entry.build_runtime(step_delay_s=0.0)
+    _, _, _, options = main_entry.build_runtime()
     viewport = pygame.Rect(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT)
     selector = PuzzleSelectorMenu(viewport, options=options, active_puzzle_id=options[0].puzzle_id)
     selector.finish_animations()

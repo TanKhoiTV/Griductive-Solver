@@ -10,13 +10,13 @@ core loader (:func:`griductive.core.loader.load_puzzle`), game engine
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from griductive.bench.harness import default_encode_kb
 from griductive.core.contracts import Cell, PublicState, SATResult, Status
 from griductive.core.engine import GameEngine
 from griductive.core.loader import load_puzzle
-from griductive.core.puzzle import Puzzle
 from griductive.gui.app import GriductiveApp
 from griductive.gui.overlays import PuzzleOption
 from griductive.logic.agent import LogicAgent
@@ -62,35 +62,36 @@ def discover_puzzle_files(puzzles_dir: Path | None = None) -> list[Path]:
 
 
 def build_runtime(
-    step_delay_s: float = 0.3,
     puzzles_dir: Path | None = None,
 ) -> tuple[PublicState, GameEngine, LogicAgent, list[PuzzleOption]]:
     """Builds the active runtime wired to ``GameEngine``, ``LogicAgent``, and DPLL."""
-    _ = step_delay_s
     puzzle_files = discover_puzzle_files(puzzles_dir)
     if not puzzle_files:
         raise FileNotFoundError(
             f"No puzzle JSON files found in {puzzles_dir or CAMPAIGN_PUZZLES_DIR}."
         )
 
-    puzzles: list[Puzzle] = [load_puzzle(path) for path in puzzle_files]
-    options = [
-        PuzzleOption(
-            puzzle_id=puzzle.id,
-            title=puzzle.name,
-            size=puzzle.n,
-            source=puzzle,
-            subtitle=f"ARCHIVE // {puzzle.n * puzzle.n} CELLS",
+    options: list[PuzzleOption] = []
+    for path in puzzle_files:
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        size = int(meta["n"])
+        options.append(
+            PuzzleOption(
+                puzzle_id=str(meta["id"]),
+                title=str(meta["name"]),
+                size=size,
+                source=path,
+                subtitle=f"ARCHIVE // {size * size} CELLS",
+            )
         )
-        for puzzle in puzzles
-    ]
 
-    engine = GameEngine(puzzles[0], DpllEntailmentOracle())
+    initial_puzzle = load_puzzle(puzzle_files[0])
+    engine = GameEngine(initial_puzzle, DpllEntailmentOracle())
     agent = LogicAgent(default_encode_kb, _solve_sat)
     return engine.public_state(), engine, agent, options
 
 
-def main() -> int:
+def main(step_delay_s: float = 0.3) -> int:
     """Entry point for the Griductive solver."""
     initial_state, engine, agent, options = build_runtime()
     app = GriductiveApp(
@@ -100,7 +101,7 @@ def main() -> int:
         puzzles=options,
         active_puzzle_id=options[0].puzzle_id if options else None,
         show_start_menu=True,
-        step_delay_s=0.3,
+        step_delay_s=step_delay_s,
     )
     app.run()
     return 0

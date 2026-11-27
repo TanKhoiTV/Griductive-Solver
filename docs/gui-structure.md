@@ -320,8 +320,8 @@ All playable GUI campaign puzzles live as pure ADR-003 JSON files in `Source/gri
 `Source/main.py` wires `GriductiveApp` directly to the official core loader, engine, CNF encoder, DPLL solver, and `LogicAgent`:
 - `DpllEntailmentOracle` — implements `EntailmentOracle.entails(state, cell, status)` via `default_encode_kb` and `dpll.solve(..., assumptions=...)`.
 - `_solve_sat(clauses, num_vars, assumptions)` — typed `SatSolve` adapter wrapping `dpll.solve` for `LogicAgent`.
-- `discover_puzzle_files()` & `build_runtime()` — discovers JSON campaign puzzles from `Source/griductive/core/puzzles/campaign/`, loads them with `griductive.core.loader.load_puzzle()`, constructs `GameEngine(puzzles[0], DpllEntailmentOracle())` and `LogicAgent(default_encode_kb, _solve_sat)`, and returns `(initial_state, engine, agent, options)` for `GriductiveApp`.
-- `main()` — launches `GriductiveApp` with `show_start_menu=True`, `step_delay_s=0.3`, and the official runtime and campaign puzzle catalog.
+- `discover_puzzle_files()` & `build_runtime()` — discovers JSON campaign puzzles from `Source/griductive/core/puzzles/campaign/`, populates `PuzzleOption` entries with file `Path` sources (keeping hidden puzzle fields out of GUI options), loads the initial puzzle with `griductive.core.loader.load_puzzle()`, constructs `GameEngine(initial_puzzle, DpllEntailmentOracle())` and `LogicAgent(default_encode_kb, _solve_sat)`, and returns `(initial_state, engine, agent, options)` for `GriductiveApp`.
+- `main(step_delay_s=0.3)` — launches `GriductiveApp` with `show_start_menu=True`, `step_delay_s`, and the official runtime and campaign puzzle catalog.
 
 ---
 

@@ -46,7 +46,7 @@ def ensure_pygame():
 
 def _build_menu_app(*, show_start_menu: bool = True) -> GriductiveApp:
     """Builds a GriductiveApp wired to the built-in multi-puzzle runtime."""
-    state, engine, agent, options = main_entry.build_runtime(step_delay_s=0.0)
+    state, engine, agent, options = main_entry.build_runtime()
     return GriductiveApp(
         state=state,
         engine=engine,

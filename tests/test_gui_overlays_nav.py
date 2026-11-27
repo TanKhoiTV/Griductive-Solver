@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 
 import pygame
 import pytest
@@ -46,7 +47,7 @@ def ensure_pygame():
 
 def _build_test_app() -> GriductiveApp:
     """Builds a GriductiveApp wired to the built-in 3x3 + 4x4 multi-puzzle runtime."""
-    state, engine, agent, options = main_entry.build_runtime(step_delay_s=0.0)
+    state, engine, agent, options = main_entry.build_runtime()
     return GriductiveApp(
         state=state,
         engine=engine,
@@ -221,11 +222,6 @@ def test_load_picker_overlay_selection_and_4x4_full_chain():
     assert app.state.n == 4
     assert app.active_puzzle_id == "sector_gamma_4x4"
 
-    # Verify 4x4 puzzle exercises all 6 core clue kinds and returns all three verdict outcomes
-    loaded_4x4 = app.puzzle_options[2].source
-    clue_kinds = {clue.kind for clue in loaded_4x4._hidden_clues.values()}
-    assert {"fact", "same", "different", "exactly", "at_least", "at_most"}.issubset(clue_kinds)
-
     # Speculative guess on D4 before prerequisites are revealed -> NOT_PROVABLE
     refusal_np = app.submit_verdict("D4", "innocent")
     assert refusal_np is not None and refusal_np.verdict == "NOT_PROVABLE"
@@ -242,6 +238,8 @@ def test_load_picker_overlay_selection_and_4x4_full_chain():
         assert res is not None and res.verdict == "ACCEPTED"
 
     assert len(app.state.unsolved) == 0
+    clue_kinds = {rc.clue.kind for rc in app.state.revealed}
+    assert {"fact", "same", "different", "exactly", "at_least", "at_most"}.issubset(clue_kinds)
     assert app.overlay.active_kind == "puzzle_solved"
     assert app.overlay.solved_stats is not None
     assert app.overlay.solved_stats.board_size == 4
@@ -362,11 +360,21 @@ def test_arrow_and_wasd_navigation_synced_with_animated_reticle():
 
     # Bare K_a (no Shift) remains AUTO SOLVE [A], not left navigation
     app.select_cell("B2")
-    app.agent = None  # Keep deterministic without spawning worker thread
-    app.handle_key_event(pygame.K_a, mod=0)
-    assert app.selected_cell == "B2"
-    assert app.is_auto_solving is True
-    app.stop_auto_solve()
+    gate = threading.Event()
+
+    class _HoldAgent:
+        def solve(self, solve_engine, *, on_step=None) -> str:
+            gate.wait(timeout=2.0)
+            return "unknown"
+
+    app.agent = _HoldAgent()
+    try:
+        app.handle_key_event(pygame.K_a, mod=0)
+        assert app.selected_cell == "B2"
+        assert app.is_auto_solving is True
+    finally:
+        gate.set()
+        app.stop_auto_solve()
 
 
 def test_60fps_headless_smoke_and_boundary_b4_isolation():
