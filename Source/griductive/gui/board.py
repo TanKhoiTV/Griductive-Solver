@@ -826,7 +826,7 @@ class BoardRenderer:
             )
 
     def _card_typography(self, rect: pygame.Rect) -> dict[str, int]:
-        """Selects responsive typography sizes, avatar sizes, and band heights for 3x3–5x5 cards."""
+        """Selects responsive typography, avatar, and band sizes for 3x3–5x5 cards."""
         if rect.height < 130 or rect.width < 150:
             # Compact 5x5 tier
             return {

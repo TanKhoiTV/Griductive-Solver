@@ -839,7 +839,7 @@ class VerdictPanel:
         surface.blit(lbl_surf, lbl_rect)
 
     def _render_feedback_box(self, surface: pygame.Surface) -> None:
-        """Renders the structured VerdictFeedback terminal log card (§4.1, DESIGN.md §5.3, §6.2)."""
+        """Renders the VerdictFeedback terminal log card (§4.1, DESIGN.md §5.3, §6.2)."""
         shake_dx = self.feedback_shake_offset()
         box_rect = self.feedback_rect.move(shake_dx, 0)
         hdr_rect = self.feedback_header_rect.move(shake_dx, 0)
@@ -1020,7 +1020,7 @@ class VerdictPanel:
         fb: VerdictFeedback,
         font: pygame.font.Font,
     ) -> None:
-        """Draws ``[✓] VERDICT ACCEPTED`` / ``[!] REFUSAL: ...`` / ``[✕] REFUSAL: ...`` cleanly."""
+        """Draws ``[✓] VERDICT ACCEPTED`` / ``[!] REFUSAL`` / ``[✕] REFUSAL`` cleanly."""
         ink = fb.header_ink
         x = hdr_rect.x + 8
         cy = hdr_rect.centery

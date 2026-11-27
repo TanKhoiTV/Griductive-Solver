@@ -482,4 +482,3 @@ def test_menu_button_ux_unified_between_keyboard_and_mouse():
         for x in range(btn_rect.width):
             for y in range(btn_rect.height):
                 assert surf_rest.get_at((x, y)) == surf_hover.get_at((x, y))
-
