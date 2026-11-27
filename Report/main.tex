@@ -10,6 +10,9 @@
 \setmainfont{Times New Roman}
 \setsansfont{Arial}
 \setmonofont{Consolas}
+% Courier New covers every Vietnamese precomposed character used in the
+% prompt appendix, unlike the default Consolas-based verbatim font.
+\newfontfamily\promptmono{Courier New}
 
 \usepackage[vietnamese]{babel}
 \usepackage[top=2.5cm, bottom=2.5cm, left=2.5cm, right=2cm]{geometry}
@@ -21,6 +24,27 @@
 \usepackage{multirow}
 \usepackage{float}
 \usepackage{enumitem}
+% Verbatim prompt block with display-only line wrapping. It keeps the source
+% text byte-for-byte (including Vietnamese diacritics and trailing spaces),
+% but lets TeX break lines at spaces so long prompts stay inside the margin.
+\makeatletter
+\begingroup
+\catcode`|=0 \catcode`[=1 \catcode`]=2 \catcode`\{=12 \catcode`\}=12 \catcode`\\=12
+|gdef|@xbreakverbatim#1\end{breakverbatim}[#1|end[breakverbatim]]
+|endgroup
+\def\breakverbspace{\ \allowbreak}
+\def\@breakverbatim{%
+  \@verbatim
+  \promptmono\small
+  \rightskip=0pt plus 1fil\relax
+  \frenchspacing
+  \let\@xobeysp\breakverbspace
+  \@vobeyspaces
+  \@xbreakverbatim
+}
+\newenvironment{breakverbatim}{\@breakverbatim}{\endverbatim}
+\makeatother
+
 \usepackage{xcolor}
 \usepackage{fancyhdr}
 \usepackage{titlesec}
