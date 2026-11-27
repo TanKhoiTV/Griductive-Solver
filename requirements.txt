@@ -9,6 +9,8 @@ matplotlib>=3.8.0
 
 # GUI stack: Pygame chosen in ADR-002 (B)
 pygame>=2.5.0
+# Procedural character avatar gender prediction (GUI cosmetic only)
+gender-guesser>=0.4.0
 
 # Testing & quality assurance
 pytest>=7.4.0

@@ -1,0 +1,210 @@
+{
+  "id": "sector_eta_4x4",
+  "name": "SECTOR 07 // ETA PERIMETER",
+  "n": 4,
+  "face_up": [
+    "A1"
+  ],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Alastair",
+      "profession": "Navigator",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A1",
+        "b": "A2"
+      }
+    },
+    {
+      "id": "B1",
+      "name": "Bartholomew",
+      "profession": "Warden",
+      "status": "criminal",
+      "clue": {
+        "type": "same",
+        "a": "B1",
+        "b": "D1"
+      }
+    },
+    {
+      "id": "C1",
+      "name": "Cassandra",
+      "profession": "Astrologer",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "C1",
+        "b": "C2"
+      }
+    },
+    {
+      "id": "D1",
+      "name": "Dmitri",
+      "profession": "Merchant",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "row",
+          "index": 1
+        }
+      }
+    },
+    {
+      "id": "A2",
+      "name": "Evangeline",
+      "profession": "Scholar",
+      "status": "criminal",
+      "clue": {
+        "type": "fact",
+        "cell": "B1",
+        "status": "criminal"
+      }
+    },
+    {
+      "id": "B2",
+      "name": "Fintan",
+      "profession": "Blacksmith",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "B2",
+        "b": "B3"
+      }
+    },
+    {
+      "id": "C2",
+      "name": "Gwendolyn",
+      "profession": "Chemist",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "row",
+          "index": 2
+        }
+      }
+    },
+    {
+      "id": "D2",
+      "name": "Hadrian",
+      "profession": "Guard",
+      "status": "innocent",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "column",
+          "letter": "D"
+        }
+      }
+    },
+    {
+      "id": "A3",
+      "name": "Isolde",
+      "profession": "Physician",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A3",
+        "b": "A4"
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Julian",
+      "profession": "Constable",
+      "status": "criminal",
+      "clue": {
+        "type": "same",
+        "a": "B3",
+        "b": "D3"
+      }
+    },
+    {
+      "id": "C3",
+      "name": "Katrina",
+      "profession": "Archivist",
+      "status": "innocent",
+      "clue": {
+        "type": "at_most",
+        "k": 1,
+        "region": {
+          "type": "column",
+          "letter": "C"
+        }
+      }
+    },
+    {
+      "id": "D3",
+      "name": "Lucian",
+      "profession": "Inquisitor",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 2,
+        "region": {
+          "type": "row",
+          "index": 3
+        }
+      }
+    },
+    {
+      "id": "A4",
+      "name": "Magnus",
+      "profession": "Magistrate",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "A4",
+        "b": "B4"
+      }
+    },
+    {
+      "id": "B4",
+      "name": "Nadia",
+      "profession": "Botanist",
+      "status": "innocent",
+      "clue": {
+        "type": "at_least",
+        "k": 1,
+        "region": {
+          "type": "row",
+          "index": 4
+        }
+      }
+    },
+    {
+      "id": "C4",
+      "name": "Orion",
+      "profession": "Artificer",
+      "status": "innocent",
+      "clue": {
+        "type": "at_most",
+        "k": 3,
+        "region": {
+          "type": "neighbors",
+          "cell": "B3"
+        }
+      }
+    },
+    {
+      "id": "D4",
+      "name": "Penelope",
+      "profession": "Quartermaster",
+      "status": "innocent",
+      "clue": {
+        "type": "at_most",
+        "k": 1,
+        "region": {
+          "type": "row",
+          "index": 4
+        }
+      }
+    }
+  ]
+}

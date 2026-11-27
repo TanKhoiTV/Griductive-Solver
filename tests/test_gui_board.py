@@ -19,7 +19,23 @@ from griductive.core.contracts import (  # noqa: E402
     RevealedCard,
 )
 from griductive.gui.board import BoardRenderer  # noqa: E402
-from griductive.gui.clue_view import format_clue_text  # noqa: E402
+from griductive.gui.clue_view import (  # noqa: E402
+    format_clue_text,
+    is_operator_line,
+    wrap_clue_lines,
+)
+from griductive.gui.fx import (  # noqa: E402
+    BOARD_INTRO_DURATION_S,
+    card_cascade_window,
+)
+from griductive.gui.theme import (  # noqa: E402
+    COLOR_ACCENT_LIME,
+    COLOR_HINT_BORDER,
+    COLOR_RETICLE,
+    COLOR_STATUS_CRIMINAL,
+    COLOR_STATUS_INNOCENT,
+    load_font,
+)
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -105,6 +121,92 @@ def test_board_layout_4x4():
     assert "D4" in renderer._cell_rects
 
 
+def test_board_layout_and_render_5x5():
+    """Calculates and renders a compact 5x5 board cleanly without errors."""
+    cells = tuple(
+        CellInfo(f"{chr(65 + c)}{r}", f"Char{r}{c}", "Engineer")
+        for r in range(1, 6)
+        for c in range(5)
+    )
+    revealed = (
+        RevealedCard("A1", "innocent", Clue("A1", "same", ("A1", "B2"))),
+        RevealedCard("E5", "criminal", Clue("E5", "at_least", ("D4", "E4", "D5", "E5"), k=2)),
+    )
+    state = PublicState(
+        n=5,
+        cells=cells,
+        revealed=revealed,
+        proved=(("A1", "innocent"), ("E5", "criminal")),
+        unsolved=tuple(c.id for c in cells if c.id not in {"A1", "E5"}),
+    )
+    surface = pygame.Surface((1100, 760))
+    renderer = BoardRenderer(pygame.Rect(40, 88, 740, 628))
+    renderer.render(
+        surface,
+        state,
+        highlight_cells={"A1", "B2"},
+        selected_cell="A1",
+        hint_cell="C3",
+        clue_source_cell="A1",
+    )
+    assert len(renderer._cell_rects) == 25
+    assert renderer.get_cell_rect("E5") is not None
+
+
+def test_board_semantic_bands_reticle_and_hint_overlay():
+    """Renders semantic header bands, stark white reticle, and Acid Lime hint marker."""
+    surface = pygame.Surface((1100, 760))
+    renderer = BoardRenderer(pygame.Rect(40, 88, 740, 628))
+    state = make_sample_3x3_state()
+
+    renderer.render(
+        surface,
+        state,
+        highlight_cells={"B2"},
+        selected_cell="A1",
+        hint_cell="B1",
+        clue_source_cell="A1",
+    )
+
+    a1 = renderer.get_cell_rect("A1")
+    b1 = renderer.get_cell_rect("B1")
+    c2 = renderer.get_cell_rect("C2")
+    assert a1 is not None and b1 is not None and c2 is not None
+
+    # A1 is proved innocent -> solid Signal Mint top header band
+    assert surface.get_at((a1.centerx, a1.top + 4))[:3] == COLOR_STATUS_INNOCENT
+    # C2 is proved criminal -> solid Signal Crimson top header band
+    assert surface.get_at((c2.centerx, c2.top + 4))[:3] == COLOR_STATUS_CRIMINAL
+    # Reticle bracket corner sits 2px outside selected cell A1
+    assert surface.get_at((a1.left - 2, a1.top - 2))[:3] == COLOR_RETICLE
+    # Hinted cell B1 has Acid Lime perimeter outline
+    assert surface.get_at((b1.centerx, b1.bottom - 1))[:3] == COLOR_HINT_BORDER
+    # Active column A tick highlights in Acid Lime
+    tick_pixels = [
+        surface.get_at((a1.centerx, y))[:3]
+        for y in range(renderer.bounds.y, a1.top)
+    ]
+    assert COLOR_ACCENT_LIME in tick_pixels
+
+
+def test_clue_wrapping_and_operator_emphasis():
+    """Wraps long clue strings cleanly and tags operator lines for Electric Cyan emphasis."""
+    font = load_font("mono", 10)
+    assert is_operator_line("FACT:", 0) is True
+    assert is_operator_line("EXACTLY 2", 0) is True
+    assert is_operator_line("in 4 cells", 1) is False
+
+    wrapped = wrap_clue_lines(
+        ["SAME STATUS:", "A1 & B2 and some extra long description text"],
+        font,
+        max_width=90,
+        max_lines=3,
+    )
+    assert len(wrapped) <= 3
+    assert wrapped[0] == ("SAME STATUS:", True)
+    assert all(not is_op for _, is_op in wrapped[1:])
+
+
 def test_board_render_success():
     """Renders a 3x3 board onto a surface without errors."""
     surface = pygame.Surface((1100, 760))
@@ -162,3 +264,78 @@ def test_boundary_no_logic_import():
                 assert "griductive.logic" not in attr.__module__, (
                     f"Forbidden import: {mod_name} imported from {attr.__module__}"
                 )
+
+
+def test_board_intro_cascade_lifecycle():
+    """Verifies board entrance cascade initial state, progression, and finish_animations."""
+    renderer = BoardRenderer()
+    assert renderer.intro_progress == 1.0
+    assert not renderer.is_intro_animating()
+
+    renderer.trigger_intro_cascade()
+    assert renderer.intro_progress == 0.0
+    assert renderer.is_intro_animating()
+
+    renderer.update_animations(dt=BOARD_INTRO_DURATION_S / 2.0)
+    assert 0.45 < renderer.intro_progress < 0.55
+    assert renderer.is_intro_animating()
+
+    renderer.update_animations(dt=BOARD_INTRO_DURATION_S)
+    assert renderer.intro_progress == 1.0
+    assert not renderer.is_intro_animating()
+
+    # Trigger and immediately finish
+    renderer.trigger_intro_cascade()
+    assert renderer.is_intro_animating()
+    renderer.finish_animations()
+    assert renderer.intro_progress == 1.0
+    assert not renderer.is_intro_animating()
+
+
+def test_board_cascade_diagonal_window_math():
+    """Validates diagonal wave cascade timing windows across 3x3, 4x4, and 5x5 boards."""
+    for n in (3, 4, 5):
+        windows = {}
+        for row in range(n):
+            for col in range(n):
+                start_t, end_t = card_cascade_window(row, col, n)
+                assert 0.0 <= start_t < end_t <= 1.0
+                windows[(row, col)] = (start_t, end_t)
+
+        # Top-left card (A1) must start earliest
+        assert windows[(0, 0)][0] < windows[(n - 1, n - 1)][0]
+        # Cards on the same diagonal (row + col) must share identical windows
+        if n >= 3:
+            assert windows[(0, 2)] == windows[(1, 1)] == windows[(2, 0)]
+
+
+def test_board_render_during_intro_headless():
+    """Renders board during various stages of intro cascade without crashing in headless mode."""
+    renderer = BoardRenderer()
+    state = make_sample_3x3_state()
+    surf = pygame.Surface((1100, 760))
+
+    renderer.trigger_intro_cascade()
+    for step_frac in (0.0, 0.25, 0.50, 0.75, 1.0):
+        renderer._intro_progress = step_frac
+        renderer.render(
+            surf,
+            state,
+            selected_cell="A1",
+            advance_animations=False,
+        )
+
+
+def test_board_intro_cascade_boundary_4_no_hidden_leaks():
+    """Unrevealed cards strictly display face-down motif during all intro frames (Boundary 4)."""
+    renderer = BoardRenderer()
+    state = make_sample_3x3_state()
+    surf = pygame.Surface((1100, 760))
+
+    renderer.trigger_intro_cascade()
+    for step_frac in (0.1, 0.3, 0.6, 0.9):
+        renderer._intro_progress = step_frac
+        renderer.render(surf, state, advance_animations=False)
+        # Unrevealed card B1 must remain face-down throughout intro
+        assert not renderer.is_cell_revealed("B1", state)
+        assert renderer.get_revealed_clue("B1", state) is None

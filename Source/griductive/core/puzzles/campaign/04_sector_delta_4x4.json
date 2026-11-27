@@ -1,0 +1,120 @@
+{
+  "id": "sector_delta_4x4",
+  "name": "SECTOR 04 // CROSSFIRE",
+  "n": 4,
+  "face_up": ["A1", "D4"],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Adrian",
+      "profession": "Director",
+      "status": "criminal",
+      "clue": { "type": "fact", "cell": "B1", "status": "innocent" }
+    },
+    {
+      "id": "B1",
+      "name": "Bianca",
+      "profession": "Engineer",
+      "status": "innocent",
+      "clue": { "type": "exactly", "k": 2, "region": { "type": "neighbors", "cell": "A1" } }
+    },
+    {
+      "id": "C1",
+      "name": "Caleb",
+      "profession": "Broker",
+      "status": "criminal",
+      "clue": { "type": "at_least", "k": 1, "region": { "type": "cells", "cells": ["A1", "C1"] } }
+    },
+    {
+      "id": "D1",
+      "name": "Daphne",
+      "profession": "Curator",
+      "status": "innocent",
+      "clue": { "type": "exactly", "k": 2, "region": { "type": "row", "index": 1 } }
+    },
+    {
+      "id": "A2",
+      "name": "Ethan",
+      "profession": "Technician",
+      "status": "criminal",
+      "clue": { "type": "at_most", "k": 2, "region": { "type": "column", "letter": "A" } }
+    },
+    {
+      "id": "B2",
+      "name": "Freya",
+      "profession": "Optician",
+      "status": "criminal",
+      "clue": { "type": "exactly", "k": 2, "region": { "type": "row", "index": 2 } }
+    },
+    {
+      "id": "C2",
+      "name": "Gavin",
+      "profession": "Surveyor",
+      "status": "innocent",
+      "clue": { "type": "same", "a": "C2", "b": "D2" }
+    },
+    {
+      "id": "D2",
+      "name": "Hazel",
+      "profession": "Archivist",
+      "status": "innocent",
+      "clue": { "type": "different", "a": "D2", "b": "D3" }
+    },
+    {
+      "id": "A3",
+      "name": "Ivan",
+      "profession": "Steward",
+      "status": "innocent",
+      "clue": { "type": "same", "a": "A3", "b": "B3" }
+    },
+    {
+      "id": "B3",
+      "name": "Jade",
+      "profession": "Navigator",
+      "status": "innocent",
+      "clue": { "type": "exactly", "k": 2, "region": { "type": "column", "letter": "B" } }
+    },
+    {
+      "id": "C3",
+      "name": "Kyle",
+      "profession": "Inspector",
+      "status": "criminal",
+      "clue": { "type": "exactly", "k": 2, "region": { "type": "row", "index": 3 } }
+    },
+    {
+      "id": "D3",
+      "name": "Maya",
+      "profession": "Dispatcher",
+      "status": "criminal",
+      "clue": { "type": "at_most", "k": 2, "region": { "type": "column", "letter": "D" } }
+    },
+    {
+      "id": "A4",
+      "name": "Noah",
+      "profession": "Botanist",
+      "status": "innocent",
+      "clue": { "type": "at_least", "k": 2, "region": { "type": "row", "index": 4 } }
+    },
+    {
+      "id": "B4",
+      "name": "Olive",
+      "profession": "Locksmith",
+      "status": "criminal",
+      "clue": { "type": "exactly", "k": 2, "region": { "type": "column", "letter": "C" } }
+    },
+    {
+      "id": "C4",
+      "name": "Quinn",
+      "profession": "Interpreter",
+      "status": "innocent",
+      "clue": { "type": "exactly", "k": 2, "region": { "type": "neighbors", "cell": "D4" } }
+    },
+    {
+      "id": "D4",
+      "name": "Ruby",
+      "profession": "Auditor",
+      "status": "criminal",
+      "clue": { "type": "different", "a": "D4", "b": "C4" }
+    }
+  ]
+}

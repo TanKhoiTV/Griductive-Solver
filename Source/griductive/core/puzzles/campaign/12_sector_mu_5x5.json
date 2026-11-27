@@ -1,0 +1,288 @@
+{
+  "id": "sector_mu_5x5",
+  "name": "SECTOR 12 // MU APEX",
+  "n": 5,
+  "face_up": [
+    "C3"
+  ],
+  "cells": [
+    {
+      "id": "A1",
+      "name": "Alistair",
+      "profession": "Commander",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "A1",
+        "b": "B1"
+      }
+    },
+    {
+      "id": "B1",
+      "name": "Beatrix",
+      "profession": "Surgeon",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "B1",
+        "b": "C1"
+      }
+    },
+    {
+      "id": "C1",
+      "name": "Constantine",
+      "profession": "Cryptographer",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "C1",
+        "b": "D1"
+      }
+    },
+    {
+      "id": "D1",
+      "name": "Dominic",
+      "profession": "Inquisitor",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "D1",
+        "b": "E1"
+      }
+    },
+    {
+      "id": "E1",
+      "name": "Evander",
+      "profession": "Archivist",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "E1",
+        "b": "E2"
+      }
+    },
+    {
+      "id": "A2",
+      "name": "Felix",
+      "profession": "Cartographer",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A2",
+        "b": "A1"
+      }
+    },
+    {
+      "id": "B2",
+      "name": "Gideon",
+      "profession": "Marshal",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "B2",
+        "b": "A2"
+      }
+    },
+    {
+      "id": "C2",
+      "name": "Helena",
+      "profession": "Botanist",
+      "status": "innocent",
+      "clue": {
+        "type": "same",
+        "a": "C2",
+        "b": "D3"
+      }
+    },
+    {
+      "id": "D2",
+      "name": "Ignatius",
+      "profession": "Armorer",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "D2",
+        "b": "C2"
+      }
+    },
+    {
+      "id": "E2",
+      "name": "Juliet",
+      "profession": "Pilot",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "E2",
+        "b": "D2"
+      }
+    },
+    {
+      "id": "A3",
+      "name": "Kaspar",
+      "profession": "Quartermaster",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "A3",
+        "b": "B3"
+      }
+    },
+    {
+      "id": "B3",
+      "name": "Lysander",
+      "profession": "Chemist",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "B3",
+        "b": "A5"
+      }
+    },
+    {
+      "id": "C3",
+      "name": "Miriam",
+      "profession": "Magistrate",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "C3",
+        "b": "B2"
+      }
+    },
+    {
+      "id": "D3",
+      "name": "Nikolai",
+      "profession": "Physician",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "D3",
+        "b": "E3"
+      }
+    },
+    {
+      "id": "E3",
+      "name": "Octavia",
+      "profession": "Navigator",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "E3",
+        "b": "E4"
+      }
+    },
+    {
+      "id": "A4",
+      "name": "Percival",
+      "profession": "Warden",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "A4",
+        "b": "A3"
+      }
+    },
+    {
+      "id": "B4",
+      "name": "Quintus",
+      "profession": "Blacksmith",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "B4",
+        "b": "A4"
+      }
+    },
+    {
+      "id": "C4",
+      "name": "Rowena",
+      "profession": "Astrologer",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "C4",
+        "b": "B4"
+      }
+    },
+    {
+      "id": "D4",
+      "name": "Sebastian",
+      "profession": "Alchemist",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "D4",
+        "b": "C4"
+      }
+    },
+    {
+      "id": "E4",
+      "name": "Theron",
+      "profession": "Watchman",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "E4",
+        "b": "D4"
+      }
+    },
+    {
+      "id": "A5",
+      "name": "Ursula",
+      "profession": "Constable",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "A5",
+        "b": "B5"
+      }
+    },
+    {
+      "id": "B5",
+      "name": "Valentin",
+      "profession": "Artificer",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "B5",
+        "b": "C5"
+      }
+    },
+    {
+      "id": "C5",
+      "name": "Wilhelm",
+      "profession": "Curator",
+      "status": "criminal",
+      "clue": {
+        "type": "different",
+        "a": "C5",
+        "b": "D5"
+      }
+    },
+    {
+      "id": "D5",
+      "name": "Xavier",
+      "profession": "Guard",
+      "status": "innocent",
+      "clue": {
+        "type": "different",
+        "a": "D5",
+        "b": "E5"
+      }
+    },
+    {
+      "id": "E5",
+      "name": "Yvaine",
+      "profession": "Scholar",
+      "status": "criminal",
+      "clue": {
+        "type": "exactly",
+        "k": 3,
+        "region": {
+          "type": "row",
+          "index": 5
+        }
+      }
+    }
+  ]
+}
