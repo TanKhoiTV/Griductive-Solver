@@ -46,18 +46,18 @@ Interactive campaign puzzles in `Source/griductive/core/puzzles/campaign/`, sepa
 
 | ID | Size | Source | Checked | Notes |
 |---|---|---|---|---|
-| `sector_alpha_3x3` | 3×3 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Starter chain; 1 face-up card |
-| `sector_beta_3x3` | 3×3 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Neighbor & counting deductions |
-| `sector_gamma_4x4` | 4×4 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Full 6-template grammar & all 4 region types |
-| `sector_delta_4x4` | 4×4 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Cross-region tactical board |
-| `sector_epsilon_3x3` | 3×3 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Row/col counting and same/different constraints |
-| `sector_zeta_3x3` | 3×3 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Neighbor & counting deductions with corner reveal |
-| `sector_eta_4x4` | 4×4 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Perimeter loop investigation |
-| `sector_theta_4x4` | 4×4 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Dual-center convergence and row counting |
-| `sector_iota_4x4` | 4×4 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Dense diagonal cipher and neighbor web |
-| `sector_kappa_4x4` | 4×4 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Explicit cells quad region & outer ring deductions |
-| `sector_lambda_4x4` | 4×4 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Opposite-corner reveal and cross-axial matrix |
-| `sector_mu_5x5` | 5×5 | Authored by Role A/GUI (`zetomis`) | 2026-11-20 | Center-revealed 25-cell apex deduction cascade |
+| `sector_alpha_3x3` | 3×3 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Starter chain; 1 face-up card |
+| `sector_beta_3x3` | 3×3 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Neighbor & counting deductions |
+| `sector_gamma_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Full 6-template grammar & all 4 region types |
+| `sector_delta_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Cross-region tactical board |
+| `sector_epsilon_3x3` | 3×3 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Row/col counting and same/different constraints |
+| `sector_zeta_3x3` | 3×3 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Neighbor & counting deductions with corner reveal |
+| `sector_eta_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Perimeter loop investigation |
+| `sector_theta_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Dual-center convergence and row counting |
+| `sector_iota_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Dense diagonal cipher and neighbor web |
+| `sector_kappa_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Explicit cells quad region & outer ring deductions |
+| `sector_lambda_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Opposite-corner reveal and cross-axial matrix |
+| `sector_mu_5x5` | 5×5 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Center-revealed 25-cell apex deduction cascade |
 
 ## What "checked" means, and what it does not
 
