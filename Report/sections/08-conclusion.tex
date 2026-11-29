@@ -54,7 +54,6 @@ giao thức median-of-3 trên bộ 7 bài đố cố định:
         $34$--$208$ trên $3 \times 3$ và $4 \times 4$.
   \item timeout có kiểm soát dừng sau $50{,}23$ ms ở bước suy diễn thứ 4, với
         $179$ lần gọi SAT và $1\,353$ propagations được giữ nguyên trong bảng.
-  \item \texttt{pytest -q} đạt $351$ passed, trong đó 11 tệp test GUI; ruff sạch.
   \item 12 bài đố campaign và 7 bài đố benchmark được phân biệt rõ; appendix GenAI
         có 82 prompt được kiểm tra khớp nguyên văn.
 \end{itemize}
@@ -110,10 +109,6 @@ Tóm lại, đồ án đã đạt được mục tiêu chính: xây dựng một
 đúng, giải thích được và không đoán mò, với bằng chứng CNF/DPLL rõ ràng, bộ đo
 thực nghiệm tái lập được, giao diện đồ họa hoàn chỉnh và báo cáo GenAI appendix
 khớp nguyên văn. GUI minh họa đúng Ranh giới 4: chỉ render từ \texttt{PublicState},
-gọi thô vào engine/agent và tuân thủ đường lật thẻ đơn. Video minh họa được lưu tại
-{\scriptsize\mbox{\url{https://drive.google.com/file/d/1jHkk10QV8T8oTVLLhsUVtnMKQfnaQllI/view?usp=sharing}}}
+gọi thô vào engine/agent và tuân thủ đường lật thẻ đơn. Video minh họa được lưu tại \href{https://drive.google.com/file/d/1jHkk10QV8T8oTVLLhsUVtnMKQfnaQllI/view?usp=sharing}{Cơ sở TTNT - Demo đồ án 2}
 cùng mã nguồn tại
 \href{https://github.com/TanKhoiTV/Griductive-Solver}{TanKhoiTV/Griductive-Solver}.
-Khi các kiểm tra \texttt{pytest -q}, \texttt{ruff check .} và
-\texttt{python tools/verify\_submission.py .} pass, báo cáo và phụ lục GenAI có
-thể được coi là hoàn chỉnh theo phạm vi issue \#27.
