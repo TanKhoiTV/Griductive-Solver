@@ -1,0 +1,119 @@
+% ---------------------------------------------------------------------------------------------
+% §8 - Kết luận (Conclusion).
+% ---------------------------------------------------------------------------------------------
+
+\section{Kết luận (Conclusion)}
+\label{sec:conclusion}
+
+\subsection{Những kết quả đã đạt được (Achievements)}
+\label{sec:conclusion-achievements}
+
+Đồ án đã xây dựng một hệ thống giải \textit{Griductive Solver} hoàn chỉnh theo
+kiến trúc nhiều tầng, từ mô hình bài toán và mã hóa CNF đến suy diễn tất định,
+benchmark và giao diện người chơi. Các kết quả chính là:
+
+\begin{itemize}
+  \item Mô hình hóa bài đố deduction thành các phán quyết \texttt{innocent}/
+        \texttt{criminal} trên lưới $n \times n$, với 6 khuôn mẫu gợi ý và các
+        phần mở rộng ADR-004; mọi bài đố hợp lệ đều có nghiệm duy nhất và được
+        giải mà không đoán mò.
+  \item Bộ mã hóa CNF cho gợi ý nhị phân, đếm và compound (ADR-005), cùng hai
+        chiến lược chọn biến DPLL (ADR-006); bộ giải DPLL tự cài đặt hỗ trợ entailment
+        và kiểm tra nhất quán.
+  \item \texttt{LogicAgent} thực hiện suy diễn từng bước, hint ô bị ép, kiểm tra
+        uniqueness của nghiệm và dừng an toàn khi \texttt{unknown}/
+        \texttt{inconsistent}.
+  \item \texttt{GameEngine} quản lý trạng thái công khai, phán quyết và đường lật
+        thẻ đơn (ADR-009), đồng thời tách biệt rõ hidden state khỏi GUI.
+  \item GUI Pygame $1100 \times 760$ ở $60$ FPS với Start Menu, Puzzle Selector,
+        gameplay, hint, Auto Solve, pause/load/restart và banner giải xong; 12 bài
+        đố campaign JSON (ADR-003) và runtime chính thức tại \texttt{Source/main.py}.
+  \item Khung benchmark với 7 bài đố cố định, median-of-3 và các bộ đếm tất định;
+        báo cáo GenAI appendix với 82 prompt được kiểm tra khớp nguyên văn.
+\end{itemize}
+
+Theo bảng phân chia ở \S\ref{sec:planning}, tỷ lệ hoàn thành rubric của nhóm là
+$100\%$ theo trọng số. Tuy nhiên, bảng tỷ lệ cá nhân vẫn là bản nháp và cần cả
+nhóm xác nhận trước khi nộp chính thức.
+
+\subsection{Điểm nhấn định lượng (Quantitative highlights)}
+\label{sec:conclusion-quantitative}
+
+Các số liệu dưới đây được lấy từ \S\ref{sec:experiments} và được giữ nguyên theo
+giao thức median-of-3 trên bộ 7 bài đố cố định:
+
+\begin{itemize}
+  \item Số lần gọi SAT tăng theo kích thước: $78$--$97$ trên $3 \times 3$,
+        $222$--$253$ trên $4 \times 4$ và $573$ trên bài tải $5 \times 5$.
+  \item Bài tải $5 \times 5$ mất $419{,}91$ ms với \texttt{lowest\_index} và
+        $349{,}16$ ms với \texttt{static\_frequency} (nhanh hơn $16{,}8\%$); số
+        decisions giảm từ $880$ xuống $239$ ($72{,}8\%$). Trên
+        \texttt{bench\_4x4\_02}, decisions giảm từ $200$ xuống $90$ ($55\%$).
+  \item Toàn bộ 7 bài đố hợp lệ đều có \texttt{Backtracks = 0}, với hàng trăm đến
+        $7\,671$ bước lan truyền đơn nguyên; số mệnh đề CNF nằm trong khoảng
+        $34$--$208$ trên $3 \times 3$ và $4 \times 4$.
+  \item timeout có kiểm soát dừng sau $50{,}23$ ms ở bước suy diễn thứ 4, với
+        $179$ lần gọi SAT và $1\,353$ propagations được giữ nguyên trong bảng.
+  \item \texttt{pytest -q} đạt $351$ passed, trong đó 11 tệp test GUI; ruff sạch.
+  \item 12 bài đố campaign và 7 bài đố benchmark được phân biệt rõ; appendix GenAI
+        có 82 prompt được kiểm tra khớp nguyên văn.
+\end{itemize}
+
+\subsection{Hạn chế (Limitations)}
+\label{sec:conclusion-limitations}
+
+Các giới hạn hiện tại của cài đặt là:
+
+\begin{enumerate}
+  \item \textbf{Mã hóa tổ hợp trực tiếp (ADR-005):} số mệnh đề tăng theo
+        $\binom{|R|}{k+1}$; với vùng lớn hoặc lưới $\ge 6 \times 6$, cần chuyển
+        sang bộ đếm tuần tự (sequential counter) với biến phụ.
+  \item \textbf{DPLL thuần:} chưa có CDCL, watched literals hay incremental SAT;
+        mỗi truy vấn SAT xây lại trạng thái từ đầu, làm tăng chi phí khi số ô chưa
+        giải lớn.
+  \item \textbf{Timeout hợp tác:} giới hạn thời gian chỉ được kiểm tra trước/sau
+        mỗi lời gọi DPLL; một lời gọi đơn lẻ rất khó có thể vượt ngân sách.
+  \item \textbf{Lặp lại truy vấn SAT:} \texttt{LogicAgent} kiểm tra cả hai cực cho
+        mọi ô chưa giải ở từng bước và \texttt{GameEngine} xác minh lại phán quyết;
+        có thể tái sử dụng mô hình thỏa mãn để giảm chi phí.
+  \item \textbf{GUI:} cửa sổ cố định $1100 \times 760$, UI tiếng Anh theo
+        \texttt{DESIGN.md}, và lớp giao diện tập trung vào demo một phiên chơi;
+        chưa có lưu/khôi phục phiên hay undo/redo.
+  \item \textbf{Báo cáo:} tỷ lệ hoàn thành trong \S\ref{sec:planning} là bản nháp
+        cần cả nhóm xác nhận; ảnh chụp và video là minh họa thực tế nhưng không thay
+        thế cho các test tự động.
+\end{enumerate}
+
+\subsection{Hướng phát triển (Future work)}
+\label{sec:conclusion-future}
+
+Các hướng mở rộng tự nhiên từ kiến trúc hiện tại là:
+
+\begin{itemize}
+  \item Chuyển sang sequential counter để hỗ trợ lưới lớn hơn và vùng lớn hơn, kèm
+        benchmark so sánh số mệnh đề $V_p/V_a$.
+  \item Cải tiến DPLL bằng CDCL, watched literals và incremental SAT để giảm chi
+        phí trên bài đố khó.
+  \item Tối ưu vòng suy diễn bằng cách tái sử dụng mô hình thỏa mãn từ lần kiểm
+        tra nhất quán $KB_t$.
+  \item Thêm loại gợi ý/region mới và bài đố lớn hơn vào bộ benchmark, kèm timeout
+        benchmark có kiểm soát.
+  \item Mở rộng GUI: lưu/khôi phục phiên, undo/redo, localization/accessibility và
+        đóng gói desktop đa nền tảng.
+  \item Tự động hóa quy trình chụp ảnh/video demo và kiểm tra hình ảnh trong CI.
+\end{itemize}
+
+\subsection{Kết luận (Closing)}
+\label{sec:conclusion-closing}
+
+Tóm lại, đồ án đã đạt được mục tiêu chính: xây dựng một bộ giải logic deduction
+đúng, giải thích được và không đoán mò, với bằng chứng CNF/DPLL rõ ràng, bộ đo
+thực nghiệm tái lập được, giao diện đồ họa hoàn chỉnh và báo cáo GenAI appendix
+khớp nguyên văn. GUI minh họa đúng Ranh giới 4: chỉ render từ \texttt{PublicState},
+gọi thô vào engine/agent và tuân thủ đường lật thẻ đơn. Video minh họa được lưu tại
+{\scriptsize\mbox{\url{https://drive.google.com/file/d/1jHkk10QV8T8oTVLLhsUVtnMKQfnaQllI/view?usp=sharing}}}
+cùng mã nguồn tại
+\href{https://github.com/TanKhoiTV/Griductive-Solver}{TanKhoiTV/Griductive-Solver}.
+Khi các kiểm tra \texttt{pytest -q}, \texttt{ruff check .} và
+\texttt{python tools/verify\_submission.py .} pass, báo cáo và phụ lục GenAI có
+thể được coi là hoàn chỉnh theo phạm vi issue \#27.

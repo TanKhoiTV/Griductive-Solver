@@ -13,8 +13,11 @@ Performs automated pre-flight checks against assignment rubrics (§4.1, §4.7, �
 from __future__ import annotations
 
 import argparse
+import os
 import re
+import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -235,12 +238,58 @@ def extract_urls_from_bytes(data: bytes) -> list[str]:
     return urls
 
 
+def _extract_pdf_urls(pdf_bytes: bytes) -> list[str]:
+    """Extracts URLs from a PDF using raw bytes, pdftotext, and annotation URIs."""
+    urls = extract_urls_from_bytes(pdf_bytes)
+
+    # pdftotext exposes URLs that are stored as normal page text, including
+    # XeLaTeX \\url output that is not visible to a raw-byte scan.
+    temp_path: str | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
+            tmp.write(pdf_bytes)
+            temp_path = tmp.name
+        result = subprocess.run(
+            ["pdftotext", "-layout", temp_path, "-"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+        )
+        if result.returncode == 0 and result.stdout:
+            urls.extend(extract_urls_from_bytes(result.stdout.encode("utf-8", "ignore")))
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        pass
+    finally:
+        if temp_path:
+            try:
+                os.unlink(temp_path)
+            except OSError:
+                pass
+
+    # Also inspect PDF annotation dictionaries for /URI entries.
+    for match in re.finditer(rb"/URI\s*\\(([^)]+)\\)", pdf_bytes):
+        try:
+            urls.append(match.group(1).decode("utf-8", "ignore"))
+        except Exception:
+            pass
+
+    seen: set[str] = set()
+    unique: list[str] = []
+    for url in urls:
+        if url not in seen:
+            seen.add(url)
+            unique.append(url)
+    return unique
+
+
 def check_pdf_video_link(pdf_bytes: bytes) -> tuple[list[str], list[str]]:
     """Checks that Report.pdf contains a valid video link per §4.7 and §5."""
     errors: list[str] = []
     warnings: list[str] = []
 
-    urls = extract_urls_from_bytes(pdf_bytes)
+    urls = _extract_pdf_urls(pdf_bytes)
     if not urls:
         errors.append("MISSING VIDEO LINK: No URLs found inside Report.pdf (§4.7, §5).")
         return errors, warnings
