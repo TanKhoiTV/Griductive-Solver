@@ -1,0 +1,49 @@
+% ---------------------------------------------------------------------------------------------
+% §7 - Giao diện chương trình & Video demo (GUI & demo). Owner: role B -- issue #34.
+% ---------------------------------------------------------------------------------------------
+
+\section{Giao diện chương trình \& Video demo (GUI \& demo)}
+\label{sec:gui}
+
+GUI được cài đặt bằng Pygame trong cửa sổ $1100 \times 760$ ở $60$ FPS (ADR-002).
+Nó render nghiêm ngặt từ \texttt{PublicState}, chỉ gọi thô vào engine/agent, tô sáng
+vùng gợi ý từ \texttt{Clue.region\_cells} và tuân thủ đường lật thẻ đơn (ADR-009).
+\texttt{Source/main.py} nối 12 bài đố campaign JSON với \texttt{GameEngine},
+\texttt{DpllEntailmentOracle} và \texttt{LogicAgent}.
+
+Bố cục gồm thanh điều khiển, bàn cờ, inspector và modal; luồng chạy là Start Menu
+$\rightarrow$ Puzzle Selector $\rightarrow$ gameplay, với hint, Auto Solve,
+pause/load/restart. Phán quyết \texttt{ACCEPTED} lật thẻ, còn
+\texttt{NOT\_PROVABLE}/\texttt{CONTRADICTED} không đổi trạng thái.
+
+Thiết kế \textit{Graphic Realism} dùng obsidian/chalk, các tín hiệu màu, 5 họ font
+bundle và hoạt ảnh tất định. Ba ảnh dưới đây chụp từ ứng dụng thật.
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/gui-menu.png}
+  \caption{Start Menu: eyebrow \texttt{DEDUCTION SYSTEM // DPLL-SAT}, wordmark
+    \texttt{GRIDUCTIVE} và hai lệnh \texttt{START}/\texttt{EXIT}.}
+  \label{fig:gui-menu}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/gui-gameplay.png}
+  \caption{Bàn $4 \times 4$: ô \texttt{A1} được chọn, vùng \texttt{A1/B2} được tô
+    Electric Cyan; một phán quyết bị từ chối với \texttt{NOT PROVABLE}.}
+  \label{fig:gui-gameplay}
+\end{figure}
+
+\begin{figure}[H]
+  \centering
+  \includegraphics[width=0.85\textwidth]{figures/gui-autosolve.png}
+  \caption{Banner \texttt{PUZZLE SOLVED} sau Auto Solve, với telemetry board/steps/
+    time/clues.}
+  \label{fig:gui-autosolve}
+\end{figure}
+
+Video minh họa:
+{\scriptsize\mbox{\url{https://drive.google.com/file/d/1jHkk10QV8T8oTVLLhsUVtnMKQfnaQllI/view?usp=sharing}}}
+{\sloppy Kiểm tra tự động: \texttt{pytest -q} đạt 351 passed, \texttt{ruff check .} sạch và
+\texttt{python tools/verify\_submission.py .} pass.\par}

@@ -140,7 +140,7 @@ trong đó biến nguyên $1$ ứng với $C_A$ và $2$ ứng với $C_B$.
   \label{tab:entailment-example}
   \begin{tabular}{@{}llll@{}}
     \toprule
-    Truy vấn SAT & Giả thiết (\texttt{assumptions}) & Kết quả DPLL & Kết luận suy diễn \\
+    Truy vấn SAT & \texttt{assumptions} & Kết quả DPLL & Kết luận suy diễn \\
     \midrule
     $KB$                & $\emptyset$   & \texttt{SAT} ($C_A = \text{T}, C_B = \text{T}$) & $KB$ nhất quán \\
     $KB \land \neg C_B$ & $(-2,)$       & \texttt{UNSAT} (lan truyền: $C_A \land \neg C_A$) & $KB \models C_B \Rightarrow B$ là \texttt{CRIMINAL} \\
@@ -175,10 +175,10 @@ dụng quy ước đo lường tường minh sau:
   \item \textbf{Không làm phình số mệnh đề:} Các giả thiết tạm thời (\texttt{assumptions}) được đặt
         trên \texttt{trail} cục bộ và thu hồi hoàn toàn khi hàm \texttt{solve()} kết thúc, do đó
         không bao giờ làm tăng \texttt{EncodedKB.clause\_count} (Ranh giới 2).
-  \item \textbf{Phân tách phạm vi thời gian (Runtime scope):} Mỗi lần gọi DPLL tự ghi nhận
+  \item \textbf{Phân tách phạm vi thời gian (Runtime scope):} Mỗi lần gọi DPLL tự ghi nhận \\
         \texttt{SatStats(decisions, propagations, backtracks, runtime\_s)} cho phạm vi
         \emph{mỗi lần gọi} (per-call), trong đó \texttt{backtracks} tăng $1$ cho mỗi nhánh quyết
-        định thất bại. Khung thực nghiệm (\texttt{griductive.bench.harness}) đo riêng thời gian
+        định thất bại. Khung thực nghiệm \\ (\texttt{griductive.bench.harness}) đo riêng thời gian
         tổng giải toàn bài đố (per-puzzle, lấy trung vị 3 lần chạy, loại trừ thời gian đọc tệp) và
         thời gian trung bình mỗi bước suy diễn (per-step).
 \end{itemize}

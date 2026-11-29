@@ -10,6 +10,9 @@
 \setmainfont{Times New Roman}
 \setsansfont{Arial}
 \setmonofont{Consolas}
+% Courier New covers every Vietnamese precomposed character used in the
+% prompt appendix, unlike the default Consolas-based verbatim font.
+\newfontfamily\promptmono{Courier New}
 
 \usepackage[vietnamese]{babel}
 \usepackage[top=2.5cm, bottom=2.5cm, left=2.5cm, right=2cm]{geometry}
@@ -21,6 +24,27 @@
 \usepackage{multirow}
 \usepackage{float}
 \usepackage{enumitem}
+% Verbatim prompt block with display-only line wrapping. It keeps the source
+% text byte-for-byte (including Vietnamese diacritics and trailing spaces),
+% but lets TeX break lines at spaces so long prompts stay inside the margin.
+\makeatletter
+\begingroup
+\catcode`|=0 \catcode`[=1 \catcode`]=2 \catcode`\{=12 \catcode`\}=12 \catcode`\\=12
+|gdef|@xbreakverbatim#1\end{breakverbatim}[#1|end[breakverbatim]]
+|endgroup
+\def\breakverbspace{\ \allowbreak}
+\def\@breakverbatim{%
+  \@verbatim
+  \promptmono\small
+  \rightskip=0pt plus 1fil\relax
+  \frenchspacing
+  \let\@xobeysp\breakverbspace
+  \@vobeyspaces
+  \@xbreakverbatim
+}
+\newenvironment{breakverbatim}{\@breakverbatim}{\endverbatim}
+\makeatother
+
 \usepackage{xcolor}
 \usepackage{fancyhdr}
 \usepackage{titlesec}
@@ -128,8 +152,8 @@
         24120070 -- Vương Hữu Khang\\[0.3cm]
         \textbf{Mã nguồn GitHub:}\\
         \href{https://github.com/TanKhoiTV/Griductive-Solver}{TanKhoiTV/Griductive-Solver}\\[0.2cm]
-        \textbf{Video minh họa (YouTube):}\\
-        \url{https://youtu.be/VIDEO_ID}
+        \textbf{Video minh họa:}\\
+        \href{https://drive.google.com/file/d/1jHkk10QV8T8oTVLLhsUVtnMKQfnaQllI/view?usp=sharing}{Cơ sở TTNT - Demo đồ án 2}
     \end{minipage}
 
     \vspace{1.5cm}
@@ -146,17 +170,13 @@
 % MỤC 1: KẾ HOẠCH & PHÂN CHIA CÔNG VIỆC
 % Owner: role A/C -- issue #30
 % ==============================================================================
-\section{Kế hoạch thực hiện \& Phân chia công việc (Project planning)}
-\label{sec:planning}
-...
+\input{sections/01-planning.tex}
 
 % ==============================================================================
 % MỤC 2: MÔ HÌNH HÓA BÀI TOÁN
 % Owner: role A -- issue #31. File đã có: sections/02-problem-formulation.tex
 % ==============================================================================
-\section{Phát biểu bài toán (Problem formulation)}
-\label{sec:problem}
-...
+\input{sections/02-problem-formulation.tex}
 
 % ==============================================================================
 % MỤC 3: DẪN XUẤT CNF
@@ -164,46 +184,33 @@
 % ==============================================================================
 \section{Dẫn xuất CNF (CNF derivations)}
 \label{sec:cnf}
-...
+\input{sections/06-cnf-binary-counting.tex}
+\input{sections/03-count-comparison.tex}
+\input{sections/05-compound.tex}
 
 % ==============================================================================
 % MỤC 4: THUẬT TOÁN
 % Owner: role D/E -- DPLL, entailment, uniqueness, deduction loop
 % ==============================================================================
-\section{Cài đặt các thuật toán (Algorithms)}
-\label{sec:algorithms}
-...
+\input{sections/04-dpll-and-entailment.tex}
+\input{sections/04-agent-uniqueness.tex}
 
 % ==============================================================================
 % MỤC 5: THIẾT KẾ THỰC NGHIỆM
 % Owner: role D -- issue #33/#34/#35
 % ==============================================================================
-\section{Thiết kế kịch bản thực nghiệm (Experimental setup)}
-\label{sec:setup}
-...
-
-% ==============================================================================
-% MỤC 6: KẾT QUẢ THỰC NGHIỆM
-% Owner: role D
-% ==============================================================================
-\section{Kết quả thực nghiệm \& Phân tích (Experimental results)}
-\label{sec:results}
-...
+\input{sections/06-experiments.tex}
 
 % ==============================================================================
 % MỤC 7: GIAO DIỆN & DEMO
 % Owner: role B -- issue #34
 % ==============================================================================
-\section{Giao diện chương trình \& Video demo (GUI \& demo)}
-\label{sec:gui}
-...
+\input{sections/07-gui-demo.tex}
 
 % ==============================================================================
 % MỤC 8: KẾT LUẬN
 % ==============================================================================
-\section{Kết luận (Conclusion)}
-\label{sec:conclusion}
-...
+\input{sections/08-conclusion.tex}
 
 % ==============================================================================
 % MỤC 9: TÀI LIỆU THAM KHẢO & PHỤ LỤC
@@ -212,6 +219,6 @@
 \newpage
 \section{Tài liệu tham khảo \& Phụ lục (References \& appendix)}
 \label{sec:references}
-...
+\input{sections/07-references-genai.tex}
 
 \end{document}
