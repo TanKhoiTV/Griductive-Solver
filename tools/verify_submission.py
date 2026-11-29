@@ -19,6 +19,7 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -268,12 +269,25 @@ def _extract_pdf_urls(pdf_bytes: bytes) -> list[str]:
             except OSError:
                 pass
 
-    # Also inspect PDF annotation dictionaries for /URI entries.
-    for match in re.finditer(rb"/URI\s*\\(([^)]+)\\)", pdf_bytes):
+    # Also inspect PDF annotation dictionaries for /URI entries (both raw and FlateDecode streams).
+    for match in re.finditer(rb"/URI\s*\(([^)]+)\)", pdf_bytes):
         try:
             urls.append(match.group(1).decode("utf-8", "ignore"))
         except Exception:
             pass
+
+    for stream_match in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", pdf_bytes, re.DOTALL):
+        raw_stream = stream_match.group(1)
+        try:
+            decompressed = zlib.decompress(raw_stream)
+        except zlib.error:
+            continue
+        urls.extend(extract_urls_from_bytes(decompressed))
+        for uri_match in re.finditer(rb"/URI\s*\(([^)]+)\)", decompressed):
+            try:
+                urls.append(uri_match.group(1).decode("utf-8", "ignore"))
+            except Exception:
+                pass
 
     seen: set[str] = set()
     unique: list[str] = []

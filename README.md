@@ -6,8 +6,11 @@ agent. CSC14003 Introduction to Artificial Intelligence, Project 2.
 
 ## Status
 
-Scaffolding. The contract, engine, encoder, solver, agent and GUI are not written yet. The backlog
-lives in the issues, grouped into five milestones from M1 (contract and scaffold) to M5 (submission).
+Complete (CSC14003 Project 2 — Griductive Solver). Includes the frozen contract and strict ADR-003
+puzzle loader (`core`), automatic CNF encoder with six core templates plus two ADR-004 extensions
+(`count_compare`, `compound`), hand-written DPLL SAT solver (ADR-006), no-guess deduction agent
+with uniqueness check and trace (`logic`), median-of-3 benchmark harness (`bench`), Graphic Realism
+Pygame GUI (`gui`), compiled LaTeX report (`Report/main.pdf`), and submission packager (`tools`).
 
 ## Read this first
 
