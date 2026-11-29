@@ -38,16 +38,7 @@ jobs:
           fi
 
       - name: Tests
-        run: |
-          code=0
-          python -m pytest -q || code=$?
-          # pytest exits 5 when it collects no tests, which is the current
-          # state until the first test lands. Any other non-zero exit fails
-          # the job. Delete this tolerance the day a test exists; #2 and #51
-          # both add one.
-          if [ "$code" -ne 0 ] && [ "$code" -ne 5 ]; then
-            exit "$code"
-          fi
+        run: python -m pytest -q
 
   # Issue #93: the repo ships pyrightconfig.json, so the tree carries a
   # type-checking promise CI must enforce. The gate covers Source only:
