@@ -217,7 +217,9 @@ Renders and dispatches the Graphic Realism top `74px` HUD header, four mandatory
     - `same`: `["SAME STATUS:", "<c1> & <c2>"]`
     - `different`: `["DIFFERENT:", "<c1> != <c2>"]`
     - `exactly` / `at_least` / `at_most`: `["<OP> <k>", "in <len> cells"]`
-    - Bonus/extension kinds (ADR-004): uppercased kind header + up to 2 `key=value` entries from `clue.payload`.
+    - `count_compare` (ADR-004): `["COUNT COMPARE:", "<left> = <right>"]`, where each side is a compact region label (`ROW n`, `COL X`, `AROUND cell`, or a short cell list) derived from the raw region and its resolved `left_cells`/`right_cells`.
+    - `compound` (ADR-004): `["COMPOUND:", "<guard> CRIM<sym> INN<sym>", "in <body>"]`, where each branch collapses to a comparison symbol (`=k`, `>=k`, `<=k`). Both branches always share the second line, so even a 5×5 clue box (3 wrapped lines) cannot hide the innocent branch; the body region (`ROW n` / `COL X` / cell count) follows on the third line and is truncated first when space is tight.
+    - Other bonus kinds: uppercased kind header + up to 2 `key=value` entries from `clue.payload`.
 - **`is_operator_line(line: str, line_index: int) -> bool`** — flags clue operator header lines for Electric Cyan emphasis.
 - **`wrap_clue_lines(lines, font, max_width, max_lines=4) -> list[tuple[str, bool]]`** — word-wraps formatted clue lines with ellipsis clamping for 3×3, 4×4, and 5×5 cards.
 

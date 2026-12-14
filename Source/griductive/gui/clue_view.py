@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import pygame
 
 from griductive.core.contracts import Clue
@@ -13,7 +15,43 @@ _OPERATOR_PREFIXES = (
     "EXACTLY ",
     "AT LEAST ",
     "AT MOST ",
+    "COUNT COMPARE:",
+    "COMPOUND:",
 )
+
+
+def _region_label(raw: object, resolved: object) -> str:
+    """Describe a clue region as compact uppercase text (row/column/cells)."""
+    if isinstance(raw, Mapping):
+        kind = raw.get("type")
+        if kind == "row":
+            return f"ROW {raw.get('index')}"
+        if kind == "column":
+            return f"COL {raw.get('letter')}"
+        if kind == "neighbors":
+            return f"AROUND {raw.get('cell')}"
+        if kind == "cells":
+            entries = raw.get("cells")
+            if isinstance(entries, (list, tuple)) and entries:
+                shown = [str(cell) for cell in entries[:3]]
+                suffix = "..." if len(entries) > 3 else ""
+                return ", ".join(shown) + suffix
+    if isinstance(resolved, (list, tuple)) and resolved:
+        if len(resolved) == 1:
+            return str(resolved[0])
+        return f"{len(resolved)} CELLS"
+    return "REGION"
+
+
+def _branch_symbol(branch: object) -> str:
+    """Compress one compound branch to a comparison symbol, e.g. ``>=2``."""
+    if isinstance(branch, Mapping):
+        kind = branch.get("type")
+        k = branch.get("k")
+        symbols = {"exactly": "=", "at_least": ">=", "at_most": "<="}
+        if isinstance(kind, str) and kind in symbols and isinstance(k, int):
+            return f"{symbols[kind]}{k}"
+    return "?"
 
 
 def format_clue_text(clue: Clue) -> list[str]:
@@ -56,6 +94,24 @@ def format_clue_text(clue: Clue) -> list[str]:
         ]
 
     # Custom bonus extensions (ADR-004)
+    if kind == "count_compare":
+        left = _region_label(clue.payload.get("left"), clue.payload.get("left_cells"))
+        right = _region_label(clue.payload.get("right"), clue.payload.get("right_cells"))
+        return ["COUNT COMPARE:", f"{left} = {right}"]
+
+    if kind == "compound":
+        guard = _region_label(clue.payload.get("guard"), clue.payload.get("guard_cells"))
+        body = _region_label(clue.payload.get("body"), clue.payload.get("body_cells"))
+        criminal = _branch_symbol(clue.payload.get("if_criminal"))
+        innocent = _branch_symbol(clue.payload.get("if_innocent"))
+        # Both branches share one compact line so a short 5x5 clue box never hides
+        # the innocent branch behind wrapping. The body follows only when space allows.
+        return [
+            "COMPOUND:",
+            f"{guard} CRIM{criminal} INN{innocent}",
+            f"in {body}",
+        ]
+
     header = kind.replace("_", " ").upper()
     if clue.payload:
         details = ", ".join(f"{k}={v}" for k, v in list(clue.payload.items())[:2])
