@@ -253,6 +253,27 @@ def test_clue_formatter_kinds():
     assert format_clue_text(c_count) == ["EXACTLY 2", "in 3 cells"]
 
 
+def test_compound_formatter_shows_both_branches_in_one_line():
+    """A compound clue must expose both the criminal and innocent branches compactly."""
+    clue = Clue(
+        "A1",
+        "compound",
+        ("A1", "A2", "B2", "C2", "D2"),
+        payload={
+            "guard": {"type": "cells", "cells": ["A1"]},
+            "body": {"type": "row", "index": 2},
+            "guard_cells": ("A1",),
+            "body_cells": ("A2", "B2", "C2", "D2"),
+            "if_criminal": {"type": "at_least", "k": 2},
+            "if_innocent": {"type": "at_most", "k": 1},
+        },
+    )
+    lines = format_clue_text(clue)
+    assert lines == ["COMPOUND:", "A1 CRIM>=2 INN<=1", "in ROW 2"]
+    branch_line = lines[1]
+    assert "CRIM" in branch_line and "INN" in branch_line
+
+
 def test_boundary_no_logic_import():
     """Verifies GUI never imports from griductive.logic (Boundary 4)."""
     gui_modules = [m for m in sys.modules if m.startswith("griductive.gui")]
