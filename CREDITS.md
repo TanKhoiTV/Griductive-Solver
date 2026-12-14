@@ -55,9 +55,9 @@ Interactive campaign puzzles in `Source/griductive/core/puzzles/campaign/`, sepa
 | `sector_eta_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Perimeter loop investigation |
 | `sector_theta_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Dual-center convergence and row counting |
 | `sector_iota_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Dense diagonal cipher and neighbor web |
-| `sector_kappa_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Explicit cells quad region & outer ring deductions |
-| `sector_lambda_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Opposite-corner reveal and cross-axial matrix |
-| `sector_mu_5x5` | 5×5 | Authored by Role B/GUI (`zetomis`) | 2026-11-20 | Center-revealed 25-cell apex deduction cascade |
+| `sector_nu_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-12-14 | Two regional `count_compare` row-vs-column clues mixed with `exactly`/`at_least`/`at_most` counting |
+| `sector_xi_4x4` | 4×4 | Authored by Role B/GUI (`zetomis`) | 2026-12-14 | Introduces `compound` extension (guarded counting branches) |
+| `sector_omicron_5x5` | 5×5 | Authored by Role B/GUI (`zetomis`) | 2026-12-14 | Mixed 5×5 using all 6 core templates plus `count_compare` and `compound` |
 
 ## What "checked" means, and what it does not
 
